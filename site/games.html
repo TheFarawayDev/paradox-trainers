@@ -18,7 +18,7 @@
 <meta property="og:image" content="https://thefarawaydev.github.io/paradox-trainers/assets/img/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Paradox: free trainers for single-player PC games">
+<meta property="og:image:alt" content="Paradox: free trainers for your PC games">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="assets/css/site.css">
 <script src="assets/js/site.js" defer></script>
@@ -44,23 +44,51 @@
     </div>
   </section>
 
-  <div class="wrap" data-games>
-    <div class="toolbar" data-games-toolbar hidden>
-      <label class="search"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg><span class="visually-hidden">Search games and cheats</span><input type="search" placeholder="Search games and cheats" data-games-search autocomplete="off"></label>
-      <span class="count" data-games-count aria-live="polite"></span>
+  <section class="featured-band" aria-labelledby="feat-title" data-featured>
+    <div class="wrap">
+      <div class="featured">
+        <img class="featured-cover" src="assets/img/cover-supremeruler2030.svg" width="240" height="320" alt="">
+        <div class="featured-copy">
+          <p class="featured-kicker">Featured trainer</p>
+          <h2 id="feat-title">Supreme Ruler 2030</h2>
+          <p class="featured-lead">Countries, government, diplomacy, military, technology and the map, all from one menu. Multiplayer stays in sync for every player who runs Paradox.</p>
+          <dl class="featured-facts">
+            <div><dt>Trainer</dt><dd>v1.1.0</dd></div>
+            <div><dt>Cheats</dt><dd>26</dd></div>
+            <div><dt>Multiplayer</dt><dd>Synced</dd></div>
+            <div><dt>Store</dt><dd>Steam</dd></div>
+          </dl>
+          <div class="btn-row">
+            <a class="btn primary" href="#supremeruler2030">Cheats and details</a>
+            <a class="btn" href="download.html"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 2.5v8"/><path d="M4.5 7 8 10.5 11.5 7"/><path d="M3 13.5h10"/></svg>Download</a>
+          </div>
+        </div>
+        <div class="featured-keys" aria-hidden="true"><kbd>Insert</kbd><span>opens the menu in game</span></div>
+      </div>
     </div>
-    <div class="games-status" data-games-status>
-      <div class="panel">
-        <div class="state">
-          <div class="state-icon"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.5"/><path d="M8 7.5v4"/><path d="M8 5v.2"/></svg></div>
-          <div class="state-body">
-            <h2>Supreme Ruler 2030</h2>
-            <p>Trainer 1.1.0 for the Steam version: nation, diplomacy, military, technology and map editors, plus game-wide cheats. Multiplayer is synced, and every player needs Paradox. The full, up-to-date list of games needs JavaScript.</p>
+  </section>
+
+  <div class="wrap" data-games>
+    <div class="games-detail" data-games-detail hidden></div>
+    <div data-games-browse>
+      <div class="toolbar" data-games-toolbar hidden>
+        <label class="search"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg><span class="visually-hidden">Search games and cheats</span><input type="search" placeholder="Search games and cheats" data-games-search autocomplete="off"></label>
+        <div class="filters" data-games-filters></div>
+        <span class="count" data-games-count aria-live="polite"></span>
+      </div>
+      <div class="games-status" data-games-status>
+        <div class="panel">
+          <div class="state">
+            <div class="state-icon"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.5"/><path d="M8 7.5v4"/><path d="M8 5v.2"/></svg></div>
+            <div class="state-body">
+              <h2>Supreme Ruler 2030</h2>
+              <p>Trainer 1.1.0 for the Steam version: nation, diplomacy, military, technology and map editors, plus game-wide cheats. Multiplayer is synced, and every player needs Paradox. The full, up-to-date list of games, with each game's cheats, needs JavaScript.</p>
+            </div>
           </div>
         </div>
       </div>
+      <ul class="game-list" data-games-list></ul>
     </div>
-    <ul class="game-list" data-games-list></ul>
   </div>
 </main>
 <footer class="site-footer">
