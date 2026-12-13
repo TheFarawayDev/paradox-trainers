@@ -1,0 +1,1197 @@
+// The library shell, laid out on the kit's 4 px grid (docs/platform/mockup, #library):
+//
+//   | title bar (glass): brand, Back to library, trainer pill                          |
+//   | sidebar (glass) | page: Library grid / game page / Updates / Settings              |
+//   | footer: status line                                                    version |
+//
+// The sidebar collapses to icons below 1000 px so the game page keeps the trainer's row layout
+// at the minimum window size.
+#include "library_window.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <iterator>
+
+#include "core/model.h"
+#include "imgui_internal.h"
+#include "kit/kit.h"
+
+#ifndef PARADOX_APP_VERSION
+#define PARADOX_APP_VERSION "0.1.0"
+#endif
+
+namespace paradox::app {
+namespace w = ui::w;
+namespace th = ui::theme;
+
+namespace {
+
+const ImVec4 kWhite(1, 1, 1, 1);
+
+float SmallPx() { return w::FontPx(th::F().smallText); }
+
+float WrappedH(ImFont* f, const std::string& text, float width)
+{
+    if (text.empty()) return 0.0f;
+    return f->CalcTextSizeA(w::FontPx(f), FLT_MAX, width, text.c_str()).y;
+}
+
+void DrawWrapped(ImDrawList* dl, ImFont* f, ImVec2 pos, ImVec4 color, const std::string& text, float width)
+{
+    dl->AddText(f, w::FontPx(f), ImVec2(std::round(pos.x), std::round(pos.y)), w::Col(color), text.c_str(), nullptr, width);
+}
+
+// A wrapped paragraph as an item.
+void Paragraph(const std::string& text, ImVec4 color, ImFont* f = nullptr)
+{
+    if (!f) f = th::F().body;
+    const float iw = ImGui::GetContentRegionAvail().x;
+    const float h = WrappedH(f, text, iw);
+    DrawWrapped(ImGui::GetWindowDrawList(), f, ImGui::GetCursorScreenPos(), color, text, iw);
+    ImGui::Dummy(ImVec2(iw, h));
+}
+
+ImVec4 Hsl(float h, float s, float l)
+{
+    auto f = [&](float n) {
+        const float k = std::fmod(n + h / 30.0f, 12.0f);
+        const float a = s * std::min(l, 1.0f - l);
+        return l - a * std::max(-1.0f, std::min({k - 3.0f, 9.0f - k, 1.0f}));
+    };
+    return ImVec4(f(0), f(8), f(4), 1.0f);
+}
+
+// Placeholder hues: a small set that sits well on navy (blues, teal, violet, a warm accent).
+float HueOf(const std::string& id)
+{
+    static constexpr float kHues[] = {212, 192, 236, 168, 262, 28, 200, 286, 150, 222};
+    uint32_t h = 2166136261u;
+    for (char c : id) h = (h ^ static_cast<uint8_t>(c)) * 16777619u;
+    h ^= h >> 13;
+    return kHues[h % (sizeof(kHues) / sizeof(kHues[0]))];
+}
+
+// "SR" for "Supreme Ruler 2030", "HT" for "Harbor Tycoon", "PA" for "Paradox".
+std::string Initials(const std::string& name)
+{
+    std::string out;
+    bool start = true;
+    for (char c : name) {
+        const bool alnum = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
+        if (alnum && start && !(c >= '0' && c <= '9')) out.push_back(static_cast<char>(c >= 'a' && c <= 'z' ? c - 32 : c));
+        start = !alnum;
+        if (out.size() == 2) break;
+    }
+    if (out.size() == 1) {
+        for (size_t i = 0; i < name.size(); ++i)
+            if (name[i] >= 'a' && name[i] <= 'z' && i > 0) {
+                out.push_back(static_cast<char>(name[i] - 32));
+                break;
+            }
+    }
+    return out.empty() ? std::string("?") : out;
+}
+
+ImVec4 ToneColor(BadgeTone t)
+{
+    switch (t) {
+    case BadgeTone::Good: return th::Good();
+    case BadgeTone::Warn: return th::Warn();
+    case BadgeTone::Info: return th::Info();
+    case BadgeTone::Muted: return th::TextMuted();
+    }
+    return th::TextMuted();
+}
+
+// A badge over cover art: a navy backing so it reads on any image.
+float CoverBadge(ImDrawList* dl, ImVec2 pos, const Badge& b, float maxW)
+{
+    const std::string text = w::EndEllipsis(th::F().smallText, b.text.c_str(), maxW - w::Px(16));
+    const float bw = w::BadgeW(text.c_str());
+    dl->AddRectFilled(pos, ImVec2(pos.x + bw, pos.y + w::Px(20)), w::Col(w::Alpha(th::Bg(), 0.88f)), w::RadiusSm());
+    return w::BadgeAt(dl, pos, text.c_str(), ToneColor(b.tone));
+}
+
+std::string MultiplayerText(const std::string& m)
+{
+    if (m == "plugin") return "Synced by plugin";
+    if (m == "local") return "Local only";
+    if (m == "blocked") return "Blocked online";
+    return m.empty() ? "-" : m;
+}
+
+std::string StatusText(TrainerStatus s)
+{
+    switch (s) {
+    case TrainerStatus::Ready: return "Ready";
+    case TrainerStatus::Beta: return "Beta";
+    case TrainerStatus::Legacy: return "Own launcher (legacy)";
+    case TrainerStatus::Planned: return "Planned";
+    }
+    return "-";
+}
+
+std::string StoreText(const LibraryGame& g)
+{
+    if (g.entry.steam) return "Steam, app " + std::to_string(*g.entry.steam);
+    if (!g.entry.epic.empty()) return "Epic Games, " + g.entry.epic;
+    if (g.entry.gog) return "GOG, " + std::to_string(*g.entry.gog);
+    return "-";
+}
+
+// Key / value line inside a card.
+void KeyValue(const char* key, const std::string& value, const std::string& tip = {})
+{
+    ImFont* sf = th::F().smallText;
+    const float spx = SmallPx();
+    const float iw = ImGui::GetContentRegionAvail().x;
+    const float rowH = w::Px(28);
+    const ImVec2 o = ImGui::GetCursorScreenPos();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float ty = std::floor(o.y + (rowH - spx) * 0.5f);
+    dl->AddText(sf, spx, ImVec2(o.x, ty), w::Col(th::TextMuted()), key);
+    const float kw = w::TextW(sf, key) + w::Px(16);
+    bool clipped = false;
+    const std::string t = w::EndEllipsis(sf, value.c_str(), iw - kw, &clipped);
+    dl->AddText(sf, spx, ImVec2(std::round(o.x + iw - w::TextW(sf, t.c_str())), ty), w::Col(th::Text()), t.c_str());
+    ImGui::Dummy(ImVec2(iw, rowH));
+    if ((clipped || !tip.empty()) && ImGui::IsItemHovered()) w::Tooltip((tip.empty() ? value : tip).c_str());
+}
+
+}  // namespace
+
+// ============================================================================ lifetime
+LibraryWindow::LibraryWindow(LibraryOptions opt, TrainerWindow& trainer, LibraryPlatform platform)
+    : opt_(std::move(opt)), trainer_(trainer), platform_(std::move(platform))
+{
+    if (opt_.catalogFile.empty()) opt_.catalogFile = defaultCatalogPath();
+    reload();
+}
+
+void LibraryWindow::reload()
+{
+    catalogError_.clear();
+    if (!loadCatalog(opt_.catalogFile, catalog_, &catalogError_)) catalog_.games.clear();
+    settingsError_.clear();
+    if (!loadAppSettings(appSettingsPath(opt_.settingsRoot), settings_, &settingsError_)) settings_ = AppSettings{};
+    detected_ = detectInstalled(opt_.sources, manualGamesPath(opt_.settingsRoot));
+    rebuild();
+}
+
+void LibraryWindow::rebuild() { games_ = buildLibrary(catalog_, detected_, opt_.devArg || settings_.dev); }
+
+const LibraryGame* LibraryWindow::current() const
+{
+    for (const LibraryGame& g : games_)
+        if (g.entry.id == gameId_) return &g;
+    return nullptr;
+}
+
+std::string LibraryWindow::windowTitle() const
+{
+    if (page_ == Page::Game) {
+        if (const LibraryGame* g = current()) return "Paradox - " + g->entry.name;
+        if (trainer_.hasFile()) return trainer_.windowTitle();
+    }
+    return "Paradox";
+}
+
+bool LibraryWindow::settled() const { return page_ != Page::Game || !trainer_.hasFile() || trainer_.settled(); }
+
+bool LibraryWindow::takeAddGameRequest()
+{
+    const bool r = addGameRequested_;
+    addGameRequested_ = false;
+    return r;
+}
+
+void LibraryWindow::setSearch(const std::string& text) { std::snprintf(search_, sizeof(search_), "%s", text.c_str()); }
+
+void LibraryWindow::showPage(const std::string& page)
+{
+    if (page == "updates") page_ = Page::Updates;
+    else if (page == "settings") page_ = Page::Settings;
+    else if (page == "credits") page_ = Page::Credits;
+    else page_ = Page::Library;
+}
+
+bool LibraryWindow::openGame(const std::string& id)
+{
+    const LibraryGame* g = nullptr;
+    for (const LibraryGame& x : games_)
+        if (x.entry.id == id) g = &x;
+    if (!g) return false;
+    gameId_ = id;
+    page_ = Page::Game;
+    if (g->hasTrainer()) {
+        // Keep the running trainer when its own page is opened again.
+        if (trainerGameId_ != id || !trainer_.hasFile() || trainer_.file() != g->cheatFile) {
+            trainer_.open(g->cheatFile);
+            trainerGameId_ = id;
+        }
+        syncChrome();
+    }
+    return true;
+}
+
+void LibraryWindow::openCheatFile(const std::filesystem::path& file)
+{
+    trainer_.open(file);
+    trainerGameId_.clear();
+    gameId_.clear();
+    // A file that belongs to a library game opens that game's page.
+    for (const LibraryGame& g : games_) {
+        std::error_code ec;
+        if (!g.cheatFile.empty() && std::filesystem::equivalent(g.cheatFile, file, ec)) {
+            gameId_ = trainerGameId_ = g.entry.id;
+            break;
+        }
+    }
+    page_ = Page::Game;
+    syncChrome();
+}
+
+void LibraryWindow::syncChrome()
+{
+    HeroChrome c;
+    const LibraryGame* g = current();
+    if (g && trainerGameId_ == g->entry.id) {
+        const std::string id = g->entry.id;
+        c.drawCover = [this, id](ImDrawList* dl, ImVec2 a, ImVec2 b) {
+            if (const LibraryGame* x = current(); x && x->entry.id == id) drawCover(dl, *x, a, b, w::Radius(), 0);
+        };
+        c.drawBackdrop = [this, id](ImDrawList* dl, ImVec2 a, ImVec2 b) {
+            if (const LibraryGame* x = current(); x && x->entry.id == id) drawBackdrop(dl, *x, a, b);
+        };
+        HeroChrome::Action playA;
+        playA.id = "play";
+        playA.label = "Play";
+        playA.primary = true;
+        playA.playIcon = true;
+        const LaunchTarget t = launchTarget(*g);
+        playA.enabled = t.kind != LaunchTarget::Kind::None;
+        playA.tip = playA.enabled ? "Start the game through " + t.description + ". Paradox attaches when it is running."
+                                  : std::string("Not installed: Paradox did not find this game in Steam, Epic Games or GOG. If it is installed "
+                                                "somewhere else, add it with Add game in the library.");
+        if (g->manual && g->source == InstallSource::Manual) {
+            HeroChrome::Action rm;
+            rm.id = "remove";
+            rm.label = "Remove";
+            rm.tip = "Remove this game from your library list. Nothing is deleted from disk.";
+            c.actions.push_back(rm);
+        }
+        c.actions.push_back(playA);
+        const std::string& proc = g->entry.process;
+        c.waitingHint = g->installed ? "Press Play to start " + g->entry.name + ", or start it yourself. Paradox attaches as soon as " + proc +
+                                           " is running."
+                                     : g->entry.name + " is not installed. Install it, then press Play. Paradox attaches as soon as " + proc +
+                                           " is running.";
+    }
+    trainer_.setChrome(std::move(c));
+}
+
+void LibraryWindow::addGame(const std::filesystem::path& exe)
+{
+    const ManualGame m = manualGameFor(catalog_, exe);
+    std::vector<ManualGame> list;
+    std::string err;
+    const std::filesystem::path file = manualGamesPath(opt_.settingsRoot);
+    if (!loadManualGames(file, list, &err)) {
+        toast_ = "Cannot add the game: " + err;
+    } else {
+        addManualGame(list, m);
+        if (!saveManualGames(file, list, &err)) toast_ = "Cannot save your games: " + err;
+        else toast_ = catalog_.find(m.id) ? "Added " + m.name + " to the library." : "Added " + m.name + ". Paradox has no trainer for it yet.";
+    }
+    toastUntil_ = ImGui::GetTime() + 6.0;
+    detected_ = detectInstalled(opt_.sources, file);
+    rebuild();
+    if (page_ == Page::Game) syncChrome();
+}
+
+void LibraryWindow::setDev(bool on)
+{
+    settings_.dev = on;
+    std::string err;
+    if (!saveAppSettings(appSettingsPath(opt_.settingsRoot), settings_, &err)) settingsError_ = "Cannot save settings: " + err;
+    else settingsError_.clear();
+    rebuild();
+}
+
+void LibraryWindow::play(const LibraryGame& g)
+{
+    const LaunchTarget t = launchTarget(g);
+    if (t.kind == LaunchTarget::Kind::None) return;
+    std::string err;
+    if (opt_.harness) err = "the render harness does not start games";
+    else if (platform_.launch) err = platform_.launch(t);
+    toast_ = err.empty() ? "Starting " + g.entry.name + " through " + t.description + "..." : "Could not start the game: " + err;
+    toastUntil_ = ImGui::GetTime() + 6.0;
+}
+
+const Texture* LibraryWindow::texture(const std::filesystem::path& p, bool blurred)
+{
+    if (p.empty() || !platform_.loadTexture) return nullptr;
+    const auto key = std::make_pair(p.wstring(), blurred);
+    auto it = textures_.find(key);
+    if (it == textures_.end()) it = textures_.emplace(key, platform_.loadTexture(p, blurred)).first;
+    return it->second ? &*it->second : nullptr;
+}
+
+// ============================================================================ covers
+void LibraryWindow::drawCover(ImDrawList* dl, const LibraryGame& g, ImVec2 a, ImVec2 b, float rounding, ImDrawFlags corners)
+{
+    const float cw = b.x - a.x, ch = b.y - a.y;
+    if (const Texture* t = texture(g.cover, false); t && t->width > 0 && t->height > 0) {
+        // Fill the box, cropping the image (centre) to its aspect ratio.
+        const float boxAspect = cw / ch, imgAspect = static_cast<float>(t->width) / static_cast<float>(t->height);
+        ImVec2 uv0(0, 0), uv1(1, 1);
+        if (imgAspect > boxAspect) {
+            const float f = boxAspect / imgAspect;
+            uv0.x = (1 - f) * 0.5f;
+            uv1.x = 1 - uv0.x;
+        } else {
+            const float f = imgAspect / boxAspect;
+            uv0.y = (1 - f) * 0.5f;
+            uv1.y = 1 - uv0.y;
+        }
+        dl->AddImageRounded(t->id, a, b, uv0, uv1, w::Col(kWhite), rounding, corners);
+        return;
+    }
+    // Placeholder: a diagonal gradient in the game's own hue with its initials.
+    const float hue = HueOf(g.entry.id);
+    const int v0 = dl->VtxBuffer.Size;
+    dl->AddRectFilled(a, b, IM_COL32_WHITE, rounding, corners);
+    ImGui::ShadeVertsLinearColorGradientKeepAlpha(dl, v0, dl->VtxBuffer.Size, a, b, w::Col(Hsl(hue, 0.42f, 0.36f)), w::Col(Hsl(hue, 0.45f, 0.13f)));
+    dl->AddRect(a, b, w::Col(w::Alpha(kWhite, 0.06f)), rounding, corners);
+    ImFont* f = cw >= w::Px(110) ? th::F().display : th::F().title;
+    const std::string ini = Initials(g.entry.name);
+    const float px = w::FontPx(f);
+    const float tw = w::TextW(f, ini.c_str());
+    dl->AddText(f, px, ImVec2(std::round(a.x + (cw - tw) * 0.5f), std::round(a.y + (ch - px) * 0.5f)), w::Col(w::Alpha(kWhite, 0.86f)), ini.c_str());
+}
+
+void LibraryWindow::drawBackdrop(ImDrawList* dl, const LibraryGame& g, ImVec2 a, ImVec2 b)
+{
+    // Full-bleed across the page (into the window padding), fading into the background.
+    ImGuiWindow* win = ImGui::GetCurrentWindow();
+    const float top = a.y - w::Px(24);
+    const ImVec2 fa(win->Pos.x, top), fb(win->Pos.x + win->Size.x, b.y + w::Px(8));
+    dl->PushClipRect(ImVec2(win->Pos.x, win->Pos.y), ImVec2(win->Pos.x + win->Size.x, win->Pos.y + win->Size.y), false);
+    if (const Texture* t = texture(g.cover, true); t && t->width > 0) {
+        // The tiny copy, stretched: it looks blurred. Crop to the band's aspect ratio.
+        const float bandAspect = (fb.x - fa.x) / std::max(1.0f, fb.y - fa.y);
+        const float imgAspect = static_cast<float>(t->width) / static_cast<float>(t->height);
+        const float f = std::min(1.0f, imgAspect / bandAspect);
+        const float v0 = 0.2f, v1 = std::min(1.0f, v0 + f);
+        const float hx = 0.5f / static_cast<float>(t->width);
+        dl->AddImage(t->id, fa, fb, ImVec2(hx, v0), ImVec2(1 - hx, v1), w::Col(w::Alpha(kWhite, 0.5f)));
+    } else {
+        const float hue = HueOf(g.entry.id);
+        const int v0 = dl->VtxBuffer.Size;
+        dl->AddRectFilled(fa, fb, IM_COL32_WHITE);
+        ImGui::ShadeVertsLinearColorGradientKeepAlpha(dl, v0, dl->VtxBuffer.Size, fa, ImVec2(fb.x, fa.y), w::Col(Hsl(hue, 0.35f, 0.22f)),
+                                                      w::Col(th::Bg()));
+    }
+    // Fade to the page background at the bottom and a little at the top.
+    const float mid = std::round(fa.y + (fb.y - fa.y) * 0.4f);
+    const ImU32 bgTop = w::Col(w::Alpha(th::Bg(), 0.6f)), bgMid = w::Col(w::Alpha(th::Bg(), 0.4f)), bgEnd = w::Col(th::Bg());
+    dl->AddRectFilledMultiColor(fa, ImVec2(fb.x, mid), bgTop, bgTop, bgMid, bgMid);
+    dl->AddRectFilledMultiColor(ImVec2(fa.x, mid), fb, bgMid, bgMid, bgEnd, bgEnd);
+    // Glass panel around the header.
+    w::GlassPanel(dl, ImVec2(a.x - w::Px(16), a.y - w::Px(16)), ImVec2(b.x + w::Px(16), b.y - w::Px(8)), w::RadiusCard(), 0.62f);
+    dl->PopClipRect();
+}
+
+// ============================================================================ frame
+void LibraryWindow::draw()
+{
+    // Actions the trainer's header asked for on the last frame.
+    if (const std::string a = trainer_.takeHeroAction(); !a.empty()) {
+        if (const LibraryGame* g = current()) {
+            if (a == "play") {
+                play(*g);
+            } else if (a == "remove") {
+                std::vector<ManualGame> list;
+                const std::filesystem::path file = manualGamesPath(opt_.settingsRoot);
+                if (loadManualGames(file, list)) {
+                    std::erase_if(list, [&](const ManualGame& m) { return m.id == g->entry.id; });
+                    saveManualGames(file, list);
+                }
+                const std::string name = g->entry.name;
+                detected_ = detectInstalled(opt_.sources, file);
+                rebuild();
+                toast_ = "Removed " + name + " from your games.";
+                toastUntil_ = ImGui::GetTime() + 6.0;
+                if (!current()) page_ = Page::Library;
+                else syncChrome();
+            }
+        }
+    }
+
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(vp->Pos);
+    ImGui::SetNextWindowSize(vp->Size);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+    ImGui::Begin("##library", nullptr,
+                 ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+                     ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    ImGui::PopStyleVar(3);
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(w::GapSm(), 0.0f));
+
+    const float W = vp->Size.x, H = vp->Size.y;
+    const float titleH = w::Px(56), footerH = w::Px(32);
+    const float sideW = W >= w::Px(1000) ? w::Px(232) : w::Px(64);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    w::BackdropWash(dl, vp->Pos, ImVec2(vp->Pos.x + W, vp->Pos.y + w::Px(360)));
+
+    drawSidebar(0, titleH, sideW, H - titleH - footerH);
+    const float mainW = W - sideW, mainH = std::max(1.0f, H - titleH - footerH);
+    ImGui::SetCursorPos(ImVec2(sideW, titleH));
+    switch (page_) {
+    case Page::Library: drawLibrary(mainW, mainH); break;
+    case Page::Updates: drawUpdates(mainW, mainH); break;
+    case Page::Settings: drawSettings(mainW, mainH); break;
+    case Page::Credits: drawCredits(mainW, mainH); break;
+    case Page::Game: drawGamePage(mainW, mainH); break;
+    }
+    ImGui::SetCursorPos(ImVec2(0, 0));
+    drawTitleBar(W, titleH, sideW);
+    ImGui::SetCursorPos(ImVec2(0, H - footerH));
+    drawFooter(W, footerH);
+
+    // Toast, bottom right above the footer.
+    if (!toast_.empty() && ImGui::GetTime() < toastUntil_) {
+        ImFont* sf = th::F().smallText;
+        const float tw = std::min(w::TextW(sf, toast_.c_str()), W * 0.6f);
+        const float th2 = w::Px(40);
+        const ImVec2 b(vp->Pos.x + W - w::Px(24), vp->Pos.y + H - footerH - w::Px(16));
+        const ImVec2 a(b.x - tw - w::Px(32), b.y - th2);
+        ImDrawList* fg = ImGui::GetForegroundDrawList();
+        w::RaisedPanel(fg, a, b, w::Radius(), th::Surface2(), 0.8f);
+        w::DrawTextFit(fg, sf, ImVec2(a.x + w::Px(16), std::floor(a.y + (th2 - SmallPx()) * 0.5f)), th::Text(), toast_.c_str(), tw);
+    }
+    ImGui::PopStyleVar();
+    ImGui::End();
+}
+
+// ---------------------------------------------------------------- title bar
+void LibraryWindow::drawTitleBar(float width, float h, float sideW)
+{
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 o = ImGui::GetWindowPos();
+    w::GlassBar(dl, o, ImVec2(o.x + width, o.y + h));
+    const float mark = w::Px(28);
+    const float x = o.x + w::Px(16);
+    w::BrandMarkAt(dl, ImVec2(x, o.y + std::round((h - mark) * 0.5f)), mark);
+    ImFont* bf = th::F().brand;
+    const float bpx = w::FontPx(bf);
+    const float ty = std::floor(o.y + (h - bpx) * 0.5f);
+    const bool wideSide = sideW > w::Px(100);
+    if (wideSide || width >= w::Px(700)) dl->AddText(bf, bpx, ImVec2(x + mark + w::Px(12), ty), w::Col(th::Text()), "Paradox");
+
+    // Back to library (game page), aligned with the page content.
+    if (page_ == Page::Game) {
+        const float bx = wideSide ? sideW + w::Px(24) : x + mark + w::Px(12) + w::TextW(bf, "Paradox") + w::Px(24);
+        ImGui::SetCursorPos(ImVec2(bx, std::round((h - w::ControlH()) * 0.5f)));
+        const float bw = w::ButtonIconW("Back to library");
+        if (w::ButtonIcon("##back", w::Icon::ChevronLeft, "Back to library", w::ButtonKind::Ghost, ImVec2(bw, 0))) page_ = Page::Library;
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal) && trainer_.hasFile())
+            w::Tooltip("The trainer keeps running while you browse; the pill on the right brings you back.");
+    }
+
+    // Right: the running trainer (click to go back to it), or the catalog.
+    ImFont* sf = th::F().smallText;
+    const float spx = SmallPx();
+    std::string label, value;
+    ImVec4 dot = th::TextDim();
+    bool clickable = false;
+    if (trainer_.hasFile() && !(page_ == Page::Game && gameId_ == trainerGameId_)) {
+        const EngineStatus& st = trainer_.engineStatus();
+        label = "Trainer";
+        value = trainer_.windowTitle().size() > 10 ? trainer_.windowTitle().substr(10) : std::string("open");
+        value += st.state == EngineState::Attached ? ", attached" : st.state == EngineState::Waiting ? ", waiting" : "";
+        dot = st.state == EngineState::Attached ? th::Good() : st.state == EngineState::Waiting ? th::Warn() : th::TextDim();
+        clickable = true;
+    } else {
+        label = "Catalog";
+        size_t visible = games_.size();
+        value = std::to_string(visible) + (visible == 1 ? " game" : " games") + (catalog_.updated.empty() ? "" : ", " + catalog_.updated);
+        dot = catalogError_.empty() ? th::Good() : th::Bad();
+    }
+    const float lw = w::TextW(sf, label.c_str());
+    const float pw = std::min(w::Px(320), std::ceil(w::Px(12 + 8 + 8) + lw + w::Px(6) + w::TextW(sf, value.c_str()) + w::Px(12)));
+    const float pillH = w::ControlH();
+    const ImVec2 a(o.x + width - w::Px(16) - pw, o.y + std::round((h - pillH) * 0.5f));
+    const ImVec2 b(a.x + pw, a.y + pillH);
+    if (page_ != Page::Game || a.x > o.x + sideW + w::Px(220)) {
+        ImGui::SetCursorScreenPos(a);
+        ImGui::InvisibleButton("##trainerpill", ImVec2(pw, pillH));
+        const bool hov = ImGui::IsItemHovered();
+        if (clickable && ImGui::IsItemClicked()) {
+            if (!trainerGameId_.empty()) openGame(trainerGameId_);
+            else page_ = Page::Game;
+        }
+        w::RaisedPanel(dl, a, b, w::Radius(), hov && clickable ? th::Surface2() : th::Surface(), 0.5f);
+        w::StatusDot(dl, ImVec2(a.x + w::Px(16), a.y + pillH * 0.5f), dot);
+        const float tty = std::floor(a.y + (pillH - spx) * 0.5f);
+        dl->AddText(sf, spx, ImVec2(a.x + w::Px(28), tty), w::Col(th::TextMuted()), label.c_str());
+        w::DrawTextFit(dl, sf, ImVec2(a.x + w::Px(28) + lw + w::Px(6), tty), th::Text(), value.c_str(), b.x - w::Px(12) - (a.x + w::Px(28) + lw + w::Px(6)));
+        if (hov) {
+            if (clickable) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            w::Tooltip(clickable ? "Back to the game whose trainer is running." : (catalogError_.empty() ? "Trainers in this copy of Paradox." : catalogError_.c_str()));
+        }
+    }
+}
+
+// ---------------------------------------------------------------- sidebar
+void LibraryWindow::drawSidebar(float x, float y, float sw, float sh)
+{
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 o = ImGui::GetWindowPos();
+    const ImVec2 a(o.x + x, o.y + y), b(o.x + x + sw, o.y + y + sh);
+    dl->AddRectFilled(a, b, w::Col(w::Alpha(th::Surface(), 0.45f)));
+    dl->AddLine(ImVec2(b.x - 0.5f, a.y), ImVec2(b.x - 0.5f, b.y), w::Col(w::Alpha(kWhite, 0.06f)));
+    const bool wide = sw > w::Px(100);
+    const float pad = wide ? w::Px(16) : w::Px(12);
+    struct Item {
+        const char* label;
+        w::Icon icon;
+        Page page;
+        const char* tip;
+    };
+    const Item items[] = {
+        {"Library", w::Icon::Grid, Page::Library, "Your games and their trainers"},
+        {"Updates", w::Icon::Download, Page::Updates, "Trainer and app updates"},
+        {"Settings", w::Icon::Gear, Page::Settings, "Settings folder, developer mode, detection"},
+        {"Credits", w::Icon::Info, Page::Credits, "Who made Paradox, trainer authors and licenses"},
+    };
+    float iy = a.y + pad;
+    const float itemH = w::Px(36);
+    for (const Item& it : items) {
+        const bool on = page_ == it.page || (it.page == Page::Library && page_ == Page::Game);
+        const ImVec2 ia(a.x + pad, iy), ib(b.x - pad, iy + itemH);
+        ImGui::SetCursorScreenPos(ia);
+        ImGui::PushID(it.label);
+        const bool clicked = ImGui::InvisibleButton("##nav", ImVec2(ib.x - ia.x, itemH));
+        ImGui::PopID();
+        const bool hov = ImGui::IsItemHovered();
+        if (clicked) page_ = it.page;
+        if (on) {
+            w::RaisedShadow(dl, ia, ib, w::Radius(), 0.5f);
+            dl->AddRectFilled(ia, ib, w::Col(hov ? th::AccentHover() : th::Accent()), w::Radius());
+        } else if (hov) {
+            dl->AddRectFilled(ia, ib, w::Col(w::Alpha(th::Surface2(), 0.8f)), w::Radius());
+        }
+        const ImVec4 ink = on ? th::AccentInk() : (hov ? th::Text() : th::TextMuted());
+        const float icon = w::Px(16);
+        const float icx = wide ? ia.x + w::Px(12) + icon * 0.5f : (ia.x + ib.x) * 0.5f;
+        w::DrawIcon(dl, it.icon, ImVec2(std::round(icx), std::round(iy + itemH * 0.5f)), w::Col(ink), icon);
+        if (wide) {
+            ImFont* f = on ? th::F().bodyBold : th::F().body;
+            dl->AddText(f, w::FontPx(f), ImVec2(ia.x + w::Px(12) + icon + w::Px(12), std::floor(iy + (itemH - w::FontPx(f)) * 0.5f)), w::Col(ink), it.label);
+        }
+        if (hov) w::Tooltip(wide ? it.tip : it.label);
+        if (hov) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        iy += itemH + w::Px(4);
+    }
+    if (wide) {
+        // Foot: version and catalog.
+        ImFont* sf = th::F().smallText;
+        const float lineH = w::Px(18);
+        const bool dev = opt_.devArg || settings_.dev;
+        const float fy = b.y - pad - lineH * (dev ? 2.0f : 1.0f);
+        dl->AddLine(ImVec2(a.x + pad, fy - w::Px(12) + 0.5f), ImVec2(b.x - pad, fy - w::Px(12) + 0.5f), w::Col(th::Border()));
+        const std::string l1 = catalog_.updated.empty() ? std::string("No catalog loaded") : "Catalog of " + catalog_.updated;
+        const std::string l2 = dev ? "Developer mode on" : "";
+        w::DrawTextFit(dl, sf, ImVec2(a.x + pad, fy), th::TextMuted(), l1.c_str(), sw - pad * 2);
+        w::DrawTextFit(dl, sf, ImVec2(a.x + pad, fy + lineH), th::TextDim(), l2.c_str(), sw - pad * 2);
+    }
+}
+
+// ---------------------------------------------------------------- footer
+void LibraryWindow::drawFooter(float width, float height)
+{
+    if (page_ == Page::Game && trainer_.hasFile() && gameId_ == trainerGameId_) {
+        trainer_.drawStatusBar(width, height);
+        return;
+    }
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 o = ImGui::GetCursorScreenPos();
+    dl->AddRectFilled(o, ImVec2(o.x + width, o.y + height), w::Col(th::Bg()));
+    dl->AddLine(ImVec2(o.x, o.y + 0.5f), ImVec2(o.x + width, o.y + 0.5f), w::Col(th::Border()));
+    ImFont* sf = th::F().smallText;
+    const float spx = SmallPx();
+    const float ty = std::floor(o.y + (height - spx) * 0.5f);
+    const float vw = w::DrawCredit(dl, sf, spx, ImVec2(o.x + width - w::Px(16), ty));
+    size_t installed = 0;
+    for (const LibraryGame& g : games_) installed += g.installed ? 1 : 0;
+    std::string msg;
+    ImVec4 dot = th::Good();
+    if (!catalogError_.empty()) {
+        msg = "Catalog not loaded: " + catalogError_;
+        dot = th::Bad();
+    } else {
+        msg = std::to_string(games_.size()) + (games_.size() == 1 ? " game" : " games") + " in the library, " + std::to_string(installed) + " installed";
+        if (!detected_.problems.empty()) {
+            msg += "   |   " + detected_.problems.front();
+            dot = th::Warn();
+        }
+    }
+    w::StatusDot(dl, ImVec2(o.x + w::Px(20), o.y + height * 0.5f), dot);
+    const float maxW = width - w::Px(32) - w::Px(16) - vw - w::Px(24);
+    if (w::DrawTextFit(dl, sf, ImVec2(o.x + w::Px(32), ty), th::TextMuted(), msg.c_str(), maxW) &&
+        ImGui::IsMouseHoveringRect(o, ImVec2(o.x + maxW, o.y + height)))
+        w::Tooltip(msg.c_str());
+}
+
+// ---------------------------------------------------------------- shared page parts
+void LibraryWindow::drawPageTitle(const char* title, const std::string& sub)
+{
+    ImFont* tf = th::F().title;
+    const ImVec2 o = ImGui::GetCursorScreenPos();
+    const float iw = ImGui::GetContentRegionAvail().x;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddText(tf, w::FontPx(tf), ImVec2(o.x, o.y + std::floor((w::Px(32) - w::FontPx(tf)) * 0.5f)), w::Col(th::Text()), title);
+    w::DrawTextFit(dl, th::F().body, ImVec2(o.x, o.y + w::Px(32)), th::TextMuted(), sub.c_str(), iw);
+    ImGui::Dummy(ImVec2(iw, w::Px(32 + 20)));
+}
+
+// ---------------------------------------------------------------- library grid
+void LibraryWindow::drawLibrary(float mw, float mh)
+{
+    const float padX = mw >= w::Px(900) ? w::Px(32) : w::Px(24);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(padX, w::Px(24)));
+    ImGui::BeginChild("##librarypage", ImVec2(mw, mh), ImGuiChildFlags_AlwaysUseWindowPadding, 0);
+    ImGui::PopStyleVar();
+    const float cw = ImGui::GetContentRegionAvail().x;
+
+    size_t installed = 0;
+    for (const LibraryGame& g : games_) installed += g.installed ? 1 : 0;
+    std::string sub;
+    if (!catalogError_.empty()) sub = "The catalog could not be loaded: " + catalogError_;
+    else if (installed == 0) sub = "No installed games found yet. Games with a trainer are listed below; add others with Add game.";
+    else sub = std::to_string(installed) + (installed == 1 ? " installed game" : " installed games") + " found in Steam, Epic Games, GOG and your own list";
+    drawPageTitle("Library", sub);
+    ImGui::Dummy(ImVec2(0, w::Px(24)));
+
+    // Toolbar: search (inset) and Add game.
+    const ImVec2 tb = ImGui::GetCursorScreenPos();
+    const float addW = w::ButtonIconW("Add game");
+    const float searchW = std::max(w::Px(160), std::min(w::Px(360), cw - addW - w::Px(16)));
+    ImGui::SetNextItemWidth(searchW);
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(w::Px(12 + 16 + 8), ImGui::GetStyle().FramePadding.y));
+    ImGui::InputTextWithHint("##search", "Search games", search_, sizeof(search_));
+    ImGui::PopStyleVar();
+    w::InsetItem();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    w::DrawIcon(dl, w::Icon::Search, ImVec2(tb.x + w::Px(12 + 8), std::round(tb.y + w::ControlH() * 0.5f)), w::Col(th::TextMuted()), w::Px(16));
+    ImGui::SetCursorScreenPos(ImVec2(tb.x + cw - addW, tb.y));
+    if (w::ButtonIcon("##addgame", w::Icon::Plus, "Add game")) addGameRequested_ = true;
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+        w::Tooltip("Pick a game's exe to add it to your library, for games Paradox did not find in a store.");
+    ImGui::SetCursorScreenPos(ImVec2(tb.x, tb.y + w::ControlH() + w::Px(24)));
+
+    // Grid.
+    std::vector<size_t> shown;
+    for (size_t i = 0; i < games_.size(); ++i)
+        if (matchesSearch(games_[i], search_)) shown.push_back(i);
+    if (shown.empty()) {
+        const std::string msg = games_.empty() ? std::string("The library is empty: no catalog entries and no games of your own.")
+                                               : "No games match \"" + std::string(search_) + "\".";
+        Paragraph(msg, th::TextMuted());
+    } else {
+        const float gap = w::Px(16);
+        const float minW = w::Px(168), maxW = w::Px(200);
+        const int cols = std::max(1, static_cast<int>((cw + gap) / (minW + gap)));
+        const float cardW = std::min(maxW, std::floor((cw - gap * static_cast<float>(cols - 1)) / static_cast<float>(cols)));
+        const float coverH = std::round(cardW * 4.0f / 3.0f);
+        const float metaH = w::Px(12 + 20 + 6 + 20 + 12);
+        const ImVec2 g0 = ImGui::GetCursorScreenPos();
+        for (size_t k = 0; k < shown.size(); ++k) {
+            const int col = static_cast<int>(k % static_cast<size_t>(cols)), row = static_cast<int>(k / static_cast<size_t>(cols));
+            const ImVec2 p(g0.x + static_cast<float>(col) * (cardW + gap), g0.y + static_cast<float>(row) * (coverH + metaH + gap));
+            drawCard(games_[shown[k]], shown[k], p, cardW, coverH, metaH);
+        }
+        const int rows = static_cast<int>((shown.size() + static_cast<size_t>(cols) - 1) / static_cast<size_t>(cols));
+        ImGui::SetCursorScreenPos(g0);
+        ImGui::Dummy(ImVec2(cw, static_cast<float>(rows) * (coverH + metaH + gap) - gap + w::Px(8)));
+    }
+    ImGui::EndChild();
+}
+
+void LibraryWindow::drawCard(const LibraryGame& g, size_t index, ImVec2 p, float cw, float coverH, float metaH)
+{
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 b(p.x + cw, p.y + coverH + metaH);
+    ImGui::SetCursorScreenPos(p);
+    ImGui::PushID(static_cast<int>(index));
+    const bool clicked = ImGui::InvisibleButton("##card", ImVec2(cw, coverH + metaH));
+    ImGui::PopID();
+    const bool hov = ImGui::IsItemHovered();
+    const float r = w::RadiusCard();
+    w::RaisedShadow(dl, p, b, r, hov ? 1.5f : 1.0f);
+    dl->AddRectFilled(p, b, w::Col(hov ? th::Surface2() : th::Surface()), r);
+    drawCover(dl, g, p, ImVec2(b.x, p.y + coverH), r, ImDrawFlags_RoundCornersTop);
+    dl->AddRect(p, b, w::Col(hov ? w::Alpha(th::Accent(), 0.45f) : w::Alpha(kWhite, 0.05f)), r);
+
+    const std::vector<Badge> badges = libraryBadges(g);
+    if (!badges.empty()) {
+        const ImVec2 bp(p.x + w::Px(8), p.y + w::Px(8));
+        CoverBadge(dl, bp, badges.front(), cw - w::Px(16));
+        if (hov && ImGui::IsMouseHoveringRect(bp, ImVec2(bp.x + w::BadgeW(badges.front().text.c_str()), bp.y + w::Px(20))))
+            w::Tooltip(badges.front().tip.c_str());
+    }
+
+    // Name, then "Steam" / Not installed on the left and the cheat count on the right.
+    const float mx = p.x + w::Px(12), my = p.y + coverH + w::Px(12), mw = cw - w::Px(24);
+    ImFont* nf = th::F().bodyBold;
+    const bool nameClipped = w::DrawTextFit(dl, nf, ImVec2(mx, my + std::floor((w::Px(20) - w::FontPx(nf)) * 0.5f)), th::Text(), g.entry.name.c_str(), mw);
+    ImFont* sf = th::F().smallText;
+    const float spx = SmallPx();
+    const float ly = my + w::Px(20 + 6);
+    std::string right;
+    if (g.entry.status == TrainerStatus::Planned || !g.inCatalog) right = "No trainer yet";
+    else right = std::to_string(g.entry.cheats) + (g.entry.cheats == 1 ? " cheat" : " cheats");
+    const float rw = w::TextW(sf, right.c_str());
+    dl->AddText(sf, spx, ImVec2(std::round(mx + mw - rw), std::floor(ly + (w::Px(20) - spx) * 0.5f)), w::Col(th::TextMuted()), right.c_str());
+    if (g.installed) {
+        w::DrawTextFit(dl, sf, ImVec2(mx, std::floor(ly + (w::Px(20) - spx) * 0.5f)), th::TextMuted(), installSourceName(g.source), mw - rw - w::Px(8));
+    } else {
+        for (const Badge& bd : badges)
+            if (bd.text == "Not installed") w::BadgeAt(dl, ImVec2(mx, ly), bd.text.c_str(), th::TextDim());
+    }
+    if (hov) {
+        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        if (nameClipped && ImGui::IsMouseHoveringRect(ImVec2(mx, my), ImVec2(mx + mw, my + w::Px(20)))) w::Tooltip(g.entry.name.c_str());
+    }
+    if (clicked) openGame(g.entry.id);
+}
+
+// ---------------------------------------------------------------- game page
+void LibraryWindow::drawGamePage(float mw, float mh)
+{
+    const LibraryGame* g = current();
+    if (trainer_.hasFile() && ((g && g->hasTrainer() && trainerGameId_ == g->entry.id) || (!g && gameId_.empty()))) {
+        trainer_.drawEmbedded(mw, mh);
+        return;
+    }
+    if (!g) {
+        page_ = Page::Library;
+        return;
+    }
+    const float padX = mw >= w::Px(900) ? w::Px(32) : w::Px(24);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(padX, w::Px(24)));
+    ImGui::BeginChild("##infopage", ImVec2(mw, mh), ImGuiChildFlags_AlwaysUseWindowPadding, 0);
+    ImGui::PopStyleVar();
+    drawInfoPage(*g, ImGui::GetContentRegionAvail().x);
+    ImGui::EndChild();
+}
+
+// Games without an engine trainer: a legacy trainer with its own launcher, a planned trainer, or a
+// game added by hand that is not in the catalog.
+void LibraryWindow::drawInfoPage(const LibraryGame& g, float width)
+{
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 o = ImGui::GetCursorScreenPos();
+    const ImVec2 start = ImGui::GetCursorPos();
+    dl->ChannelsSplit(2);
+    dl->ChannelsSetCurrent(1);
+
+    const float coverW = width >= w::Px(720) ? w::Px(120) : w::Px(88);
+    const float coverH = std::round(coverW * 1.5f);
+    drawCover(dl, g, o, ImVec2(o.x + coverW, o.y + coverH), w::Radius(), 0);
+
+    // Buttons, right: Open game folder (legacy), Play (planned / no trainer, when installed).
+    struct Btn {
+        std::string id, label;
+        bool primary, enabled;
+        std::string tip;
+        w::Icon icon;
+    };
+    std::vector<Btn> btns;
+    const bool legacy = g.inCatalog && g.entry.status == TrainerStatus::Legacy;
+    if (g.installed) btns.push_back({"folder", "Open game folder", false, true, "Open " + pathToUtf8(g.installDir.filename()) + " in Explorer.", w::Icon::Folder});
+    if (!legacy) {
+        const LaunchTarget t = launchTarget(g);
+        btns.push_back({"play", "Play", true, t.kind != LaunchTarget::Kind::None,
+                        t.kind != LaunchTarget::Kind::None ? "Start the game through " + t.description + "." : "Not installed.", w::Icon::Play});
+    }
+    if (g.manual && g.source == InstallSource::Manual)
+        btns.insert(btns.begin(), {"remove", "Remove", false, true, "Remove this game from your library list. Nothing is deleted from disk.", w::Icon::Close});
+    float buttonsW = 0;
+    std::vector<float> bw;
+    for (const Btn& b : btns) {
+        bw.push_back(std::max(w::Px(96), w::ButtonIconW(b.label.c_str())));
+        buttonsW += bw.back() + (buttonsW > 0 ? w::GapSm() : 0.0f);
+    }
+    const float textX = o.x + coverW + w::Px(24);
+    const float textW = std::max(w::Px(120), o.x + width - textX - (buttonsW > 0 ? buttonsW + w::Px(24) : 0.0f));
+
+    // Text block at the bottom of the cover: title, sub line, badges.
+    const float blockH = w::Px(32 + 20 + 12 + 20);
+    const float top = o.y + std::max(0.0f, coverH - blockH);
+    ImFont* tf = th::F().title;
+    if (w::DrawTextFit(dl, tf, ImVec2(textX, top + std::floor((w::Px(32) - w::FontPx(tf)) * 0.5f)), th::Text(), g.entry.name.c_str(), textW) &&
+        ImGui::IsMouseHoveringRect(ImVec2(textX, top), ImVec2(textX + textW, top + w::Px(32))))
+        w::Tooltip(g.entry.name.c_str());
+    std::string sub = g.installed ? std::string(installSourceName(g.source)) : std::string("Not installed");
+    if (!g.entry.process.empty()) sub += "  -  " + g.entry.process;
+    if (g.inCatalog && !g.entry.version.empty()) sub += "  -  Trainer " + g.entry.version + (g.entry.author.empty() ? "" : " by " + g.entry.author);
+    w::DrawTextFit(dl, th::F().body, ImVec2(textX, top + w::Px(32)), th::TextMuted(), sub.c_str(), textW);
+    float bx = textX;
+    for (const Badge& bd : libraryBadges(g)) {
+        const float bwid = w::BadgeW(bd.text.c_str());
+        if (bx + bwid > textX + textW) break;
+        w::BadgeAt(dl, ImVec2(bx, top + w::Px(64)), bd.text.c_str(), ToneColor(bd.tone));
+        if (ImGui::IsMouseHoveringRect(ImVec2(bx, top + w::Px(64)), ImVec2(bx + bwid, top + w::Px(84)))) w::Tooltip(bd.tip.c_str());
+        bx += bwid + w::GapSm();
+    }
+    const float bottom = std::max(top + blockH, o.y + coverH);
+    float x = o.x + width;
+    for (size_t i = btns.size(); i-- > 0;) {
+        const Btn& b = btns[i];
+        x -= bw[i];
+        ImGui::SetCursorScreenPos(ImVec2(x, bottom - w::ControlH()));
+        ImGui::BeginDisabled(!b.enabled);
+        const std::string id = "##info_" + b.id;
+        const bool pressed = w::ButtonIcon(id.c_str(), b.icon, b.label.c_str(), b.primary ? w::ButtonKind::Primary : w::ButtonKind::Secondary, ImVec2(bw[i], 0));
+        ImGui::EndDisabled();
+        if (!b.tip.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal | ImGuiHoveredFlags_AllowWhenDisabled)) w::Tooltip(b.tip.c_str());
+        if (pressed) {
+            if (b.id == "play") {
+                play(g);
+            } else if (b.id == "folder") {
+                std::string err = opt_.harness ? std::string("the render harness does not open folders")
+                                               : (platform_.openFolder ? platform_.openFolder(g.installDir) : std::string());
+                if (!err.empty()) {
+                    toast_ = "Could not open the folder: " + err;
+                    toastUntil_ = ImGui::GetTime() + 6.0;
+                }
+            } else if (b.id == "remove") {
+                std::vector<ManualGame> list;
+                const std::filesystem::path file = manualGamesPath(opt_.settingsRoot);
+                if (loadManualGames(file, list)) {
+                    const std::string id2 = g.entry.id;
+                    std::erase_if(list, [&](const ManualGame& m) { return m.id == id2; });
+                    saveManualGames(file, list);
+                }
+                toast_ = "Removed " + g.entry.name + " from your games.";
+                toastUntil_ = ImGui::GetTime() + 6.0;
+                detected_ = detectInstalled(opt_.sources, file);
+                page_ = Page::Library;
+                dl->ChannelsMerge();
+                ImGui::SetCursorPos(start);
+                rebuild();   // 'g' is gone after this
+                return;
+            }
+        }
+        x -= w::GapSm();
+    }
+    const float lineY = std::round(bottom + w::Px(24));
+    dl->ChannelsSetCurrent(0);
+    drawBackdrop(dl, g, o, ImVec2(o.x + width, lineY));
+    dl->ChannelsMerge();
+    ImGui::SetCursorPos(start);
+    ImGui::Dummy(ImVec2(width, lineY - o.y + w::Px(24)));
+
+    // Cards: what to do (left), about (right column when wide).
+    const bool wide = width >= w::Px(860);
+    const float sideW = wide ? w::Px(280) : width;
+    const float leftW = wide ? width - sideW - w::Gap() : width;
+    const float x0 = ImGui::GetCursorPosX(), y0 = ImGui::GetCursorPosY();
+
+    if (w::BeginCard("##howto", ImVec2(leftW, 0))) {
+        if (legacy) {
+            w::CardHeader("Uses its own launcher for now", nullptr);
+            Paragraph("This trainer still ships as its own in-game DLL and launcher, because it needs a game plugin (for example to keep "
+                      "multiplayer games in sync). It moves into the Paradox app in a later update. Until then:",
+                      th::TextMuted());
+            ImGui::Dummy(ImVec2(0, w::Px(12)));
+            const char* steps[] = {
+                "Get the trainer's own release (the supremeruler2030 folder of the Paradox project) and unpack it anywhere.",
+                "Run ParadoxLauncher.exe from that folder. It starts the game through Steam if needed and loads the trainer.",
+                "In the game, press Insert to show or hide the trainer menu.",
+            };
+            int n = 1;
+            for (const char* s : steps) {
+                const ImVec2 sp = ImGui::GetCursorScreenPos();
+                const float iw = ImGui::GetContentRegionAvail().x;
+                const float numW = w::Px(28);
+                ImDrawList* cdl = ImGui::GetWindowDrawList();
+                cdl->AddCircleFilled(ImVec2(sp.x + w::Px(11), sp.y + w::Px(11)), w::Px(11), w::Col(w::Alpha(th::Accent(), 0.16f)), 24);
+                const std::string num = std::to_string(n++);
+                ImFont* sf = th::F().smallText;
+                cdl->AddText(sf, SmallPx(), ImVec2(std::round(sp.x + w::Px(11) - w::TextW(sf, num.c_str()) * 0.5f), std::floor(sp.y + w::Px(11) - SmallPx() * 0.5f)),
+                             w::Col(th::Accent()), num.c_str());
+                const float h = std::max(w::Px(22), WrappedH(th::F().body, s, iw - numW));
+                DrawWrapped(cdl, th::F().body, ImVec2(sp.x + numW, sp.y + w::Px(1)), th::Text(), s, iw - numW);
+                ImGui::Dummy(ImVec2(iw, h + w::Px(10)));
+            }
+        } else if (g.inCatalog) {
+            w::CardHeader("No trainer yet", nullptr);
+            Paragraph("A trainer for " + g.entry.name + " is planned but not part of this version of Paradox. Play still starts the game.",
+                      th::TextMuted());
+        } else {
+            w::CardHeader("No trainer yet", nullptr);
+            Paragraph("Paradox has no trainer for " + g.entry.name + " yet. It stays in your library, and Play starts it from " +
+                          pathToUtf8(g.exe.filename()) + ".",
+                      th::TextMuted());
+        }
+    }
+    w::EndCard();
+    float leftEnd = ImGui::GetCursorPosY();
+
+    if (!g.entry.cheatNames.empty()) {
+        ImGui::Dummy(ImVec2(0, w::Gap()));
+        ImGui::SetCursorPosX(x0);
+        if (w::BeginCard("##features", ImVec2(leftW, 0))) {
+            const std::string hint = std::to_string(g.entry.cheatNames.size()) + " features";
+            w::CardHeader(legacy ? "What the trainer does" : "Planned features", hint.c_str());
+            const float iw = ImGui::GetContentRegionAvail().x;
+            const int cols = iw >= w::Px(560) ? 3 : (iw >= w::Px(340) ? 2 : 1);
+            const float colW = std::floor((iw - w::Px(16) * static_cast<float>(cols - 1)) / static_cast<float>(cols));
+            const ImVec2 lp = ImGui::GetCursorScreenPos();
+            ImDrawList* cdl = ImGui::GetWindowDrawList();
+            const size_t n = g.entry.cheatNames.size();
+            const size_t perCol = (n + static_cast<size_t>(cols) - 1) / static_cast<size_t>(cols);
+            const float rowH = w::Px(26);
+            for (size_t i = 0; i < n; ++i) {
+                const float cx = lp.x + static_cast<float>(i / perCol) * (colW + w::Px(16));
+                const float cy = lp.y + static_cast<float>(i % perCol) * rowH;
+                w::StatusDot(cdl, ImVec2(cx + w::Px(4), cy + rowH * 0.5f), w::Alpha(th::Accent(), 0.8f), 3.0f);
+                w::DrawTextFit(cdl, th::F().body, ImVec2(cx + w::Px(16), std::floor(cy + (rowH - w::FontPx(th::F().body)) * 0.5f)), th::Text(),
+                               g.entry.cheatNames[i].c_str(), colW - w::Px(16));
+            }
+            ImGui::Dummy(ImVec2(iw, static_cast<float>(perCol) * rowH));
+        }
+        w::EndCard();
+        leftEnd = ImGui::GetCursorPosY();
+    }
+
+    ImGui::SetCursorPos(wide ? ImVec2(x0 + leftW + w::Gap(), y0) : ImVec2(x0, leftEnd + w::Gap()));
+    if (w::BeginCard("##about", ImVec2(sideW, 0))) {
+        w::CardHeader(g.inCatalog ? "About this trainer" : "About this game", nullptr);
+        if (g.inCatalog) {
+            KeyValue("Status", StatusText(g.entry.status));
+            if (!g.entry.version.empty()) KeyValue("Version", g.entry.version);
+            if (!g.entry.updated.empty()) KeyValue("Updated", g.entry.updated);
+            if (!g.entry.author.empty()) KeyValue("Author", g.entry.author);
+            KeyValue("Multiplayer", MultiplayerText(g.entry.multiplayer));
+            KeyValue("Store", StoreText(g));
+        }
+        KeyValue("Installed", g.installed ? std::string(installSourceName(g.source)) : std::string("No"));
+        if (g.installed) KeyValue("Folder", pathToUtf8(g.installDir.filename()), pathToUtf8(g.installDir));
+        if (!g.entry.summary.empty()) {
+            ImGui::Dummy(ImVec2(0, w::Px(8)));
+            Paragraph(g.entry.summary, th::TextMuted(), th::F().smallText);
+        }
+    }
+    w::EndCard();
+    const float end = std::max(leftEnd, ImGui::GetCursorPosY());
+    ImGui::SetCursorPos(ImVec2(x0, y0));
+    ImGui::Dummy(ImVec2(width, end - y0));
+}
+
+// ---------------------------------------------------------------- updates and settings
+void LibraryWindow::drawUpdates(float mw, float mh)
+{
+    const float padX = mw >= w::Px(900) ? w::Px(32) : w::Px(24);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(padX, w::Px(24)));
+    ImGui::BeginChild("##updates", ImVec2(mw, mh), ImGuiChildFlags_AlwaysUseWindowPadding, 0);
+    ImGui::PopStyleVar();
+    const float cw = ImGui::GetContentRegionAvail().x;
+    drawPageTitle("Updates", "Trainer and app updates");
+    ImGui::Dummy(ImVec2(0, w::Px(24)));
+    if (w::BeginCard("##updatescard", ImVec2(std::min(cw, w::Px(640)), 0))) {
+        w::CardHeader("Not available yet", nullptr);
+        Paragraph("Paradox does not download updates yet; signed automatic updates of the app and its trainers come in a later version. "
+                  "Until then, trainers update together with the app.",
+                  th::TextMuted());
+        ImGui::Dummy(ImVec2(0, w::Px(8)));
+        KeyValue("This version", "Paradox " PARADOX_APP_VERSION);
+        KeyValue("Catalog", catalog_.updated.empty() ? std::string("not loaded") : catalog_.updated + ", " + std::to_string(catalog_.games.size()) + " entries");
+    }
+    w::EndCard();
+    ImGui::EndChild();
+}
+
+void LibraryWindow::drawSettings(float mw, float mh)
+{
+    const float padX = mw >= w::Px(900) ? w::Px(32) : w::Px(24);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(padX, w::Px(24)));
+    ImGui::BeginChild("##settings", ImVec2(mw, mh), ImGuiChildFlags_AlwaysUseWindowPadding, 0);
+    ImGui::PopStyleVar();
+    const float cw = std::min(ImGui::GetContentRegionAvail().x, w::Px(720));
+    drawPageTitle("Settings", "Where Paradox keeps your settings, and developer options");
+    ImGui::Dummy(ImVec2(0, w::Px(24)));
+
+    if (w::BeginCard("##folder", ImVec2(cw, 0))) {
+        w::CardHeader("Settings folder", nullptr);
+        Paragraph("Hotkeys you change, accepted warnings, your own games (library.json) and these settings (paradox.ini) are saved here.",
+                  th::TextMuted(), th::F().smallText);
+        ImGui::Dummy(ImVec2(0, w::Px(12)));
+        const float iw = ImGui::GetContentRegionAvail().x;
+        const float bw = w::ButtonIconW("Open folder");
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        w::InsetField(dl, p, ImVec2(p.x + iw - bw - w::GapSm(), p.y + w::ControlH()), w::Radius());
+        const std::string folder = pathToUtf8(opt_.settingsRoot);
+        ImFont* ff = th::F().body;
+        const std::string shown = w::MiddleEllipsis(ff, folder.c_str(), iw - bw - w::GapSm() - w::Px(24));
+        dl->AddText(ff, w::FontPx(ff), ImVec2(p.x + w::Px(12), std::floor(p.y + (w::ControlH() - w::FontPx(ff)) * 0.5f)),
+                    w::Col(th::Text()), shown.c_str());
+        if (ImGui::IsMouseHoveringRect(p, ImVec2(p.x + iw - bw, p.y + w::ControlH()))) w::Tooltip(folder.c_str());
+        ImGui::SetCursorScreenPos(ImVec2(p.x + iw - bw, p.y));
+        if (w::ButtonIcon("##openfolder", w::Icon::Folder, "Open folder", w::ButtonKind::Secondary, ImVec2(bw, 0))) {
+            std::error_code ec;
+            std::filesystem::create_directories(opt_.settingsRoot, ec);
+            const std::string err = opt_.harness ? std::string() : (platform_.openFolder ? platform_.openFolder(opt_.settingsRoot) : std::string());
+            if (!err.empty()) {
+                toast_ = "Could not open the folder: " + err;
+                toastUntil_ = ImGui::GetTime() + 6.0;
+            }
+        }
+        if (!settingsError_.empty()) {
+            ImGui::Dummy(ImVec2(0, w::Px(8)));
+            Paragraph(settingsError_, th::Warn(), th::F().smallText);
+        }
+    }
+    w::EndCard();
+    ImGui::Dummy(ImVec2(0, w::Gap()));
+
+    if (w::BeginCard("##dev", ImVec2(cw, 0))) {
+        w::CardHeader("Developer mode", nullptr);
+        const float iw = ImGui::GetContentRegionAvail().x;
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const float textW = iw - w::ToggleW() - w::Px(16);
+        dl->AddText(th::F().body, w::FontPx(th::F().body), ImVec2(p.x, p.y), w::Col(th::Text()), "Show hidden trainers");
+        const std::string desc = opt_.devArg ? "On because Paradox was started with --dev."
+                                             : "Lists catalog entries meant for testing, such as the Paradox test target. Saved as dev = 1.";
+        DrawWrapped(dl, th::F().smallText, ImVec2(p.x, p.y + w::Px(22)), th::TextMuted(), desc, textW);
+        const float rowH = std::max(w::ControlH(), w::Px(22) + WrappedH(th::F().smallText, desc, textW));
+        ImGui::SetCursorScreenPos(ImVec2(p.x + iw - w::ToggleW(), p.y + std::round((rowH - w::ControlH()) * 0.5f)));
+        ImGui::BeginDisabled(opt_.devArg);
+        if (w::Toggle("##devtoggle", opt_.devArg || settings_.dev)) setDev(!settings_.dev);
+        ImGui::EndDisabled();
+        ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + rowH));
+        ImGui::Dummy(ImVec2(iw, 0));
+    }
+    w::EndCard();
+    ImGui::Dummy(ImVec2(0, w::Gap()));
+
+    if (w::BeginCard("##detect", ImVec2(cw, 0))) {
+        w::CardHeader("Game detection", "read only");
+        auto count = [](size_t n, const char* one, const char* many) { return std::to_string(n) + " " + (n == 1 ? one : many); };
+        size_t manualInstalled = 0;
+        for (const ManualGame& m : detected_.manual) {
+            std::error_code ec;
+            manualInstalled += std::filesystem::exists(m.exe, ec) ? 1 : 0;
+        }
+        KeyValue("Steam", !opt_.sources.steam ? std::string("Off") : detected_.steamRoot.empty() ? std::string("Not found")
+                                                                                           : count(detected_.steamLibraries.size(), "library", "libraries"));
+        KeyValue("Epic Games", !opt_.sources.epic ? std::string("Off") : count(detected_.epic.size(), "install", "installs"));
+        KeyValue("GOG", !opt_.sources.gog ? std::string("Off") : count(detected_.gog.size(), "install", "installs"));
+        KeyValue("Your games", count(detected_.manual.size(), "game", "games") + (manualInstalled < detected_.manual.size() ? ", some missing" : ""));
+        KeyValue("Catalog", catalogError_.empty() ? count(catalog_.games.size(), "entry", "entries") : "Not loaded", pathToUtf8(catalog_.file));
+        for (const std::string& pr : detected_.problems) Paragraph(pr, th::Warn(), th::F().smallText);
+        for (const std::string& wn : catalog_.warnings) Paragraph("Catalog: " + wn, th::Warn(), th::F().smallText);
+        ImGui::Dummy(ImVec2(0, w::Px(12)));
+        if (w::Button("Scan again")) reload();
+    }
+    w::EndCard();
+    ImGui::EndChild();
+}
+
+}  // namespace paradox::app
+
+namespace paradox::app {
+
+void LibraryWindow::drawCredits(float mw, float mh)
+{
+    const float padX = mw >= w::Px(900) ? w::Px(32) : w::Px(24);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(padX, w::Px(24)));
+    ImGui::BeginChild("##credits", ImVec2(mw, mh), ImGuiChildFlags_AlwaysUseWindowPadding, 0);
+    ImGui::PopStyleVar();
+    const float cw = std::min(ImGui::GetContentRegionAvail().x, w::Px(720));
+    drawPageTitle("Credits", "Who makes Paradox, and the software it is built with");
+    ImGui::Dummy(ImVec2(0, w::Px(24)));
+
+    if (w::BeginCard("##made", ImVec2(cw, 0))) {
+        w::CardHeader("Paradox", "v" PARADOX_APP_VERSION);
+        Paragraph("The Paradox app, its engine and its trainers are made by thefarawaydev.", th::Text());
+        ImGui::Dummy(ImVec2(0, w::Px(4)));
+        Paragraph("Paradox is free. It does not show ads and does not need an account.", th::TextMuted(), th::F().smallText);
+    }
+    w::EndCard();
+    ImGui::Dummy(ImVec2(0, w::Gap()));
+
+    if (w::BeginCard("##authors", ImVec2(cw, 0))) {
+        size_t n = 0;
+        for (const CatalogEntry& e : catalog_.games) n += e.hidden ? 0 : 1;
+        w::CardHeader("Trainer authors", n == 0 ? nullptr : (std::to_string(n) + (n == 1 ? " game" : " games")).c_str());
+        if (n == 0) Paragraph(catalogError_.empty() ? "The catalog lists no trainers." : "The catalog is not loaded.", th::TextMuted());
+        std::vector<const CatalogEntry*> list;
+        for (const CatalogEntry& e : catalog_.games)
+            if (!e.hidden) list.push_back(&e);
+        std::sort(list.begin(), list.end(), [](const CatalogEntry* a, const CatalogEntry* b) { return a->name < b->name; });
+        for (const CatalogEntry* e : list) KeyValue(e->name.c_str(), e->author.empty() ? std::string("Unknown") : e->author);
+    }
+    w::EndCard();
+    ImGui::Dummy(ImVec2(0, w::Gap()));
+
+    if (w::BeginCard("##thirdparty", ImVec2(cw, 0))) {
+        w::CardHeader("Third-party software", nullptr);
+        KeyValue("Dear ImGui", "MIT License");
+        Paragraph("Copyright (c) 2014-2025 Omar Cornut. The user interface of this app is drawn with Dear ImGui.", th::TextMuted(), th::F().smallText);
+        ImGui::Dummy(ImVec2(0, w::Px(12)));
+        if (!imguiLicense_) {
+            // Shipped next to the exe by the build (licenses\imgui.txt).
+            imguiLicense_ = std::string();
+            const auto file = defaultCatalogPath().parent_path().parent_path() / L"licenses" / L"imgui.txt";
+            if (std::ifstream in(file, std::ios::binary); in) {
+                std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+                text.erase(std::remove(text.begin(), text.end(), '\r'), text.end());
+                while (!text.empty() && text.back() == '\n') text.pop_back();
+                // Reflow: single line breaks become spaces, blank lines stay paragraph breaks.
+                std::string flowed;
+                for (size_t i = 0; i < text.size(); ++i) {
+                    if (text[i] == '\n' && i + 1 < text.size() && text[i + 1] != '\n' && (i == 0 || text[i - 1] != '\n')) flowed += ' ';
+                    else flowed += text[i];
+                }
+                imguiLicense_ = std::move(flowed);
+            }
+        }
+        const std::string& lic = imguiLicense_->empty() ? std::string("The license file (licenses\\imgui.txt next to Paradox.exe) is missing. "
+                                                                      "Dear ImGui is published under the MIT License.")
+                                                        : *imguiLicense_;
+        ImFont* mf = th::F().smallText;
+        const float iw = ImGui::GetContentRegionAvail().x;
+        const float pad = w::Px(12);
+        const float textW = iw - pad * 2;
+        const float textH = WrappedH(mf, lic, textW);
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        w::InsetField(dl, p, ImVec2(p.x + iw, p.y + textH + pad * 2), w::Radius());
+        DrawWrapped(dl, mf, ImVec2(p.x + pad, p.y + pad), th::TextMuted(), lic, textW);
+        ImGui::Dummy(ImVec2(iw, textH + pad * 2));
+    }
+    w::EndCard();
+    ImGui::Dummy(ImVec2(0, w::Gap()));
+
+    if (w::BeginCard("##trademarks", ImVec2(cw, 0))) {
+        w::CardHeader("Games and trademarks", nullptr);
+        Paragraph("Game names and trademarks belong to their owners. Paradox is not affiliated with any game publisher.", th::TextMuted());
+    }
+    w::EndCard();
+    ImGui::Dummy(ImVec2(0, w::Px(8)));
+    ImGui::EndChild();
+}
+
+}  // namespace paradox::app

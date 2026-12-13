@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
-    Renders the Paradox trainer window offscreen in its main states and saves PNGs, so the UI can
-    be checked without anyone looking at the screen.
+    Renders the Paradox library and trainer window offscreen in their main states and saves PNGs,
+    so the UI can be checked without anyone looking at the screen.
 
 .DESCRIPTION
     Uses Paradox.exe's render harness (--screenshot: Direct3D 11 WARP, no window). For the attached
@@ -14,6 +14,12 @@
     signatures that fail, a refused process, a cheat file that waits for a game that is not running.
     Settings (hotkey ini) go to <out>\settings, never to %APPDATA%.
 
+    The library shots use fixture data only: app\tests\data\library (made-up games, a fixture
+    Steam root with generated covers, an Epic LauncherInstalled.dat and a GOG registry fixture) is
+    copied to <out>\library-fixture and given small fake game exes (PE headers only), then passed
+    with --catalog / --steam-root / --epic-file / --gog-file. The harness never reads the
+    machine's real Steam, Epic or GOG data, and nothing is launched.
+
 .PARAMETER Config
     Build configuration whose Paradox.exe is used (default Release).
 
@@ -24,7 +30,8 @@
     Where the PNGs go (default .work\screenshots; not committed).
 
 .PARAMETER Docs
-    Also copy the attached 1280x800 screenshot to docs\platform\screenshots\trainer-window.png.
+    Also copy the attached 1280x800 screenshot to docs\platform\screenshots\trainer-window.png
+    and the fixture library at 1280x800 to docs\platform\screenshots\library.png.
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File app\tools\screenshots.ps1 -Docs
@@ -98,6 +105,34 @@ $waiting = Join-Path $OutDir 'not-running\trainer.json'
 Write-Text $waiting $demoJson.Replace('"process": "target.exe"', '"process": "paradox-demo-not-running.exe"').Replace('"module": "target.exe"', '"module": "paradox-demo-not-running.exe"')
 Write-Text (Join-Path $OutDir 'not-running\sigs.ini') $demoSigs
 
+# ---------------------------------------------------------------- library fixture (made-up games)
+$LibFixture = Join-Path $OutDir 'library-fixture'
+Copy-Item -Recurse (Join-Path $Root 'app\tests\data\library') $LibFixture
+function Write-FakePe([string]$Path, [uint32]$Timestamp) {
+    # Only what Paradox reads: MZ, e_lfanew, "PE\0\0", TimeDateStamp, SizeOfImage. Not a runnable program.
+    $b = New-Object byte[] 512
+    $b[0] = 0x4D; $b[1] = 0x5A; $b[0x3C] = 0x80; $b[0x80] = 0x50; $b[0x81] = 0x45
+    [BitConverter]::GetBytes($Timestamp).CopyTo($b, 0x88)
+    [BitConverter]::GetBytes([uint32]0x400000).CopyTo($b, 0x80 + 24 + 56)
+    New-Item -ItemType Directory -Force -Path (Split-Path $Path) | Out-Null
+    [IO.File]::WriteAllBytes($Path, $b)
+}
+Write-FakePe (Join-Path $LibFixture 'steam\steamapps\common\Starfall Colony\StarfallColony.exe') 0x6A000001          # a verified build
+Write-FakePe (Join-Path $LibFixture 'steam-library2\steamapps\common\Harbor Tycoon\Binaries\Win64\HarborTycoon.exe') 0x6A0000FF   # not verified
+Write-FakePe (Join-Path $LibFixture 'gog-games\Lanternfall\Lanternfall.exe') 0x6A000003
+Write-FakePe (Join-Path $LibFixture 'my-games\Copper Valley\CopperValley.exe') 0x6A000004
+$LibSettings = Join-Path $OutDir 'library-settings'
+$copper = (Join-Path $LibFixture 'my-games\Copper Valley\CopperValley.exe').Replace('\', '\\')
+Write-Text (Join-Path $LibSettings 'library.json') "{ `"format`": 1, `"games`": [ { `"id`": `"manual-coppervalley`", `"name`": `"Copper Valley`", `"exe`": `"$copper`" } ] }`n"
+$LibArgs = @('--catalog', "`"$(Join-Path $LibFixture 'games\catalog.json')`"", '--steam-root', "`"$(Join-Path $LibFixture 'steam')`"",
+             '--epic-file', "`"$(Join-Path $LibFixture 'epic\LauncherInstalled.dat')`"", '--gog-file', "`"$(Join-Path $LibFixture 'gog\gog_registry.json')`"")
+# The test target's game page uses the real catalog (hidden entry, --dev) with the verified copy.
+$TtCatalogDir = Join-Path $OutDir 'tt-catalog'
+New-Item -ItemType Directory -Force -Path (Join-Path $TtCatalogDir 'games\test-target') | Out-Null
+Copy-Item (Join-Path $Root 'games\catalog.json') (Join-Path $TtCatalogDir 'games\catalog.json')
+Copy-Item $verified (Join-Path $TtCatalogDir 'games\test-target\trainer.json')
+Copy-Item (Join-Path $OutDir 'test-target\sigs.ini') (Join-Path $TtCatalogDir 'games\test-target\sigs.ini')
+
 # A saved hotkey override, to show that the per-game ini is loaded.
 Write-Text (Join-Path $Settings 'games\test-target.ini') "; screenshot harness`r`n[hotkeys]`r`nhealth = Ctrl+F4`r`n"
 
@@ -121,9 +156,9 @@ try {
     $target.StandardInput.WriteLine('auto 100')   # values move on their own, like a game
     $null = $target.StandardOutput.ReadLine()
 
-    function Shot([string]$Name, [string[]]$ArgList) {
+    function Shot([string]$Name, [string[]]$ArgList, [string]$SettingsDir = $Settings) {
         $out = Join-Path $OutDir "$Name.png"
-        $all = @('--screenshot', "`"$out`"", '--settings-dir', "`"$Settings`"") + $ArgList
+        $all = @('--screenshot', "`"$out`"", '--settings-dir', "`"$SettingsDir`"") + $ArgList
         $errFile = Join-Path $OutDir "$Name.log"
         $outFile = Join-Path $OutDir "$Name.out.log"
         $p = Start-Process -FilePath $Exe -ArgumentList $all -Wait -PassThru -NoNewWindow -RedirectStandardError $errFile -RedirectStandardOutput $outFile
@@ -147,8 +182,32 @@ try {
     $attachedArgs = @('--pid', $tpid, '--toggle', 'freeze_gold', '--toggle', 'no_gold_tick', '--set', 'treasury=25000000',
                       '--set', 'health=75.5', '--set', 'ammo=250', (& $q $verified))
 
-    Shot 'empty-1280x800' @('--size', '1280x800')
-    Shot 'empty-800x560' @('--size', '800x560')
+    # The library (fixture data only).
+    Shot 'library-1280x800' (@('--size', '1280x800', '--delay', '0') + $LibArgs) $LibSettings
+    Shot 'library-800x560' (@('--size', '800x560', '--delay', '0') + $LibArgs) $LibSettings
+    Shot 'library-1280x800-scale150' (@('--size', '1280x800', '--scale', '1.5', '--delay', '0') + $LibArgs) $LibSettings
+    Shot 'library-dev-search' (@('--size', '1280x800', '--delay', '0', '--dev', '--search', 'a') + $LibArgs) $LibSettings
+    Shot 'library-search-none' (@('--size', '800x560', '--delay', '0', '--search', 'zzz') + $LibArgs) $LibSettings
+    Shot 'library-hover-badge' (@('--size', '1280x800', '--delay', '0', '--mouse', '360,322') + $LibArgs) $LibSettings
+    Shot 'legacy-1280x800' (@('--size', '1280x800', '--delay', '0', '--page', 'game:supremeruler2030') + $LibArgs) $LibSettings
+    Shot 'legacy-800x560' (@('--size', '800x560', '--delay', '0', '--page', 'game:supremeruler2030') + $LibArgs) $LibSettings
+    Shot 'manual-no-trainer-1280x800' (@('--size', '1280x800', '--delay', '0', '--page', 'game:manual-coppervalley') + $LibArgs) $LibSettings
+    Shot 'planned-800x560' (@('--size', '800x560', '--delay', '0', '--page', 'game:quiet-orbit') + $LibArgs) $LibSettings
+    Shot 'updates-1280x800' (@('--size', '1280x800', '--delay', '0', '--page', 'updates') + $LibArgs) $LibSettings
+    Shot 'settings-1280x800' (@('--size', '1280x800', '--delay', '0', '--page', 'settings') + $LibArgs) $LibSettings
+    Shot 'credits-1280x800' (@('--size', '1280x800', '--delay', '0', '--page', 'credits') + $LibArgs) $LibSettings
+    Shot 'credits-800x560' (@('--size', '800x560', '--delay', '0', '--page', 'credits') + $LibArgs) $LibSettings
+    Shot 'settings-800x560' (@('--size', '800x560', '--delay', '0', '--page', 'settings', '--dev') + $LibArgs) $LibSettings
+    # Game pages with the trainer: a made-up game that is not running (waits by its made-up exe
+    # name) and the test target, attached to OUR target process by pid.
+    Shot 'game-waiting-1280x800' (@('--size', '1280x800', '--delay', '300', '--page', 'game:starfall-colony') + $LibArgs) $LibSettings
+    Shot 'game-waiting-800x560' (@('--size', '800x560', '--delay', '300', '--page', 'game:starfall-colony') + $LibArgs) $LibSettings
+    $ttArgs = @('--catalog', "`"$(Join-Path $TtCatalogDir 'games\catalog.json')`"", '--no-detect', '--dev', '--page', 'game:test-target', '--pid', $tpid,
+                '--toggle', 'freeze_gold', '--set', 'treasury=25000000')
+    Shot 'game-attached-1280x800' (@('--size', '1280x800') + $ttArgs)
+    Shot 'game-attached-800x560' (@('--size', '800x560') + $ttArgs)
+
+    # The trainer window on its own (a cheat file argument).
     Shot 'attached-1280x800' (@('--size', '1280x800') + $attachedArgs)
     Shot 'attached-800x560' (@('--size', '800x560') + $attachedArgs)
     Shot 'attached-1280x800-scale150' (@('--size', '1280x800', '--scale', '1.5') + $attachedArgs)
@@ -200,5 +259,7 @@ if ($Docs) {
     New-Item -ItemType Directory -Force -Path $docsDir | Out-Null
     Copy-Item (Join-Path $OutDir 'attached-1280x800.png') (Join-Path $docsDir 'trainer-window.png') -Force
     Write-Host "  + docs\platform\screenshots\trainer-window.png"
+    Copy-Item (Join-Path $OutDir 'library-1280x800.png') (Join-Path $docsDir 'library.png') -Force
+    Write-Host "  + docs\platform\screenshots\library.png (fixture data)"
 }
 if ($failures) { exit 1 }

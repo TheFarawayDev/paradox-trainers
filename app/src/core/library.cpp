@@ -1,0 +1,367 @@
+#include "core/library.h"
+
+#include <windows.h>
+
+#include <algorithm>
+#include <cctype>
+#include <fstream>
+#include <sstream>
+
+#include "core/settings.h"
+#include "paradox/json.h"
+
+namespace paradox::app {
+namespace {
+
+std::string lower(std::string s)
+{
+    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+
+std::string trim(const std::string& s)
+{
+    size_t a = 0, b = s.size();
+    while (a < b && std::isspace(static_cast<unsigned char>(s[a]))) ++a;
+    while (b > a && std::isspace(static_cast<unsigned char>(s[b - 1]))) --b;
+    return s.substr(a, b - a);
+}
+
+std::wstring widen(const std::string& s)
+{
+    if (s.empty()) return {};
+    const int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), nullptr, 0);
+    std::wstring w(static_cast<size_t>(n), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), w.data(), n);
+    return w;
+}
+
+bool fileExists(const std::filesystem::path& p)
+{
+    std::error_code ec;
+    return !p.empty() && std::filesystem::exists(p, ec);
+}
+
+void checkBuild(LibraryGame& g)
+{
+    g.build = BuildMatch::Unknown;
+    if (g.exe.empty()) return;
+    const auto pe = readPeInfo(g.exe);
+    if (!pe) return;
+    g.exeTimestamp = pe->timestamp;
+    if (g.builds.empty()) return;   // nothing to compare against: no claim either way
+    for (const TrainerBuild& b : g.builds)
+        if (b.peTimestamp == pe->timestamp) {
+            g.build = BuildMatch::Verified;
+            g.buildLabel = b.label;
+            return;
+        }
+    g.build = BuildMatch::NotVerified;
+}
+
+}  // namespace
+
+const char* installSourceName(InstallSource s)
+{
+    switch (s) {
+    case InstallSource::None: return "";
+    case InstallSource::Steam: return "Steam";
+    case InstallSource::Epic: return "Epic Games";
+    case InstallSource::Gog: return "GOG";
+    case InstallSource::Manual: return "Added by you";
+    }
+    return "";
+}
+
+bool LibraryGame::hasTrainer() const
+{
+    return inCatalog && !cheatFile.empty() && (entry.status == TrainerStatus::Ready || entry.status == TrainerStatus::Beta);
+}
+
+Detected detectInstalled(const DetectSources& src, const std::filesystem::path& manualFile)
+{
+    Detected d;
+    std::string err;
+    if (src.steam) {
+        d.steamRoot = src.steamRoot.empty() ? steamRootFromRegistry() : src.steamRoot;
+        d.steamLibraries = steamLibraries(d.steamRoot, &err);
+        if (!err.empty()) d.problems.push_back("Steam: " + err);
+    }
+    if (src.epic) {
+        err.clear();
+        d.epic = readEpicInstalled(src.epicFile.empty() ? epicInstalledDefault() : src.epicFile, &err);
+        if (!err.empty()) d.problems.push_back("Epic: " + err);
+    }
+    if (src.gog) {
+        err.clear();
+        d.gog = src.gogFixture.empty() ? readGogRegistry() : readGogFixture(src.gogFixture, &err);
+        if (!err.empty()) d.problems.push_back("GOG: " + err);
+    }
+    if (!manualFile.empty()) {
+        err.clear();
+        if (!loadManualGames(manualFile, d.manual, &err)) d.problems.push_back("Your games: " + err);
+    }
+    return d;
+}
+
+std::vector<TrainerBuild> readTrainerBuilds(const std::filesystem::path& cheatFile)
+{
+    std::vector<TrainerBuild> out;
+    std::ifstream in(cheatFile, std::ios::binary);
+    if (!in) return out;
+    std::ostringstream ss;
+    ss << in.rdbuf();
+    json::Value doc;
+    json::Error err;
+    if (!json::parse(ss.str(), doc, err) || !doc.isObject()) return out;
+    const json::Value* game = doc.find("game");
+    const json::Value* builds = game && game->isObject() ? game->find("builds") : nullptr;
+    if (!builds || !builds->isArray()) return out;
+    for (const json::Value& b : builds->items()) {
+        if (!b.isObject()) continue;
+        const json::Value* ts = b.find("pe_timestamp");
+        if (!ts || !ts->isString()) continue;
+        TrainerBuild tb;
+        try {
+            tb.peTimestamp = static_cast<uint32_t>(std::stoul(ts->asString(), nullptr, 16));
+        } catch (...) {
+            continue;
+        }
+        if (const json::Value* l = b.find("label"); l && l->isString()) tb.label = l->asString();
+        out.push_back(tb);
+    }
+    return out;
+}
+
+std::vector<LibraryGame> buildLibrary(const Catalog& catalog, const Detected& found, bool dev)
+{
+    std::vector<LibraryGame> out;
+    for (const CatalogEntry& e : catalog.games) {
+        if (e.hidden && !dev) continue;
+        LibraryGame g;
+        g.entry = e;
+        g.inCatalog = true;
+        g.cheatFile = catalog.cheatFile(e);
+        if (!fileExists(g.cheatFile)) g.cheatFile.clear();
+        // Store installs first, in the order Steam, Epic, GOG; a game added by hand otherwise.
+        if (e.steam && !found.steamLibraries.empty()) {
+            if (const auto app = findSteamApp(found.steamLibraries, *e.steam)) {
+                g.installed = true;
+                g.source = InstallSource::Steam;
+                g.installDir = app->installDir;
+            }
+        }
+        if (!g.installed && !e.epic.empty())
+            if (const EpicApp* a = findEpicApp(found.epic, e.epic)) {
+                g.installed = true;
+                g.source = InstallSource::Epic;
+                g.installDir = a->installDir;
+            }
+        if (!g.installed && e.gog)
+            if (const GogApp* a = findGogApp(found.gog, *e.gog)) {
+                g.installed = true;
+                g.source = InstallSource::Gog;
+                g.installDir = a->dir;
+                if (fileExists(a->exe)) g.exe = a->exe;
+            }
+        for (const ManualGame& m : found.manual)
+            if (m.id == e.id) {
+                g.manual = true;
+                if (!g.installed && fileExists(m.exe)) {
+                    g.installed = true;
+                    g.source = InstallSource::Manual;
+                    g.installDir = m.exe.parent_path();
+                    g.exe = m.exe;
+                }
+            }
+        if (g.installed && g.exe.empty()) g.exe = findExe(g.installDir, e.process);
+        if (e.steam) g.cover = steamCover(found.steamRoot, *e.steam);
+        if (g.installed && !g.cheatFile.empty()) {
+            g.builds = readTrainerBuilds(g.cheatFile);
+            checkBuild(g);
+        }
+        out.push_back(std::move(g));
+    }
+    // Games added by hand that are not in the catalog.
+    for (const ManualGame& m : found.manual) {
+        if (catalog.find(m.id)) continue;
+        LibraryGame g;
+        g.entry.id = m.id;
+        g.entry.name = m.name;
+        g.entry.process = pathToUtf8(m.exe.filename());
+        g.entry.status = TrainerStatus::Planned;
+        g.manual = true;
+        g.installed = fileExists(m.exe);
+        g.source = g.installed ? InstallSource::Manual : InstallSource::None;
+        g.installDir = m.exe.parent_path();
+        if (g.installed) g.exe = m.exe;
+        out.push_back(std::move(g));
+    }
+    sortLibrary(out);
+    return out;
+}
+
+void sortLibrary(std::vector<LibraryGame>& games)
+{
+    std::stable_sort(games.begin(), games.end(), [](const LibraryGame& a, const LibraryGame& b) {
+        if (a.installed != b.installed) return a.installed;
+        const bool ta = a.inCatalog && a.entry.status != TrainerStatus::Planned;
+        const bool tb = b.inCatalog && b.entry.status != TrainerStatus::Planned;
+        if (ta != tb) return ta;
+        const std::string na = lower(a.entry.name), nb = lower(b.entry.name);
+        if (na != nb) return na < nb;
+        return a.entry.id < b.entry.id;
+    });
+}
+
+bool matchesSearch(const LibraryGame& g, const std::string& query)
+{
+    const std::string q = lower(trim(query));
+    if (q.empty()) return true;
+    return lower(g.entry.name).find(q) != std::string::npos || lower(g.entry.id).find(q) != std::string::npos ||
+           lower(g.entry.process).find(q) != std::string::npos;
+}
+
+std::vector<Badge> libraryBadges(const LibraryGame& g)
+{
+    std::vector<Badge> out;
+    if (!g.inCatalog) {
+        out.push_back({"No trainer yet", BadgeTone::Muted, "This game is not in the Paradox catalog yet."});
+    } else {
+        switch (g.entry.status) {
+        case TrainerStatus::Legacy:
+            out.push_back({"Legacy launcher", BadgeTone::Info,
+                           "This trainer still runs with its own launcher; it moves into the Paradox app in a later update."});
+            break;
+        case TrainerStatus::Planned:
+            out.push_back({"Planned", BadgeTone::Muted, "A trainer for this game is planned but not available yet."});
+            break;
+        case TrainerStatus::Ready:
+        case TrainerStatus::Beta:
+            if (g.cheatFile.empty())
+                out.push_back({"Trainer missing", BadgeTone::Warn, "The catalog lists a trainer, but its cheat file is not in this copy of Paradox."});
+            else if (g.installed && g.build == BuildMatch::NotVerified)
+                out.push_back({"Not verified on your game version", BadgeTone::Warn,
+                               "Your game's exe is a build the trainer was not verified on. Most cheats usually still work; "
+                               "the ones whose signatures are not found are shown as unavailable."});
+            else if (g.entry.status == TrainerStatus::Beta)
+                out.push_back({"Beta trainer", BadgeTone::Info, "This trainer is new; some cheats may change."});
+            else
+                out.push_back({"Trainer ready", BadgeTone::Good,
+                               g.build == BuildMatch::Verified ? "Verified on your game version." : "The trainer is ready to use."});
+            break;
+        }
+    }
+    if (!g.installed) out.push_back({"Not installed", BadgeTone::Muted, "Paradox did not find this game in Steam, Epic Games or GOG."});
+    return out;
+}
+
+LaunchTarget launchTarget(const LibraryGame& g)
+{
+    LaunchTarget t;
+    if (!g.installed) return t;
+    t.description = installSourceName(g.source);
+    switch (g.source) {
+    case InstallSource::Steam:
+        t.kind = LaunchTarget::Kind::Url;
+        t.target = L"steam://rungameid/" + std::to_wstring(*g.entry.steam);
+        break;
+    case InstallSource::Epic:
+        t.kind = LaunchTarget::Kind::Url;
+        t.target = L"com.epicgames.launcher://apps/" + widen(g.entry.epic) + L"?action=launch&silent=true";
+        break;
+    case InstallSource::Gog:
+    case InstallSource::Manual:
+        if (g.exe.empty()) return LaunchTarget{};
+        t.kind = LaunchTarget::Kind::Exe;
+        t.target = g.exe.wstring();
+        t.workDir = g.exe.parent_path();
+        break;
+    case InstallSource::None: return LaunchTarget{};
+    }
+    return t;
+}
+
+ManualGame manualGameFor(const Catalog& catalog, const std::filesystem::path& exe)
+{
+    ManualGame m;
+    m.exe = exe;
+    if (const CatalogEntry* e = catalog.findByProcess(pathToUtf8(exe.filename()))) {
+        m.id = e->id;
+        m.name = e->name;
+    } else {
+        m.name = pathToUtf8(exe.stem());
+        m.id = "manual-" + safeGameId(m.name);
+    }
+    return m;
+}
+
+bool addManualGame(std::vector<ManualGame>& list, const ManualGame& g)
+{
+    for (ManualGame& m : list)
+        if (m.id == g.id) {
+            if (m.exe == g.exe && m.name == g.name) return false;
+            m = g;
+            return true;
+        }
+    list.push_back(g);
+    return true;
+}
+
+// ============================================================================ app settings
+std::filesystem::path appSettingsPath(const std::filesystem::path& settingsRoot) { return settingsRoot / L"paradox.ini"; }
+
+bool loadAppSettings(const std::filesystem::path& file, AppSettings& out, std::string* err)
+{
+    out = AppSettings{};
+    std::error_code ec;
+    if (!std::filesystem::exists(file, ec)) return true;
+    std::ifstream in(file, std::ios::binary);
+    if (!in) {
+        if (err) *err = "cannot read " + file.filename().string();
+        return false;
+    }
+    std::string line, section;
+    while (std::getline(in, line)) {
+        const std::string t = trim(line);
+        if (t.empty() || t[0] == ';' || t[0] == '#') continue;
+        if (t[0] == '[') {
+            section = lower(trim(t.substr(1, t.find(']') == std::string::npos ? std::string::npos : t.find(']') - 1)));
+            continue;
+        }
+        const size_t eq = t.find('=');
+        if (eq == std::string::npos || section != "app") continue;
+        const std::string key = lower(trim(t.substr(0, eq)));
+        std::string value = trim(t.substr(eq + 1));
+        if (const size_t sc = value.find(';'); sc != std::string::npos) value = trim(value.substr(0, sc));
+        if (key == "dev") out.dev = value == "1" || lower(value) == "true" || lower(value) == "yes";
+        else if (!key.empty()) out.other.push_back({key, value});
+    }
+    return true;
+}
+
+bool saveAppSettings(const std::filesystem::path& file, const AppSettings& s, std::string* err)
+{
+    std::error_code ec;
+    std::filesystem::create_directories(file.parent_path(), ec);
+    std::string text = "; Paradox app settings (written by Paradox)\r\n[app]\r\n";
+    text += std::string("dev = ") + (s.dev ? "1" : "0") + "\r\n";
+    for (const auto& [k, v] : s.other) text += k + " = " + v + "\r\n";
+    std::filesystem::path tmp = file;
+    tmp += L".tmp";
+    {
+        std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+        if (!out || !out.write(text.data(), static_cast<std::streamsize>(text.size()))) {
+            if (err) *err = "cannot write " + tmp.filename().string();
+            return false;
+        }
+    }
+    if (!MoveFileExW(tmp.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        if (err) *err = "cannot replace " + file.filename().string();
+        std::filesystem::remove(tmp, ec);
+        return false;
+    }
+    return true;
+}
+
+}  // namespace paradox::app

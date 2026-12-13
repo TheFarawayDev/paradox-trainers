@@ -1,0 +1,11 @@
+{
+ "x_note": "Fixture with the values of HKLM\\SOFTWARE\\WOW6432Node\\GOG.com\\Games\\<id> (app/tests).",
+ "games": [
+  {
+   "gameID": "1400000001",
+   "gameName": "Lanternfall",
+   "path": "..\\gog-games\\Lanternfall",
+   "exe": "Lanternfall.exe"
+  }
+ ]
+}

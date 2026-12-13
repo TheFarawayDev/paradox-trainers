@@ -1,0 +1,62 @@
+{
+  "format": 1,
+  "x_note": "Fixture for app/tests (library detection and the screenshot harness): a made-up game.",
+  "x_catalog": {
+    "status": "ready",
+    "summary": "Fixture: a GOG install found through the registry fixture."
+  },
+  "game": {
+    "id": "lanternfall",
+    "name": "Lanternfall",
+    "process": "Lanternfall.exe",
+    "module": "Lanternfall.exe",
+    "gog_id": 1400000001,
+    "builds": []
+  },
+  "trainer": {
+    "version": "1.0.0",
+    "author": "Paradox fixtures",
+    "updated": "2026-12-10",
+    "multiplayer": "blocked",
+    "plugin": null
+  },
+  "signatures": "sigs.ini",
+  "values": {
+    "health": {
+      "type": "f32",
+      "address": "[g_game] + 0x40"
+    },
+    "souls": {
+      "type": "i32",
+      "address": "[g_game] + 0x44"
+    }
+  },
+  "categories": [
+    {
+      "id": "hero",
+      "name": "Hero"
+    }
+  ],
+  "cheats": [
+    {
+      "id": "health",
+      "name": "Infinite health",
+      "category": "hero",
+      "control": "toggle",
+      "action": "freeze",
+      "value": "health",
+      "to": 100
+    },
+    {
+      "id": "souls",
+      "name": "Souls",
+      "category": "hero",
+      "control": "number",
+      "action": "set",
+      "value": "souls",
+      "min": 0,
+      "max": 999999,
+      "step": 1
+    }
+  ]
+}

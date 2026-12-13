@@ -16,20 +16,27 @@ constexpr ImVec4 Rgb(uint32_t rgb, float a = 1.0f)
     return ImVec4(((rgb >> 16) & 0xFF) / 255.0f, ((rgb >> 8) & 0xFF) / 255.0f, (rgb & 0xFF) / 255.0f, a);
 }
 
-// Palette. Text contrast (WCAG): text on bg 14.9:1, muted on surface 5.4:1, muted on surface2 4.8:1.
-constexpr ImVec4 kBg = Rgb(0x14171B);
-constexpr ImVec4 kSurface = Rgb(0x1B1F24);
-constexpr ImVec4 kSurface2 = Rgb(0x232830);
-constexpr ImVec4 kBorder = Rgb(0x2E343D);
-constexpr ImVec4 kRowLine = Rgb(0x262B33);
-constexpr ImVec4 kText = Rgb(0xE7E9EC);
-constexpr ImVec4 kMuted = Rgb(0x8B94A1);
-constexpr ImVec4 kDim = Rgb(0x5E6672);
-constexpr ImVec4 kAccent = Rgb(0xE3A33B);
-constexpr ImVec4 kGood = Rgb(0x58B97A);
-constexpr ImVec4 kWarn = Rgb(0xE2B04A);
-constexpr ImVec4 kBad = Rgb(0xE0605A);
-constexpr ImVec4 kInfo = Rgb(0x5B9BD8);
+// Palette: navy, baby blue and gray (the website uses the same tokens). Surfaces sit close to the
+// background so the soft neumorphic shadows (kit widgets) define their shape.
+// Text contrast (WCAG): text on bg 15.1:1, muted on surface 6.1:1, muted on surface2 5.3:1,
+// faint on surface 3.6:1 (hints only), navy on accent 9.8:1.
+constexpr ImVec4 kBg = Rgb(0x0E1A2B);
+constexpr ImVec4 kSurface = Rgb(0x15243A);
+constexpr ImVec4 kSurface2 = Rgb(0x1C2E48);
+constexpr ImVec4 kInset = Rgb(0x0B1524);
+constexpr ImVec4 kBorder = Rgb(0x2A3D58);
+constexpr ImVec4 kRowLine = Rgb(0x1F3049);
+constexpr ImVec4 kText = Rgb(0xE8EEF5);
+constexpr ImVec4 kMuted = Rgb(0x95A3B5);
+constexpr ImVec4 kDim = Rgb(0x6B7A8F);
+constexpr ImVec4 kAccent = Rgb(0x8EC9F2);
+constexpr ImVec4 kAccentHover = Rgb(0xA9D8F7);
+constexpr ImVec4 kAccentPressed = Rgb(0x6FB6EA);
+constexpr ImVec4 kAccentInk = Rgb(0x0E1A2B);
+constexpr ImVec4 kGood = Rgb(0x6CC9A0);
+constexpr ImVec4 kWarn = Rgb(0xE8C36A);
+constexpr ImVec4 kBad = Rgb(0xE57A7A);
+constexpr ImVec4 kInfo = kAccent;
 
 Fonts g_fonts;
 float g_scale = 1.0f;
@@ -98,10 +105,10 @@ void ApplyStyle(float k)
     s.IndentSpacing = px(16);
     s.ScrollbarSize = px(12);
     s.GrabMinSize = px(4);
-    s.WindowRounding = px(6);
-    s.ChildRounding = px(6);
+    s.WindowRounding = px(10);
+    s.ChildRounding = px(10);
     s.FrameRounding = px(6);
-    s.PopupRounding = px(6);
+    s.PopupRounding = px(10);
     s.ScrollbarRounding = px(4);
     s.GrabRounding = px(2);
     s.WindowMinSize = ImVec2(px(32), px(32));
@@ -117,31 +124,31 @@ void ApplyStyle(float k)
     c[ImGuiCol_TextDisabled] = kDim;
     c[ImGuiCol_WindowBg] = kBg;
     c[ImGuiCol_ChildBg] = none;
-    c[ImGuiCol_PopupBg] = Rgb(0x1E2228, 0.98f);
+    c[ImGuiCol_PopupBg] = Rgb(0x17283F, 0.98f);
     c[ImGuiCol_Border] = kBorder;
     c[ImGuiCol_BorderShadow] = none;
-    c[ImGuiCol_FrameBg] = kBg;
-    c[ImGuiCol_FrameBgHovered] = Rgb(0x181B20);
-    c[ImGuiCol_FrameBgActive] = Rgb(0x181B20);
+    c[ImGuiCol_FrameBg] = kInset;
+    c[ImGuiCol_FrameBgHovered] = Rgb(0x0D182A);
+    c[ImGuiCol_FrameBgActive] = Rgb(0x0D182A);
     c[ImGuiCol_TitleBg] = kBg;
     c[ImGuiCol_TitleBgActive] = kBg;
     c[ImGuiCol_TitleBgCollapsed] = kBg;
     c[ImGuiCol_MenuBarBg] = kSurface;
     c[ImGuiCol_ScrollbarBg] = none;
-    c[ImGuiCol_ScrollbarGrab] = Rgb(0x3A414C);
-    c[ImGuiCol_ScrollbarGrabHovered] = Rgb(0x4A525F);
-    c[ImGuiCol_ScrollbarGrabActive] = Rgb(0x586170);
+    c[ImGuiCol_ScrollbarGrab] = Rgb(0x2A3D58);
+    c[ImGuiCol_ScrollbarGrabHovered] = Rgb(0x3A5172);
+    c[ImGuiCol_ScrollbarGrabActive] = Rgb(0x4A6488);
     c[ImGuiCol_CheckMark] = kAccent;
-    c[ImGuiCol_SliderGrab] = Rgb(0x8B94A1, 0.75f);
+    c[ImGuiCol_SliderGrab] = Rgb(0x95A3B5, 0.75f);
     c[ImGuiCol_SliderGrabActive] = kAccent;
     c[ImGuiCol_Button] = kSurface2;
-    c[ImGuiCol_ButtonHovered] = Rgb(0x2C323B);
-    c[ImGuiCol_ButtonActive] = Rgb(0x353C47);
-    c[ImGuiCol_Header] = Rgb(0x2A3039);
-    c[ImGuiCol_HeaderHovered] = Rgb(0x262B33);
-    c[ImGuiCol_HeaderActive] = Rgb(0x313844);
+    c[ImGuiCol_ButtonHovered] = Rgb(0x223654);
+    c[ImGuiCol_ButtonActive] = Rgb(0x182940);
+    c[ImGuiCol_Header] = Rgb(0x223654);
+    c[ImGuiCol_HeaderHovered] = Rgb(0x1C2E48);
+    c[ImGuiCol_HeaderActive] = Rgb(0x27405F);
     c[ImGuiCol_Separator] = kBorder;
-    c[ImGuiCol_SeparatorHovered] = Rgb(0xE3A33B, 0.60f);
+    c[ImGuiCol_SeparatorHovered] = Rgb(0x8EC9F2, 0.60f);
     c[ImGuiCol_SeparatorActive] = kAccent;
     c[ImGuiCol_ResizeGrip] = none;
     c[ImGuiCol_ResizeGripHovered] = none;
@@ -152,11 +159,11 @@ void ApplyStyle(float k)
     c[ImGuiCol_TableRowBg] = none;
     c[ImGuiCol_TableRowBgAlt] = Rgb(0xFFFFFF, 0.018f);
     c[ImGuiCol_TextLink] = kInfo;
-    c[ImGuiCol_TextSelectedBg] = Rgb(0x5B9BD8, 0.35f);
+    c[ImGuiCol_TextSelectedBg] = Rgb(0x8EC9F2, 0.30f);
     c[ImGuiCol_NavCursor] = kAccent;
-    c[ImGuiCol_NavWindowingHighlight] = Rgb(0xE3A33B, 0.70f);
+    c[ImGuiCol_NavWindowingHighlight] = Rgb(0x8EC9F2, 0.70f);
     c[ImGuiCol_NavWindowingDimBg] = Rgb(0x000000, 0.45f);
-    c[ImGuiCol_ModalWindowDimBg] = Rgb(0x0A0C0F, 0.62f);
+    c[ImGuiCol_ModalWindowDimBg] = Rgb(0x050B14, 0.62f);
 }
 
 }  // namespace
@@ -178,6 +185,7 @@ void Setup(float scale)
     g_fonts.title = LoadFont(atlas, dir, L"seguisb.ttf", px(24));
     g_fonts.mono = LoadFont(atlas, dir, L"consola.ttf", px(14));
     g_fonts.monoSmall = LoadFont(atlas, dir, L"consola.ttf", px(12));
+    g_fonts.display = LoadFont(atlas, dir, L"seguisb.ttf", px(40));
     io.FontDefault = g_fonts.body;
     io.FontGlobalScale = 1.0f;
     ApplyStyle(k);
@@ -195,6 +203,10 @@ ImVec4 Text() { return kText; }
 ImVec4 TextMuted() { return kMuted; }
 ImVec4 TextDim() { return kDim; }
 ImVec4 Accent() { return kAccent; }
+ImVec4 AccentHover() { return kAccentHover; }
+ImVec4 AccentPressed() { return kAccentPressed; }
+ImVec4 AccentInk() { return kAccentInk; }
+ImVec4 Inset() { return kInset; }
 ImVec4 Good() { return kGood; }
 ImVec4 Warn() { return kWarn; }
 ImVec4 Bad() { return kBad; }

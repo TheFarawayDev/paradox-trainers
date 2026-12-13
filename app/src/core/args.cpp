@@ -45,10 +45,12 @@ const char* usageText()
 {
     return "Usage: Paradox.exe [<trainer.json> | --cheat-file <trainer.json>] [--pid <n>]\n"
            "                   [--settings-dir <dir>] [--no-hotkeys]\n"
+           "Library (no cheat file): [--catalog <catalog.json>] [--dev] [--no-detect]\n"
+           "                [--steam-root <dir>] [--epic-file <file>] [--gog-file <file>]\n"
            "Render harness: --screenshot <out.png> [--size WxH] [--scale <s>] [--frames <n>]\n"
            "                [--delay <ms>] [--mouse X,Y] [--toggle <id>] [--press <id>]\n"
            "                [--set <id>=<number>] [--show signatures] [--capture <id> [--key <keys>]]\n"
-           "                [--hotkeys]\n";
+           "                [--hotkeys] [--page library|updates|settings|credits|game:<id>] [--search <text>]\n";
 }
 
 AppArgs parseArgs(const std::vector<std::wstring>& args)
@@ -85,6 +87,26 @@ AppArgs parseArgs(const std::vector<std::wstring>& args)
         } else if (arg == L"--hotkeys") {
             hotkeysGiven = true;
             hotkeysValue = true;
+        } else if (arg == L"--catalog") {
+            if (next(v)) a.catalog = v;
+        } else if (arg == L"--dev") {
+            a.dev = true;
+        } else if (arg == L"--no-detect") {
+            a.noDetect = true;
+        } else if (arg == L"--steam-root") {
+            if (next(v)) a.steamRoot = v;
+        } else if (arg == L"--epic-file") {
+            if (next(v)) a.epicFile = v;
+        } else if (arg == L"--gog-file") {
+            if (next(v)) a.gogFile = v;
+        } else if (arg == L"--page") {
+            if (next(v)) {
+                a.page = narrow(v);
+                if (a.page != "library" && a.page != "updates" && a.page != "settings" && a.page != "credits" && a.page.rfind("game:", 0) != 0)
+                    fail("--page knows: library, updates, settings, credits, game:<id>");
+            }
+        } else if (arg == L"--search") {
+            if (next(v)) a.search = narrow(v);
         } else if (arg == L"--screenshot") {
             if (next(v)) a.screenshot = v;
         } else if (arg == L"--size") {

@@ -411,29 +411,59 @@ void TrainerWindow::draw()
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(padX, w::Px(24)));
     ImGui::BeginChild("##main", ImVec2(W, std::max(1.0f, H - titleH - footerH)), ImGuiChildFlags_AlwaysUseWindowPadding, 0);
     ImGui::PopStyleVar();
-    const float cw = ImGui::GetContentRegionAvail().x;
-    if (!engine_) {
-        drawEmpty(cw);
-    } else {
-        drawHero(cw);
-        drawBanner(cw);
-        if (status_.state == EngineState::BadFile) drawProblems(cw);
-        else drawMenu(cw);
-    }
+    drawBody(ImGui::GetContentRegionAvail().x);
     ImGui::EndChild();
 
     ImGui::SetCursorPos(ImVec2(0, H - footerH));
     drawFooter(W, footerH);
+    drawOverlays();
+    ImGui::PopStyleVar();
+    ImGui::End();
+}
+
+void TrainerWindow::drawEmbedded(float width, float height)
+{
+    now_ = ImGui::GetTime();
+    poll(false);
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(w::GapSm(), 0.0f));
+    const float padX = width >= w::Px(900) ? w::Px(32) : w::Px(24);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(padX, w::Px(24)));
+    ImGui::BeginChild("##gamepage", ImVec2(width, std::max(1.0f, height)), ImGuiChildFlags_AlwaysUseWindowPadding, 0);
+    ImGui::PopStyleVar();
+    drawBody(ImGui::GetContentRegionAvail().x);
+    ImGui::EndChild();
+    drawOverlays();
+    ImGui::PopStyleVar();
+}
+
+std::string TrainerWindow::takeHeroAction()
+{
+    std::string a;
+    a.swap(heroAction_);
+    return a;
+}
+
+void TrainerWindow::drawBody(float cw)
+{
+    if (!engine_) {
+        drawEmpty(cw);
+        return;
+    }
+    drawHero(cw);
+    drawBanner(cw);
+    if (status_.state == EngineState::BadFile) drawProblems(cw);
+    else drawMenu(cw);
+}
+
+void TrainerWindow::drawOverlays()
+{
     drawSignaturesPopup();
     drawWarningDialog();
-
     // A click anywhere but the chip being edited ends the capture.
     if (captureIndex_ >= 0) {
         if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) captureArmed_ = true;
         else if (captureArmed_ && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) cancelCapture();
     }
-    ImGui::PopStyleVar();
-    ImGui::End();
 }
 
 // ---------------------------------------------------------------- title strip
@@ -442,7 +472,8 @@ void TrainerWindow::drawTitleBar(float width)
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 o = ImGui::GetWindowPos();
     const float h = w::Px(56);
-    dl->AddLine(ImVec2(o.x, o.y + h - 0.5f), ImVec2(o.x + width, o.y + h - 0.5f), w::Col(th::Border()));
+    w::BackdropWash(dl, o, ImVec2(o.x + width, o.y + w::Px(320)));
+    w::GlassBar(dl, o, ImVec2(o.x + width, o.y + h));
     const float mark = w::Px(28);
     const float x = o.x + w::Px(16);
     w::BrandMarkAt(dl, ImVec2(x, o.y + std::round((h - mark) * 0.5f)), mark);
@@ -451,11 +482,6 @@ void TrainerWindow::drawTitleBar(float width)
     const float ty = std::floor(o.y + (h - bpx) * 0.5f);
     const float tx = x + mark + w::Px(12);
     dl->AddText(bf, bpx, ImVec2(tx, ty), w::Col(th::Text()), "Paradox");
-    const float bw = w::TextW(bf, "Paradox");
-    ImFont* sf = th::F().smallText;
-    const float baseline = ty + bf->Ascent * bpx / bf->FontSize;
-    dl->AddText(sf, SmallPx(), ImVec2(tx + bw + w::Px(8), std::round(baseline - sf->Ascent * SmallPx() / sf->FontSize)),
-                w::Col(th::TextMuted()), "trainer");
 
     if (engine_) {
         const char* label = "Open cheat file";
@@ -492,30 +518,33 @@ void TrainerWindow::drawHero(float width)
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 o = ImGui::GetCursorScreenPos();
     const ImVec2 start = ImGui::GetCursorPos();
+    // Channel 1: the header; channel 0: the backdrop behind it (drawn last, once its height is known).
+    const bool backdrop = static_cast<bool>(chrome_.drawBackdrop);
+    if (backdrop) {
+        dl->ChannelsSplit(2);
+        dl->ChannelsSetCurrent(1);
+    }
 
-    // Right: attach / detach.
+    // Cover (library game page).
+    const bool hasCover = static_cast<bool>(chrome_.drawCover);
+    const float coverW = hasCover ? (width >= w::Px(720) ? w::Px(120) : w::Px(88)) : 0.0f;
+    const float coverH = hasCover ? std::round(coverW * 1.5f) : 0.0f;
+    const float textX = o.x + (hasCover ? coverW + w::Px(24) : 0.0f);
+    if (hasCover) chrome_.drawCover(dl, o, ImVec2(o.x + coverW, o.y + coverH));
+
+    // Right: attach / detach, then the chrome's actions (Play).
     const bool detached = st.state == EngineState::Detached;
     const bool canToggleAttach = st.state != EngineState::BadFile && st.state != EngineState::Stopped;
     const char* btnLabel = detached ? "Attach" : "Detach";
     const float btnW = canToggleAttach ? std::max(w::ButtonW(btnLabel), w::Px(96)) : 0.0f;
-    const float textW = width - (btnW > 0 ? btnW + w::Px(24) : 0.0f);
-
-    // Title and sub line.
-    ImFont* tf = th::F().title;
-    const std::string title = cf.game.name.empty() ? u8(file_.filename()) : cf.game.name;
-    bool clipped = w::DrawTextFit(dl, tf, ImVec2(o.x, o.y + std::floor((w::Px(32) - w::FontPx(tf)) * 0.5f)), th::Text(), title.c_str(), textW);
-    if (clipped && ImGui::IsMouseHoveringRect(o, ImVec2(o.x + textW, o.y + w::Px(32)))) w::Tooltip(title.c_str());
-    std::string sub;
-    if (!cf.game.process.empty()) sub = cf.game.process;
-    if (!cf.trainer.version.empty()) sub += (sub.empty() ? "" : "  -  ") + std::string("Trainer ") + cf.trainer.version;
-    if (!cf.trainer.author.empty()) sub += " by " + cf.trainer.author;
-    if (!cf.trainer.updated.empty()) sub += ", updated " + cf.trainer.updated;
-    if (sub.empty()) sub = shortFileLabel(file_);
-    ImFont* bf = th::F().body;
-    const float subY = o.y + w::Px(32);
-    if (w::DrawTextFit(dl, bf, ImVec2(o.x, subY), th::TextMuted(), sub.c_str(), textW) &&
-        ImGui::IsMouseHoveringRect(ImVec2(o.x, subY), ImVec2(o.x + textW, subY + w::Px(20))))
-        w::Tooltip(sub.c_str());
+    std::vector<float> actionW;
+    float buttonsW = btnW;
+    for (const HeroChrome::Action& a : chrome_.actions) {
+        const float aw = std::max(a.playIcon ? w::ButtonIconW(a.label.c_str()) : w::ButtonW(a.label.c_str()), w::Px(96));
+        actionW.push_back(aw);
+        buttonsW += (buttonsW > 0 ? w::GapSm() : 0.0f) + aw;
+    }
+    const float textW = std::max(w::Px(120), o.x + width - textX - (buttonsW > 0 ? buttonsW + w::Px(24) : 0.0f));
 
     // Status pills (the status bar of the game page), wrapping to more lines when narrow.
     struct Pill {
@@ -631,12 +660,49 @@ void TrainerWindow::drawHero(float width)
     const float spx = SmallPx();
     const float pillH = w::ControlH();
     const float padX = w::Px(12), gapIn = w::Px(8);
-    float x = o.x, y = o.y + w::Px(32 + 20 + 12);
-    for (const Pill& p : pills) {
+    auto pillWidth = [&](const Pill& p) {
         const float lw = w::TextW(sf, p.label.c_str()), vw = w::TextW(sf, p.value.c_str());
-        float pw = std::ceil(padX + w::Px(8) + gapIn + lw + w::Px(6) + vw + padX) + 1.0f;
-        if (x > o.x && x + pw > o.x + textW) {
-            x = o.x;
+        return std::ceil(padX + w::Px(8) + gapIn + lw + w::Px(6) + vw + padX) + 1.0f;
+    };
+    // Rows the pills need, so the text block can sit at the bottom of the cover.
+    int rows = 1;
+    {
+        float x = 0.0f;
+        for (const Pill& p : pills) {
+            const float pw = pillWidth(p);
+            if (x > 0.0f && x + pw > textW) {
+                ++rows;
+                x = 0.0f;
+            }
+            x += std::min(pw, textW) + w::GapSm();
+        }
+    }
+    const float blockH = w::Px(32 + 20 + 12) + rows * pillH + (rows - 1) * w::GapSm();
+    const float top = o.y + std::max(0.0f, coverH - blockH);
+
+    // Title and sub line.
+    ImFont* tf = th::F().title;
+    const std::string title = cf.game.name.empty() ? u8(file_.filename()) : cf.game.name;
+    bool clipped = w::DrawTextFit(dl, tf, ImVec2(textX, top + std::floor((w::Px(32) - w::FontPx(tf)) * 0.5f)), th::Text(), title.c_str(), textW);
+    if (clipped && ImGui::IsMouseHoveringRect(ImVec2(textX, top), ImVec2(textX + textW, top + w::Px(32)))) w::Tooltip(title.c_str());
+    std::string sub;
+    if (!cf.game.process.empty()) sub = cf.game.process;
+    if (!cf.trainer.version.empty()) sub += (sub.empty() ? "" : "  -  ") + std::string("Trainer ") + cf.trainer.version;
+    if (!cf.trainer.author.empty()) sub += " by " + cf.trainer.author;
+    if (!cf.trainer.updated.empty()) sub += ", updated " + cf.trainer.updated;
+    if (sub.empty()) sub = shortFileLabel(file_);
+    ImFont* bf = th::F().body;
+    const float subY = top + w::Px(32);
+    if (w::DrawTextFit(dl, bf, ImVec2(textX, subY), th::TextMuted(), sub.c_str(), textW) &&
+        ImGui::IsMouseHoveringRect(ImVec2(textX, subY), ImVec2(textX + textW, subY + w::Px(20))))
+        w::Tooltip(sub.c_str());
+
+    float x = textX, y = top + w::Px(32 + 20 + 12);
+    for (const Pill& p : pills) {
+        const float lw = w::TextW(sf, p.label.c_str());
+        float pw = pillWidth(p);
+        if (x > textX && x + pw > textX + textW) {
+            x = textX;
             y += pillH + w::GapSm();
         }
         pw = std::min(pw, textW);
@@ -647,8 +713,7 @@ void TrainerWindow::drawHero(float width)
         const bool hov = ImGui::IsItemHovered();
         const bool clicked = p.clickable && ImGui::IsItemClicked();
         const ImVec2 a(x, y), b(x + pw, y + pillH);
-        dl->AddRectFilled(a, b, w::Col(hov && p.clickable ? th::Surface2() : th::Surface()), w::Radius());
-        dl->AddRect(a, b, w::Col(hov ? w::Mix(th::Border(), ImVec4(1, 1, 1, 1), 0.08f) : th::Border()), w::Radius());
+        w::RaisedPanel(dl, a, b, w::Radius(), hov && p.clickable ? th::Surface2() : th::Surface(), 0.5f);
         w::StatusDot(dl, ImVec2(x + padX + w::Px(4), y + pillH * 0.5f), p.dot);
         const float ty2 = std::floor(y + (pillH - spx) * 0.5f);
         const float lx = x + padX + w::Px(8) + gapIn;
@@ -661,10 +726,25 @@ void TrainerWindow::drawHero(float width)
         if (clicked) showSignaturesPopup_ = true;
         x += pw + w::GapSm();
     }
-    const float bottom = y + pillH;
+    const float bottom = std::max(y + pillH, o.y + coverH);
 
+    float bx = o.x + width;
+    for (size_t i = chrome_.actions.size(); i-- > 0;) {
+        const HeroChrome::Action& a = chrome_.actions[i];
+        bx -= actionW[i];
+        ImGui::SetCursorScreenPos(ImVec2(bx, bottom - w::ControlH()));
+        ImGui::BeginDisabled(!a.enabled);
+        const w::ButtonKind kind = a.primary ? w::ButtonKind::Primary : w::ButtonKind::Secondary;
+        const std::string id = "##hero_" + a.id;
+        const bool pressed = a.playIcon ? w::ButtonIcon(id.c_str(), w::Icon::Play, a.label.c_str(), kind, ImVec2(actionW[i], 0))
+                                        : w::Button((a.label + id).c_str(), kind, ImVec2(actionW[i], 0));
+        ImGui::EndDisabled();
+        if (pressed) heroAction_ = a.id;
+        if (!a.tip.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal | ImGuiHoveredFlags_AllowWhenDisabled)) w::Tooltip(a.tip.c_str());
+        bx -= w::GapSm();
+    }
     if (canToggleAttach) {
-        ImGui::SetCursorScreenPos(ImVec2(o.x + width - btnW, bottom - w::ControlH()));
+        ImGui::SetCursorScreenPos(ImVec2(bx - btnW, bottom - w::ControlH()));
         if (w::Button(btnLabel, detached ? w::ButtonKind::Primary : w::ButtonKind::Secondary, ImVec2(btnW, 0))) {
             if (detached) engine_->attach();
             else engine_->detach();
@@ -674,9 +754,14 @@ void TrainerWindow::drawHero(float width)
             w::Tooltip(detached ? "Attach to the game again." : "Turn every cheat off, restore the game's code and stop attaching.");
     }
 
-    // Divider 24 px below the header, content 24 px below it.
+    // Divider 24 px below the header (or the game page's glass panel), content 24 px below it.
     const float lineY = std::round(bottom + w::Px(24));
-    dl->AddLine(ImVec2(o.x, lineY + 0.5f), ImVec2(o.x + width, lineY + 0.5f), w::Col(th::Border()));
+    if (backdrop) {
+        dl->ChannelsSetCurrent(0);
+        chrome_.drawBackdrop(dl, ImVec2(o.x, o.y), ImVec2(o.x + width, lineY));
+        dl->ChannelsMerge();
+    }
+    else dl->AddLine(ImVec2(o.x, lineY + 0.5f), ImVec2(o.x + width, lineY + 0.5f), w::Col(th::Border()));   // the glass panel is the edge
     ImGui::SetCursorPos(start);
     ImGui::Dummy(ImVec2(width, lineY - o.y + 1.0f + w::Px(24)));
 }
@@ -692,8 +777,10 @@ void TrainerWindow::drawBanner(float width)
     case EngineState::Waiting:
         dot = th::Warn();
         text = opt_.pid ? "Waiting for process " + std::to_string(opt_.pid) + " (" + cf.game.process + ")."
-                        : "Start " + (cf.game.name.empty() ? cf.game.process : cf.game.name) + ". Paradox attaches as soon as " +
-                              cf.game.process + " is running.";
+               : !chrome_.waitingHint.empty()
+                   ? chrome_.waitingHint
+                   : "Start " + (cf.game.name.empty() ? cf.game.process : cf.game.name) + ". Paradox attaches as soon as " +
+                         cf.game.process + " is running.";
         if (st.message.find(": ") != std::string::npos) detail = st.message;
         break;
     case EngineState::Refused:
@@ -741,8 +828,7 @@ void TrainerWindow::drawBanner(float width)
     const float h = std::max(w::Px(48), std::round(h1 + h2 + padY * 2.0f));
     const ImVec2 o = ImGui::GetCursorScreenPos();
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddRectFilled(o, ImVec2(o.x + width, o.y + h), w::Col(th::Surface()), w::Radius());
-    dl->AddRect(o, ImVec2(o.x + width, o.y + h), w::Col(th::Border()), w::Radius());
+    w::RaisedPanel(dl, o, ImVec2(o.x + width, o.y + h), w::RadiusCard(), th::Surface());
     const float ty = o.y + std::round((h - h1 - h2) * 0.5f);
     const float lineH = w::FontPx(bf);
     w::StatusDot(dl, ImVec2(o.x + padX + w::Px(4), ty + lineH * 0.5f + 1.0f), dot);
@@ -948,6 +1034,7 @@ void TrainerWindow::drawRow(const RowModel& row, float iw, bool first)
         ImGui::PopStyleVar();
         ImGui::PopFont();
         const ImVec2 a(xCtl, cy), b(xCtl + inW, cy + ch);
+        w::InsetEdges(dl, a, b, w::Radius());
         if (active) {
             dl->AddRect(a, b, w::Col(th::Accent()), w::Radius());
         } else {
@@ -1102,8 +1189,8 @@ void TrainerWindow::drawHotkeyChip(const RowModel& row, const CheatState* cs, Im
     if (hov) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
 
     const ImVec2 a = pos, b(pos.x + width, pos.y + height);
-    ImVec4 border = th::Border();
-    ImVec4 bg = th::Bg();
+    ImVec4 border = w::Alpha(th::Border(), 0.6f);
+    ImVec4 bg = th::Inset();
     if (capturingThis) {
         border = th::Accent();
         bg = w::Alpha(th::Accent(), 0.10f);
@@ -1113,6 +1200,7 @@ void TrainerWindow::drawHotkeyChip(const RowModel& row, const CheatState* cs, Im
         border = w::Mix(th::Border(), ImVec4(1, 1, 1, 1), 0.12f);
     }
     dl->AddRectFilled(a, b, w::Col(bg), w::RadiusSm());
+    if (!capturingThis) w::InsetEdges(dl, a, b, w::RadiusSm());
     dl->AddRect(a, b, w::Col(border), w::RadiusSm(), 0, capturingThis ? std::max(1.0f, w::Px(1.5f)) : 1.0f);
 
     std::string text;
@@ -1270,9 +1358,7 @@ void TrainerWindow::drawFooter(float width, float height)
     ImFont* sf = th::F().smallText;
     const float spx = SmallPx();
     const float ty = std::floor(o.y + (height - spx) * 0.5f);
-    const std::string version = "Paradox " PARADOX_APP_VERSION;
-    const float vw = w::TextW(sf, version.c_str());
-    dl->AddText(sf, spx, ImVec2(o.x + width - w::Px(16) - vw, ty), w::Col(th::TextDim()), version.c_str());
+    const float vw = w::DrawCredit(dl, sf, spx, ImVec2(o.x + width - w::Px(16), ty));
     if (!engine_) {
         dl->AddText(sf, spx, ImVec2(o.x + w::Px(16), ty), w::Col(th::TextMuted()), "No cheat file open");
         return;

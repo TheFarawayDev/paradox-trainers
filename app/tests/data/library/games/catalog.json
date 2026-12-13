@@ -1,0 +1,240 @@
+{
+  "format": 1,
+  "updated": "2026-12-12",
+  "games": [
+    {
+      "id": "dev-sandbox",
+      "name": "Dev Sandbox",
+      "process": "DevSandbox.exe",
+      "stores": {
+        "steam": null,
+        "epic": null,
+        "gog": null
+      },
+      "trainer": {
+        "version": "1.0.0",
+        "updated": "2026-12-10",
+        "author": "Paradox fixtures",
+        "cheats": 1,
+        "categories": 1,
+        "multiplayer": "blocked"
+      },
+      "path": "games/dev-sandbox/trainer.json",
+      "status": "ready",
+      "hidden": true,
+      "summary": "Fixture: hidden, shown only in dev mode.",
+      "cheat_names": [
+        "Debug flag"
+      ]
+    },
+    {
+      "id": "harbor-tycoon",
+      "name": "Harbor Tycoon",
+      "process": "HarborTycoon.exe",
+      "stores": {
+        "steam": 4100020,
+        "epic": null,
+        "gog": null
+      },
+      "trainer": {
+        "version": "1.0.0",
+        "updated": "2026-12-10",
+        "author": "Paradox fixtures",
+        "cheats": 2,
+        "categories": 1,
+        "multiplayer": "blocked"
+      },
+      "path": "games/harbor-tycoon/trainer.json",
+      "status": "ready",
+      "hidden": false,
+      "summary": "Fixture: installed with an exe build the trainer was not verified on.",
+      "cheat_names": [
+        "Cash",
+        "Freeze cash"
+      ]
+    },
+    {
+      "id": "ironpeak-rally",
+      "name": "Ironpeak Rally",
+      "process": "IronpeakRally.exe",
+      "stores": {
+        "steam": null,
+        "epic": "Ironpeak",
+        "gog": null
+      },
+      "trainer": {
+        "version": "1.0.0",
+        "updated": "2026-12-10",
+        "author": "Paradox fixtures",
+        "cheats": 3,
+        "categories": 1,
+        "multiplayer": "blocked"
+      },
+      "path": "games/ironpeak-rally/trainer.json",
+      "status": "beta",
+      "hidden": false,
+      "summary": "Fixture: an Epic Games install with a beta trainer.",
+      "cheat_names": [
+        "Unlimited nitro",
+        "Spare parts",
+        "Add 100 parts"
+      ]
+    },
+    {
+      "id": "lanternfall",
+      "name": "Lanternfall",
+      "process": "Lanternfall.exe",
+      "stores": {
+        "steam": null,
+        "epic": null,
+        "gog": 1400000001
+      },
+      "trainer": {
+        "version": "1.0.0",
+        "updated": "2026-12-10",
+        "author": "Paradox fixtures",
+        "cheats": 2,
+        "categories": 1,
+        "multiplayer": "blocked"
+      },
+      "path": "games/lanternfall/trainer.json",
+      "status": "ready",
+      "hidden": false,
+      "summary": "Fixture: a GOG install found through the registry fixture.",
+      "cheat_names": [
+        "Infinite health",
+        "Souls"
+      ]
+    },
+    {
+      "id": "moonwake",
+      "name": "Moonwake",
+      "process": "Moonwake.exe",
+      "stores": {
+        "steam": 4100030,
+        "epic": null,
+        "gog": null
+      },
+      "trainer": {
+        "version": "1.0.0",
+        "updated": "2026-12-10",
+        "author": "Paradox fixtures",
+        "cheats": 1,
+        "categories": 1,
+        "multiplayer": "blocked"
+      },
+      "path": "games/moonwake/trainer.json",
+      "status": "ready",
+      "hidden": false,
+      "summary": "Fixture: a trainer for a game that is not installed.",
+      "cheat_names": [
+        "Infinite fuel"
+      ]
+    },
+    {
+      "id": "quiet-orbit",
+      "name": "Quiet Orbit",
+      "process": "QuietOrbit.exe",
+      "stores": {
+        "steam": 4100040,
+        "epic": null,
+        "gog": null
+      },
+      "trainer": {
+        "version": "0.0.0",
+        "updated": "2026-12-01",
+        "author": "Paradox fixtures",
+        "cheats": 2,
+        "categories": 0,
+        "multiplayer": "blocked"
+      },
+      "path": null,
+      "status": "planned",
+      "hidden": false,
+      "summary": "Fixture: a planned trainer.",
+      "cheat_names": [
+        "Infinite oxygen",
+        "Free building"
+      ]
+    },
+    {
+      "id": "starfall-colony",
+      "name": "Starfall Colony",
+      "process": "StarfallColony.exe",
+      "stores": {
+        "steam": 4100010,
+        "epic": null,
+        "gog": null
+      },
+      "trainer": {
+        "version": "1.0.0",
+        "updated": "2026-12-10",
+        "author": "Paradox fixtures",
+        "cheats": 5,
+        "categories": 2,
+        "multiplayer": "blocked"
+      },
+      "path": "games/starfall-colony/trainer.json",
+      "status": "ready",
+      "hidden": false,
+      "summary": "Fixture: a colony builder with a ready trainer.",
+      "cheat_names": [
+        "Credits",
+        "Freeze credits",
+        "Add 10,000 credits",
+        "Oxygen never runs out",
+        "Crew morale"
+      ]
+    },
+    {
+      "id": "supremeruler2030",
+      "name": "Supreme Ruler 2030",
+      "process": "SupremeRuler2030.exe",
+      "stores": {
+        "steam": 2093410,
+        "epic": null,
+        "gog": null
+      },
+      "trainer": {
+        "version": "1.1.0",
+        "updated": "2026-12-12",
+        "author": "thefarawaydev",
+        "cheats": 26,
+        "categories": 5,
+        "multiplayer": "plugin"
+      },
+      "path": null,
+      "status": "legacy",
+      "hidden": false,
+      "summary": "In-game trainer for countries, diplomacy, units, technology and the map, with multiplayer sync.",
+      "cheat_names": [
+        "Edit treasury",
+        "Add money",
+        "Infinite money",
+        "Freeze approval",
+        "Edit stockpiles",
+        "Annex, liberate or puppet",
+        "Appoint leader and cabinet",
+        "Change government type",
+        "Hold elections now",
+        "Lock relations",
+        "Sign or end treaties",
+        "War, peace and ceasefire",
+        "Batch unit edits",
+        "Spawn units",
+        "Invincible units",
+        "No resupply needed",
+        "Fast movement",
+        "One-day construction",
+        "Instant reinforcement",
+        "Grant technologies",
+        "Unlock unit designs",
+        "Map hex brush",
+        "Reveal the map",
+        "Freeze time",
+        "Multiplayer sync",
+        "Memory scanner"
+      ]
+    }
+  ]
+}

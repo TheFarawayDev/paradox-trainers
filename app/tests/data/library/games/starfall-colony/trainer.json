@@ -1,0 +1,108 @@
+{
+  "format": 1,
+  "x_note": "Fixture for app/tests (library detection and the screenshot harness): a made-up game.",
+  "x_catalog": {
+    "status": "ready",
+    "summary": "Fixture: a colony builder with a ready trainer."
+  },
+  "game": {
+    "id": "starfall-colony",
+    "name": "Starfall Colony",
+    "process": "StarfallColony.exe",
+    "module": "StarfallColony.exe",
+    "steam_appid": 4100010,
+    "builds": [
+      {
+        "label": "1.4.2",
+        "pe_timestamp": "0x6A000001",
+        "size_of_image": "0x400000"
+      }
+    ]
+  },
+  "trainer": {
+    "version": "1.0.0",
+    "author": "Paradox fixtures",
+    "updated": "2026-12-10",
+    "multiplayer": "blocked",
+    "plugin": null
+  },
+  "signatures": "sigs.ini",
+  "values": {
+    "credits": {
+      "type": "i32",
+      "address": "[g_game] + 0x10"
+    },
+    "oxygen": {
+      "type": "f32",
+      "address": "[g_game] + 0x14"
+    },
+    "morale": {
+      "type": "f32",
+      "address": "[g_game] + 0x18"
+    }
+  },
+  "categories": [
+    {
+      "id": "colony",
+      "name": "Colony"
+    },
+    {
+      "id": "crew",
+      "name": "Crew"
+    }
+  ],
+  "cheats": [
+    {
+      "id": "credits",
+      "name": "Credits",
+      "category": "colony",
+      "control": "number",
+      "action": "set",
+      "value": "credits",
+      "min": 0,
+      "max": 2000000000,
+      "step": 1,
+      "description": "The colony's credits."
+    },
+    {
+      "id": "freeze_credits",
+      "name": "Freeze credits",
+      "category": "colony",
+      "control": "toggle",
+      "action": "freeze",
+      "value": "credits",
+      "hotkey": "F1"
+    },
+    {
+      "id": "add_credits",
+      "name": "Add 10,000 credits",
+      "category": "colony",
+      "control": "button",
+      "action": "add",
+      "value": "credits",
+      "amount": 10000,
+      "hotkey": "F2"
+    },
+    {
+      "id": "oxygen",
+      "name": "Oxygen never runs out",
+      "category": "crew",
+      "control": "toggle",
+      "action": "freeze",
+      "value": "oxygen",
+      "to": 100,
+      "hotkey": "F3"
+    },
+    {
+      "id": "morale",
+      "name": "Crew morale",
+      "category": "crew",
+      "control": "slider",
+      "action": "set",
+      "value": "morale",
+      "min": 0,
+      "max": 100,
+      "step": 1
+    }
+  ]
+}

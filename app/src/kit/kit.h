@@ -9,9 +9,13 @@
 //   Grid      4 px base. Spacing tokens: 4, 8, 12, 16, 24, 32 (tok::kSpace1..kSpace8).
 //   Controls  ONE height for every single-line control (buttons, inputs, combos, sliders,
 //             toggles) = ControlH() (32). Text next to controls is vertically centred on them.
-//   Cards     BeginCard/EndCard: surface panel, 1 px border, radius 6, padding 16 on all sides.
+//   Cards     BeginCard/EndCard: raised surface panel (neumorphic shadow), radius 10, padding 16.
 //             Gap between cards 16. Card title row is 20 tall, 12 below it.
-//   Radius    6 for cards, controls, popups; 4 for badges and key chips.
+//   Radius    10 for cards and popups, 6 for controls, 4 for badges and key chips.
+//   Depth     Neumorphism, subtle: raised elements (cards, buttons, game cards) get a soft
+//             two-sided shadow drawn with stacked rounded rects (RaisedShadow); inputs, toggle
+//             tracks and the search box are inset (InsetEdges). Glass (a little): translucent
+//             surface + 1 px light edge for the top bar, sidebar and game header (GlassPanel).
 //   Fonts     body 15, bodyBold 15, small 13, heading 18, title 24, mono 14, monoSmall 12.
 //   Icons     Drawn with ImDrawList (DrawIcon), never unicode symbols. Text is plain ASCII.
 // ---------------------------------------------------------------------------------------------
@@ -34,6 +38,7 @@ struct Fonts {
     ImFont* title = nullptr;      // Segoe UI Semibold 24px
     ImFont* mono = nullptr;       // Consolas 14px
     ImFont* monoSmall = nullptr;  // Consolas 12px
+    ImFont* display = nullptr;    // Segoe UI Semibold 40px (placeholder cover initials)
 };
 // Loads the fonts from %WINDIR%\Fonts at 'scale' (DPI scale, 1 = 96 dpi) and applies the style.
 // May be called again when the DPI changes; the renderer must rebuild its font texture after it.
@@ -49,7 +54,11 @@ ImVec4 RowLine();   // hairline between rows inside a card
 ImVec4 Text();
 ImVec4 TextMuted();
 ImVec4 TextDim();
-ImVec4 Accent();    // signal amber: primary action, focus, toggles on
+ImVec4 Accent();    // baby blue: primary action, focus, toggles on, selection
+ImVec4 AccentHover();
+ImVec4 AccentPressed();
+ImVec4 AccentInk(); // text and marks on the accent (navy)
+ImVec4 Inset();     // fill of inset fields
 ImVec4 Good();
 ImVec4 Warn();
 ImVec4 Bad();
@@ -66,6 +75,7 @@ inline constexpr float kCardGap = 16.0f;
 inline constexpr float kRowGap = 8.0f;
 inline constexpr float kRadius = 6.0f;
 inline constexpr float kRadiusSm = 4.0f;
+inline constexpr float kRadiusCard = 10.0f;
 inline constexpr float kIconBox = 16.0f;
 inline constexpr float kStroke = 1.5f;
 }  // namespace tok
@@ -77,6 +87,7 @@ float Gap();
 float GapSm();
 float Radius();
 float RadiusSm();
+float RadiusCard();
 float Stroke();
 
 // ---------------------------------------------------------------- colours / text helpers
@@ -91,8 +102,30 @@ std::string EndEllipsis(ImFont* f, const char* text, float maxW, bool* clipped =
 std::string MiddleEllipsis(ImFont* f, const char* text, float maxW);
 // Draws text clipped with an ellipsis into [x, x + maxW]; returns true when it was cut.
 bool DrawTextFit(ImDrawList* dl, ImFont* f, ImVec2 pos, ImVec4 color, const char* text, float maxW);
+// The app credit for status bars, right-aligned so it ends at rightTop.x:
+// "Paradox by thefarawaydev   v0.1.0". Returns its width.
+float DrawCredit(ImDrawList* dl, ImFont* f, float px, ImVec2 rightTop);
+inline constexpr const char* kAppCredit = "Paradox by thefarawaydev";
 // Tooltip with wrapped text (ImGui::SetTooltip does not wrap).
 void Tooltip(const char* text);
+
+// ---------------------------------------------------------------- depth (neumorphism and glass)
+// Soft two-sided shadow of a raised shape: dark down-right, faint light up-left. Draw it BEFORE
+// the shape's fill (or, for child windows, on the parent's draw list: children render on top).
+// 'depth' scales the offset (1 = cards, 0.5 = buttons and pills).
+void RaisedShadow(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius, float depth = 1.0f);
+// Shadow + surface fill + a faint light edge: a raised panel in one call.
+void RaisedPanel(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius, ImVec4 fill, float depth = 1.0f);
+// Inner edges of an inset field (dark top-left, faint light bottom-right); draw over its fill.
+void InsetEdges(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius);
+void InsetField(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius);   // fill + edges
+void InsetItem();   // InsetEdges on the last item (an InputText or combo frame)
+// Translucent surface with a 1 px light edge. 'corners' are ImDrawFlags_RoundCorners* (0 = all).
+void GlassPanel(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius, float alpha = 0.7f, ImDrawFlags corners = 0);
+// A strip of glass across the window (top bar): translucent surface, light bottom edge.
+void GlassBar(ImDrawList* dl, ImVec2 a, ImVec2 b);
+// A faint baby-blue glow at the top of the window that glass panels sit on.
+void BackdropWash(ImDrawList* dl, ImVec2 a, ImVec2 b);
 
 // ---------------------------------------------------------------- structure
 bool BeginCard(const char* id, ImVec2 size = ImVec2(0, 0));   // always call EndCard
@@ -107,13 +140,17 @@ void BrandMarkAt(ImDrawList* dl, ImVec2 p, float size);
 void EmptyState(const char* title, const char* body);
 
 // ---------------------------------------------------------------- icons
-enum class Icon : uint8_t { ChevronDown, ChevronUp, Close, Check, Plus, Info, Alert, Folder };
+enum class Icon : uint8_t { ChevronDown, ChevronUp, Close, Check, Plus, Info, Alert, Folder, ChevronLeft, ChevronRight, Grid, Download,
+                            Gear, Search, Play };
 void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 center, ImU32 color, float size = 0.0f);
 
 // ---------------------------------------------------------------- buttons and inputs
 enum class ButtonKind : uint8_t { Secondary, Primary, Danger, Ghost };
 float ButtonW(const char* label);        // natural width of a kit button (at least ControlH)
 bool Button(const char* label, ButtonKind kind = ButtonKind::Secondary, ImVec2 size = ImVec2(0, 0));
+// Button with a leading icon (label drawn after it); width from ButtonIconW.
+float ButtonIconW(const char* label);
+bool ButtonIcon(const char* id, Icon icon, const char* label, ButtonKind kind = ButtonKind::Secondary, ImVec2 size = ImVec2(0, 0));
 // Switch, ControlH tall, 40 px wide track; returns true when clicked (the caller flips the state).
 float ToggleW();
 bool Toggle(const char* id, bool on);

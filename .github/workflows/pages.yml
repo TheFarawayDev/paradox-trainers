@@ -1,0 +1,67 @@
+# Publishes the website in site/ to GitHub Pages: https://thefarawaydev.github.io/paradox-trainers/
+# Repository setting needed once: Settings > Pages > Build and deployment > Source: "GitHub Actions".
+name: Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - 'games/catalog.json'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Stage the site
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf _site
+          mkdir -p _site
+          cp -R site/. _site/
+          # The games page reads catalog.json and falls back to catalog.sample.json when it is missing.
+          if [ -f games/catalog.json ]; then
+            if python3 -c 'import json, sys; json.load(open(sys.argv[1], encoding="utf-8"))' games/catalog.json; then
+              cp games/catalog.json _site/catalog.json
+              echo "Published games/catalog.json as catalog.json"
+            else
+              echo "::warning file=games/catalog.json::games/catalog.json is not valid JSON; the site keeps using catalog.sample.json"
+            fi
+          else
+            echo "games/catalog.json does not exist yet; the games page uses catalog.sample.json"
+          fi
+          find _site -type f | sort
+
+      - name: Upload the site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,48 @@
+{
+  "format": 1,
+  "x_note": "Fixture for app/tests (library detection and the screenshot harness): a made-up game.",
+  "x_catalog": {
+    "status": "ready",
+    "hidden": true,
+    "summary": "Fixture: hidden, shown only in dev mode."
+  },
+  "game": {
+    "id": "dev-sandbox",
+    "name": "Dev Sandbox",
+    "process": "DevSandbox.exe",
+    "module": "DevSandbox.exe",
+    "builds": []
+  },
+  "trainer": {
+    "version": "1.0.0",
+    "author": "Paradox fixtures",
+    "updated": "2026-12-10",
+    "multiplayer": "blocked",
+    "plugin": null
+  },
+  "signatures": "sigs.ini",
+  "values": {
+    "flag": {
+      "type": "u8",
+      "address": "[g_game] + 0x60"
+    }
+  },
+  "categories": [
+    {
+      "id": "misc",
+      "name": "Misc"
+    }
+  ],
+  "cheats": [
+    {
+      "id": "flag",
+      "name": "Debug flag",
+      "category": "misc",
+      "control": "toggle",
+      "action": "set",
+      "value": "flag",
+      "on": 1,
+      "off": 0
+    }
+  ]
+}

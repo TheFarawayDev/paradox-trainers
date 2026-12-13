@@ -1,0 +1,20 @@
+{
+ "InstallationList": [
+  {
+   "InstallLocation": "..\\epic-games\\Ironpeak Rally",
+   "NamespaceId": "fixture",
+   "ItemId": "fixture-item",
+   "ArtifactId": "Ironpeak",
+   "AppVersion": "1.0",
+   "AppName": "Ironpeak"
+  },
+  {
+   "InstallLocation": "..\\epic-games\\Removed Game",
+   "NamespaceId": "fixture",
+   "ItemId": "x",
+   "ArtifactId": "Removed",
+   "AppVersion": "1.0",
+   "AppName": "Removed"
+  }
+ ]
+}

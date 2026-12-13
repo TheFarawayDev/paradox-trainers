@@ -1,0 +1,111 @@
+// Paradox app: the game library model. Merges the catalog with what detection found (Steam, Epic,
+// GOG, games added by hand), decides badges and order, and says how Play starts each game. No UI
+// and no side effects: launching is done by the window code with the LaunchTarget built here.
+#pragma once
+#include <cstdint>
+#include <filesystem>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "core/catalog.h"
+#include "core/detect.h"
+
+namespace paradox::app {
+
+// Where detection looks. An empty root with 'enabled' uses the real machine (registry,
+// %ProgramData%); tests and the screenshot harness pass fixture roots, or disable a source.
+struct DetectSources {
+    bool steam = true;
+    std::filesystem::path steamRoot;       // "" = HKCU\Software\Valve\Steam SteamPath
+    bool epic = true;
+    std::filesystem::path epicFile;        // "" = %ProgramData%\Epic\UnrealEngineLauncher\LauncherInstalled.dat
+    bool gog = true;
+    std::filesystem::path gogFixture;      // "" = HKLM GOG.com registry keys; else a fixture JSON
+};
+
+// Everything detection found, gathered once (the per-game lookups happen in buildLibrary).
+struct Detected {
+    std::filesystem::path steamRoot;
+    std::vector<std::filesystem::path> steamLibraries;
+    std::vector<EpicApp> epic;
+    std::vector<GogApp> gog;
+    std::vector<ManualGame> manual;
+    std::vector<std::string> problems;     // unreadable files, shown in Settings
+};
+Detected detectInstalled(const DetectSources& sources, const std::filesystem::path& manualFile);
+
+enum class InstallSource : uint8_t { None, Steam, Epic, Gog, Manual };
+const char* installSourceName(InstallSource s);   // "", "Steam", "Epic Games", "GOG", "Added by you"
+enum class BuildMatch : uint8_t { Unknown, Verified, NotVerified };
+enum class BadgeTone : uint8_t { Good, Warn, Info, Muted };
+
+struct Badge {
+    std::string text;
+    BadgeTone tone = BadgeTone::Muted;
+    std::string tip;
+};
+
+struct TrainerBuild {
+    std::string label;
+    uint32_t peTimestamp = 0;
+};
+
+struct LibraryGame {
+    CatalogEntry entry;                    // for games not in the catalog: id, name, process only
+    bool inCatalog = false;
+    std::filesystem::path cheatFile;       // the trainer.json to open ("" = none)
+    bool installed = false;
+    InstallSource source = InstallSource::None;
+    std::filesystem::path installDir, exe; // exe "" when it was not found
+    std::filesystem::path cover;           // store cover art ("" = generated placeholder)
+    std::vector<TrainerBuild> builds;      // game.builds of the cheat file
+    BuildMatch build = BuildMatch::Unknown;
+    std::string buildLabel;                // matching build label
+    uint32_t exeTimestamp = 0;
+    bool manual = false;                   // added with "Add game" (can be removed)
+
+    bool hasTrainer() const;               // a trainer the engine can run (ready or beta with a file)
+};
+
+// One entry per visible catalog game (hidden ones only when dev), plus manual games that match no
+// catalog entry. Sorted with sortLibrary.
+std::vector<LibraryGame> buildLibrary(const Catalog& catalog, const Detected& found, bool dev);
+
+// Installed first, then games with a trainer, then by name (case-insensitive).
+void sortLibrary(std::vector<LibraryGame>& games);
+// Case-insensitive match on the name, id or process; an empty query matches everything.
+bool matchesSearch(const LibraryGame& g, const std::string& query);
+
+// The trainer status badge (shown on the cover) first, then "Not installed" when it applies.
+std::vector<Badge> libraryBadges(const LibraryGame& g);
+
+struct LaunchTarget {
+    enum class Kind : uint8_t { None, Url, Exe } kind = Kind::None;
+    std::wstring target;                   // URL or exe path
+    std::filesystem::path workDir;         // for Exe
+    std::string description;               // "Steam", "Epic Games", ... for messages
+};
+// steam://rungameid/<id>, com.epicgames.launcher://apps/<id>?action=launch&silent=true, or the
+// GOG / manual exe. Kind::None when the game is not installed.
+LaunchTarget launchTarget(const LibraryGame& g);
+
+// A manual game for an exe the user picked: matched to the catalog by exe file name.
+ManualGame manualGameFor(const Catalog& catalog, const std::filesystem::path& exe);
+// Adds or replaces (same id) a manual game; returns false when nothing changed.
+bool addManualGame(std::vector<ManualGame>& list, const ManualGame& g);
+
+// game.builds of a cheat file (read without full validation; empty when unreadable).
+std::vector<TrainerBuild> readTrainerBuilds(const std::filesystem::path& cheatFile);
+
+// App-wide settings: <settings root>\paradox.ini, section [app]; dev = 1 shows hidden catalog
+// entries. Unknown keys are kept.
+struct AppSettings {
+    bool dev = false;
+    std::vector<std::pair<std::string, std::string>> other;   // other [app] keys, verbatim
+};
+std::filesystem::path appSettingsPath(const std::filesystem::path& settingsRoot);
+bool loadAppSettings(const std::filesystem::path& file, AppSettings& out, std::string* err = nullptr);
+bool saveAppSettings(const std::filesystem::path& file, const AppSettings& s, std::string* err = nullptr);
+
+}  // namespace paradox::app

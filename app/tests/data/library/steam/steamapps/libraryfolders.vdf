@@ -1,0 +1,26 @@
+"libraryfolders"
+{
+	// fixture: relative paths are resolved against the Steam root (real files hold absolute paths)
+	"0"
+	{
+		"path"		"."
+		"label"		""
+		"apps"
+		{
+			"4100010"		"1000"
+			"2093410"		"1000"
+		}
+	}
+	"1"
+	{
+		"path"		"..\\steam-library2"
+		"apps"
+		{
+			"4100020"		"1000"
+		}
+	}
+	"2"
+	{
+		"path"		"..\\no-such-library"
+	}
+}

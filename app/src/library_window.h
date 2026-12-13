@@ -1,0 +1,112 @@
+// Paradox app: the game library (milestone M4). Started without a cheat file, Paradox shows this
+// shell: title bar, sidebar (Library, Updates, Settings) and the pages. A game page reuses the
+// one TrainerWindow (header with cover and Play, the cheat menu); "legacy" catalog entries (a
+// trainer that still ships with its own launcher) and games without a trainer get an info page.
+//
+// Platform work (textures, starting games, file dialogs) goes through LibraryPlatform, so the
+// render harness can run it offscreen and never starts anything.
+#pragma once
+#include <cstdint>
+#include <filesystem>
+#include <functional>
+#include <map>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "core/catalog.h"
+#include "core/library.h"
+#include "imgui.h"
+#include "trainer_window.h"
+
+namespace paradox::app {
+
+struct Texture {
+    ImTextureID id = 0;
+    int width = 0, height = 0;
+};
+
+struct LibraryPlatform {
+    // Loads an image file as a texture; 'blurred' asks for a tiny downscaled copy (for the glass
+    // backdrop). nullopt when it cannot be loaded. Textures live until the platform goes away.
+    std::function<std::optional<Texture>(const std::filesystem::path&, bool blurred)> loadTexture;
+    // Starts a game or opens a folder; returns "" or an error message.
+    std::function<std::string(const LaunchTarget&)> launch;
+    std::function<std::string(const std::filesystem::path& folder)> openFolder;
+};
+
+struct LibraryOptions {
+    std::filesystem::path settingsRoot;
+    std::filesystem::path catalogFile;     // "" = defaultCatalogPath()
+    DetectSources sources;
+    bool devArg = false;                   // --dev
+    bool harness = false;                  // render harness: launching only reports
+};
+
+class LibraryWindow {
+public:
+    LibraryWindow(LibraryOptions opt, TrainerWindow& trainer, LibraryPlatform platform);
+
+    void reload();                         // catalog, settings, detection
+    void draw();                           // full viewport
+    std::string windowTitle() const;
+
+    // Pages.
+    bool openGame(const std::string& id);  // false when the id is not in the library
+    void openCheatFile(const std::filesystem::path& file);   // dropped or picked trainer.json
+    void showPage(const std::string& page);   // "library", "updates", "settings"
+    void setSearch(const std::string& text);
+
+    // "Add game": main.cpp shows the exe picker after the frame and calls addGame.
+    bool takeAddGameRequest();
+    void addGame(const std::filesystem::path& exe);
+
+    // Render harness.
+    bool settled() const;
+    const std::vector<LibraryGame>& games() const { return games_; }
+
+private:
+    enum class Page : uint8_t { Library, Updates, Settings, Credits, Game };
+
+    void drawTitleBar(float w, float h, float sideW);
+    void drawSidebar(float x, float y, float w, float h);
+    void drawFooter(float w, float h);
+    void drawLibrary(float w, float h);
+    void drawCard(const LibraryGame& g, size_t index, ImVec2 pos, float w, float coverH, float metaH);
+    void drawGamePage(float w, float h);
+    void drawInfoPage(const LibraryGame& g, float width);
+    void drawUpdates(float w, float h);
+    void drawSettings(float w, float h);
+    void drawCredits(float w, float h);
+    void drawPageTitle(const char* title, const std::string& sub);
+
+    void drawCover(ImDrawList* dl, const LibraryGame& g, ImVec2 a, ImVec2 b, float rounding, ImDrawFlags corners);
+    void drawBackdrop(ImDrawList* dl, const LibraryGame& g, ImVec2 a, ImVec2 b);
+    const Texture* texture(const std::filesystem::path& p, bool blurred);
+    void play(const LibraryGame& g);
+    void setDev(bool on);
+    void rebuild();                        // library list from catalog + detection
+    const LibraryGame* current() const;
+    void syncChrome();
+
+    LibraryOptions opt_;
+    TrainerWindow& trainer_;
+    LibraryPlatform platform_;
+    Catalog catalog_;
+    std::string catalogError_;
+    AppSettings settings_;
+    std::string settingsError_;
+    Detected detected_;
+    std::vector<LibraryGame> games_;
+    Page page_ = Page::Library;
+    std::string gameId_;                   // the game page's game
+    std::string trainerGameId_;            // whose cheat file the trainer has open ("" = ad hoc file)
+    char search_[128] = {};
+    bool addGameRequested_ = false;
+    std::string toast_;
+    double toastUntil_ = 0;
+    std::map<std::pair<std::wstring, bool>, std::optional<Texture>> textures_;
+    std::optional<std::string> imguiLicense_;   // <exe dir>\licenses\imgui.txt, read on first view
+};
+
+}  // namespace paradox::app

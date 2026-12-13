@@ -2,6 +2,8 @@
 
 Free trainers and multiplayer-safe game tools by thefarawaydev.
 
+Website: https://thefarawaydev.github.io/paradox-trainers/ (downloads and supported games; source in `site/`, published by `.github/workflows/pages.yml`).
+
 Each game has its own folder. Tools shared across all games live in `tools/`.
 
 ## Games

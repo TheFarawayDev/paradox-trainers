@@ -1,0 +1,60 @@
+{
+  "format": 1,
+  "updated": "2026-12-13",
+  "x_note": "Sample catalog for local preview of games.html. The Pages workflow publishes games/catalog.json as catalog.json, and the page reads this file only when catalog.json is missing.",
+  "games": [
+    {
+      "id": "supremeruler2030",
+      "name": "Supreme Ruler 2030",
+      "process": "SupremeRuler2030.exe",
+      "stores": { "steam": 2093410, "epic": null, "gog": null },
+      "trainer": {
+        "version": "1.1.0",
+        "updated": "2026-12-12",
+        "author": "thefarawaydev",
+        "cheats": 14,
+        "categories": 5,
+        "multiplayer": "plugin"
+      },
+      "path": "supremeruler2030",
+      "status": "legacy",
+      "hidden": false,
+      "summary": "In-game trainer for the grand strategy game, with editors for countries, government, diplomacy, military, technology and the map. In multiplayer every edit is applied on every PC at the same moment.",
+      "cheat_names": [
+        "Infinite money",
+        "Freeze approval",
+        "Add money",
+        "Invincible units",
+        "No resupply needed",
+        "Fast movement",
+        "One-day construction",
+        "Build any design",
+        "Instant reinforcement",
+        "Instant production completion",
+        "Freeze time",
+        "Relation locks",
+        "No war with a country",
+        "Reveal map on this PC"
+      ]
+    },
+    {
+      "id": "test-target",
+      "name": "Paradox Test Target",
+      "process": "target.exe",
+      "stores": { "steam": null, "epic": null, "gog": null },
+      "trainer": {
+        "version": "0.1.0",
+        "updated": "2026-12-13",
+        "author": "thefarawaydev",
+        "cheats": 17,
+        "categories": 3,
+        "multiplayer": "blocked"
+      },
+      "path": "games/test-target",
+      "status": "beta",
+      "hidden": true,
+      "summary": "Developer test program used by the engine tests. Hidden from the public list.",
+      "cheat_names": ["Treasury", "Freeze treasury", "Gold"]
+    }
+  ]
+}

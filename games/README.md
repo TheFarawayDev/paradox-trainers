@@ -12,6 +12,19 @@ games/
 
 The engine (`engine/`) and the app (`app/`) load these files; no game needs its own build.
 
+`catalog.json` is the index the Paradox library reads: one entry per trainer (id, name, process,
+store ids, trainer version, cheat count, status). Do not edit it by hand: run
+
+```
+python tools/catalog/build_catalog.py           # rewrite games/catalog.json
+python tools/catalog/build_catalog.py --check   # fail if it is out of date (the tests run this)
+```
+
+It is built from every `<game-id>/trainer.json` (catalog fields go in an optional `x_catalog`
+object: `status`, `hidden`, `summary`, `stores`) and from `catalog_extra.json`, which lists
+trainers that have no cheat file yet (Supreme Ruler 2030 keeps its own launcher until M5). The
+build copies this folder next to Paradox.exe (`bin\<config>\games`).
+
 `supremeruler2030/` (the Supreme Ruler 2030 trainer) moves into `games/supremeruler2030/` at
 milestone M5 of the [platform plan](../docs/platform/PLAN.md). Until then it stays at the
 repository root and keeps building with its own `build.ps1`.

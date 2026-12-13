@@ -1,0 +1,71 @@
+{
+  "format": 1,
+  "x_note": "Fixture catalog entries without a trainer.json (app/tests).",
+  "games": [
+    {
+      "id": "supremeruler2030",
+      "name": "Supreme Ruler 2030",
+      "process": "SupremeRuler2030.exe",
+      "stores": {
+        "steam": 2093410
+      },
+      "trainer": {
+        "version": "1.1.0",
+        "updated": "2026-12-12",
+        "author": "thefarawaydev",
+        "categories": 5,
+        "multiplayer": "plugin"
+      },
+      "status": "legacy",
+      "summary": "In-game trainer for countries, diplomacy, units, technology and the map, with multiplayer sync.",
+      "cheat_names": [
+        "Edit treasury",
+        "Add money",
+        "Infinite money",
+        "Freeze approval",
+        "Edit stockpiles",
+        "Annex, liberate or puppet",
+        "Appoint leader and cabinet",
+        "Change government type",
+        "Hold elections now",
+        "Lock relations",
+        "Sign or end treaties",
+        "War, peace and ceasefire",
+        "Batch unit edits",
+        "Spawn units",
+        "Invincible units",
+        "No resupply needed",
+        "Fast movement",
+        "One-day construction",
+        "Instant reinforcement",
+        "Grant technologies",
+        "Unlock unit designs",
+        "Map hex brush",
+        "Reveal the map",
+        "Freeze time",
+        "Multiplayer sync",
+        "Memory scanner"
+      ]
+    },
+    {
+      "id": "quiet-orbit",
+      "name": "Quiet Orbit",
+      "process": "QuietOrbit.exe",
+      "stores": {
+        "steam": 4100040
+      },
+      "trainer": {
+        "version": "0.0.0",
+        "updated": "2026-12-01",
+        "author": "Paradox fixtures",
+        "multiplayer": "blocked"
+      },
+      "status": "planned",
+      "summary": "Fixture: a planned trainer.",
+      "cheat_names": [
+        "Infinite oxygen",
+        "Free building"
+      ]
+    }
+  ]
+}

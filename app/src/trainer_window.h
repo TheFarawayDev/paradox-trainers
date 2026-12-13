@@ -5,6 +5,7 @@
 #pragma once
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -29,6 +30,21 @@ struct WindowOptions {
     uint32_t pid = 0;                     // attach to exactly this process (0: by exe name)
 };
 
+// How the library's game page decorates the trainer header: a cover left of the title, buttons
+// (Play) right of Attach / Detach, and an optional backdrop behind the header (the glass look).
+struct HeroChrome {
+    struct Action {
+        std::string id, label, tip;
+        bool primary = false;
+        bool enabled = true;
+        bool playIcon = false;
+    };
+    std::function<void(ImDrawList*, ImVec2, ImVec2)> drawCover;      // empty: no cover
+    std::function<void(ImDrawList*, ImVec2, ImVec2)> drawBackdrop;   // empty: none
+    std::vector<Action> actions;
+    std::string waitingHint;   // banner text while waiting for the game ("" = the default text)
+};
+
 class TrainerWindow {
 public:
     explicit TrainerWindow(WindowOptions opt);
@@ -43,6 +59,15 @@ public:
     bool hasFile() const { return engine_ != nullptr; }
 
     void draw();                           // one ImGui frame's worth of UI, full viewport
+
+    // Inside the library: the game page body (header, banner, cheat menu) in a scrolling child of
+    // this size at the cursor, plus the popups. The library draws the title bar and sidebar.
+    void setChrome(HeroChrome chrome) { chrome_ = std::move(chrome); }
+    void drawEmbedded(float width, float height);
+    void drawStatusBar(float width, float height) { drawFooter(width, height); }
+    std::string takeHeroAction();          // id of a chrome action clicked ("" = none)
+    const EngineStatus& engineStatus() const { return status_; }
+    const std::filesystem::path& file() const { return file_; }
 
     std::string windowTitle() const;       // "Paradox - <game>"
     bool takeOpenRequest();                // the user asked for the file dialog (consumes it)
@@ -82,6 +107,8 @@ private:
     };
 
     void poll(bool force);
+    void drawBody(float width);
+    void drawOverlays();
     void drawTitleBar(float width);
     void drawEmpty(float width);
     void drawHero(float width);
@@ -130,6 +157,8 @@ private:
     bool showSignaturesPopup_ = false;
     Pending pending_;
     bool openWarning_ = false;
+    HeroChrome chrome_;
+    std::string heroAction_;
 };
 
 }  // namespace paradox::app

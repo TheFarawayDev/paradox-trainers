@@ -1,5 +1,6 @@
-// Paradox.exe: the trainer window (milestone M3 of docs/platform/PLAN.md).
+// Paradox.exe: the game library and trainer window (milestones M3 and M4 of docs/platform/PLAN.md).
 //
+//   Paradox.exe                           the game library (catalog + installed games)
 //   Paradox.exe <trainer.json>            open a cheat file (or --cheat-file <path>)
 //   Paradox.exe --pid <n> <trainer.json>  attach to exactly that process
 //   Paradox.exe --screenshot out.png ...  render harness: draws the window offscreen (WARP), saves
@@ -34,6 +35,7 @@
 #include "imgui_impl_dx11.h"
 #include "imgui_impl_win32.h"
 #include "kit/kit.h"
+#include "library_window.h"
 #include "paradox/hotkeys.h"
 #include "trainer_window.h"
 
@@ -42,6 +44,7 @@ extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg
 namespace {
 
 using paradox::app::AppArgs;
+using paradox::app::LibraryWindow;
 using paradox::app::TrainerWindow;
 
 template <class T>
@@ -172,6 +175,90 @@ bool SavePng(const std::wstring& path, const uint8_t* bgra, UINT w, UINT h, UINT
     SafeRelease(stream);
     SafeRelease(factory);
     return ok;
+}
+
+// Decodes an image file with WIC into an RGBA texture. 'blurred' scales it down to a tiny copy
+// (stretched later, it looks like a blur: the glass backdrop of the game page).
+std::optional<paradox::app::Texture> LoadTexture(ID3D11Device* device, const std::filesystem::path& file, bool blurred,
+                                                 std::vector<ID3D11ShaderResourceView*>& owned)
+{
+    IWICImagingFactory* factory = nullptr;
+    IWICBitmapDecoder* decoder = nullptr;
+    IWICBitmapFrameDecode* frame = nullptr;
+    IWICBitmapScaler* scaler = nullptr;
+    IWICFormatConverter* conv = nullptr;
+    std::optional<paradox::app::Texture> out;
+    do {
+        if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory)))) break;
+        if (FAILED(factory->CreateDecoderFromFilename(file.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &decoder))) break;
+        if (FAILED(decoder->GetFrame(0, &frame))) break;
+        UINT w = 0, h = 0;
+        if (FAILED(frame->GetSize(&w, &h)) || w == 0 || h == 0 || w > 8192 || h > 8192) break;
+        IWICBitmapSource* src = frame;
+        if (blurred) {
+            const UINT tw = 12, th = std::max<UINT>(1, static_cast<UINT>(std::lround(12.0 * h / w)));
+            if (FAILED(factory->CreateBitmapScaler(&scaler)) || FAILED(scaler->Initialize(frame, tw, th, WICBitmapInterpolationModeFant))) break;
+            src = scaler;
+            w = tw;
+            h = th;
+        }
+        if (FAILED(factory->CreateFormatConverter(&conv)) ||
+            FAILED(conv->Initialize(src, GUID_WICPixelFormat32bppRGBA, WICBitmapDitherTypeNone, nullptr, 0.0, WICBitmapPaletteTypeCustom)))
+            break;
+        std::vector<uint8_t> px(static_cast<size_t>(w) * h * 4);
+        if (FAILED(conv->CopyPixels(nullptr, w * 4, static_cast<UINT>(px.size()), px.data()))) break;
+        D3D11_TEXTURE2D_DESC td{};
+        td.Width = w;
+        td.Height = h;
+        td.MipLevels = 1;
+        td.ArraySize = 1;
+        td.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        td.SampleDesc.Count = 1;
+        td.Usage = D3D11_USAGE_IMMUTABLE;
+        td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        D3D11_SUBRESOURCE_DATA init{px.data(), w * 4, 0};
+        ID3D11Texture2D* tex = nullptr;
+        if (FAILED(device->CreateTexture2D(&td, &init, &tex))) break;
+        ID3D11ShaderResourceView* srv = nullptr;
+        const HRESULT hr = device->CreateShaderResourceView(tex, nullptr, &srv);
+        tex->Release();
+        if (FAILED(hr)) break;
+        owned.push_back(srv);
+        out = paradox::app::Texture{reinterpret_cast<ImTextureID>(srv), static_cast<int>(w), static_cast<int>(h)};
+    } while (false);
+    SafeRelease(conv);
+    SafeRelease(scaler);
+    SafeRelease(frame);
+    SafeRelease(decoder);
+    SafeRelease(factory);
+    return out;
+}
+
+paradox::app::DetectSources SourcesFrom(const AppArgs& a, bool harness)
+{
+    paradox::app::DetectSources s;
+    s.steamRoot = a.steamRoot;
+    s.epicFile = a.epicFile;
+    s.gogFixture = a.gogFile;
+    if (a.noDetect) s.steam = s.epic = s.gog = false;
+    // The harness never looks at the machine's real stores: only fixture roots it is given.
+    if (harness) {
+        s.steam = !a.steamRoot.empty() && !a.noDetect;
+        s.epic = !a.epicFile.empty() && !a.noDetect;
+        s.gog = !a.gogFile.empty() && !a.noDetect;
+    }
+    return s;
+}
+
+paradox::app::LibraryOptions LibraryOptionsFrom(const AppArgs& a, const std::filesystem::path& settings, bool harness)
+{
+    paradox::app::LibraryOptions lo;
+    lo.settingsRoot = settings;
+    lo.catalogFile = a.catalog;
+    lo.sources = SourcesFrom(a, harness);
+    lo.devArg = a.dev;
+    lo.harness = harness;
+    return lo;
 }
 
 void SetupImGui(float scale)
@@ -305,6 +392,39 @@ std::optional<std::filesystem::path> PickCheatFile(HWND owner)
     return out;
 }
 
+std::optional<std::filesystem::path> PickExe(HWND owner)
+{
+    IFileOpenDialog* dlg = nullptr;
+    if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dlg)))) return std::nullopt;
+    const COMDLG_FILTERSPEC types[] = {{L"Games (*.exe)", L"*.exe"}};
+    dlg->SetFileTypes(1, types);
+    dlg->SetTitle(L"Add a game: pick its exe");
+    DWORD opts = 0;
+    dlg->GetOptions(&opts);
+    dlg->SetOptions(opts | FOS_FILEMUSTEXIST | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
+    std::optional<std::filesystem::path> out;
+    if (SUCCEEDED(dlg->Show(owner))) {
+        IShellItem* item = nullptr;
+        if (SUCCEEDED(dlg->GetResult(&item))) {
+            PWSTR p = nullptr;
+            if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &p)) && p) {
+                out = std::filesystem::path(p);
+                CoTaskMemFree(p);
+            }
+            item->Release();
+        }
+    }
+    dlg->Release();
+    return out;
+}
+
+std::string ShellOpen(const std::wstring& target, const std::wstring& workDir)
+{
+    const auto r = reinterpret_cast<INT_PTR>(ShellExecuteW(g_hwnd, L"open", target.c_str(), nullptr, workDir.empty() ? nullptr : workDir.c_str(), SW_SHOWNORMAL));
+    if (r > 32) return {};
+    return r == SE_ERR_NOASSOC ? "no program is registered for it (is the store's launcher installed?)" : "Windows error " + std::to_string(r);
+}
+
 int RunWindow(const AppArgs& args, const std::filesystem::path& settings)
 {
     const HINSTANCE inst = GetModuleHandleW(nullptr);
@@ -315,7 +435,7 @@ int RunWindow(const AppArgs& args, const std::filesystem::path& settings)
     wc.hInstance = inst;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     wc.hIcon = LoadIconW(inst, MAKEINTRESOURCEW(1));
-    wc.hbrBackground = CreateSolidBrush(RGB(0x14, 0x17, 0x1B));
+    wc.hbrBackground = CreateSolidBrush(RGB(0x0E, 0x1A, 0x2B));
     wc.lpszClassName = L"ParadoxTrainerWindow";
     RegisterClassExW(&wc);
     g_hwnd = CreateWindowExW(0, wc.lpszClassName, L"Paradox", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1280, 800, nullptr, nullptr, inst, nullptr);
@@ -336,7 +456,7 @@ int RunWindow(const AppArgs& args, const std::filesystem::path& settings)
     }
     const BOOL dark = TRUE;
     DwmSetWindowAttribute(g_hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof(dark));
-    const COLORREF caption = RGB(0x14, 0x17, 0x1B);
+    const COLORREF caption = RGB(0x0E, 0x1A, 0x2B);
     DwmSetWindowAttribute(g_hwnd, 35 /* DWMWA_CAPTION_COLOR */, &caption, sizeof(caption));
 
     Gfx gfx;
@@ -360,7 +480,17 @@ int RunWindow(const AppArgs& args, const std::filesystem::path& settings)
         wo.pid = args.pid;
         TrainerWindow app(wo);
         g_app = &app;
-        if (!args.cheatFile.empty()) app.open(args.cheatFile);
+        std::vector<ID3D11ShaderResourceView*> textures;
+        std::optional<LibraryWindow> lib;
+        if (!args.cheatFile.empty()) {
+            app.open(args.cheatFile);
+        } else {
+            paradox::app::LibraryPlatform pf;
+            pf.loadTexture = [&](const std::filesystem::path& f, bool blurred) { return LoadTexture(gfx.device, f, blurred, textures); };
+            pf.launch = [](const paradox::app::LaunchTarget& t) { return ShellOpen(t.target, t.workDir.wstring()); };
+            pf.openFolder = [](const std::filesystem::path& f) { return ShellOpen(f.wstring(), {}); };
+            lib.emplace(LibraryOptionsFrom(args, settings, false), app, std::move(pf));
+        }
         std::wstring title;
 
         bool done = false;
@@ -398,22 +528,30 @@ int RunWindow(const AppArgs& args, const std::filesystem::path& settings)
             ImGui_ImplDX11_NewFrame();
             ImGui_ImplWin32_NewFrame();
             ImGui::NewFrame();
-            app.draw();
+            if (lib) lib->draw();
+            else app.draw();
             ImGui::Render();
-            const float clear[4] = {0x14 / 255.0f, 0x17 / 255.0f, 0x1B / 255.0f, 1.0f};
+            const float clear[4] = {0x0E / 255.0f, 0x1A / 255.0f, 0x2B / 255.0f, 1.0f};
             gfx.context->OMSetRenderTargets(1, &gfx.rtv, nullptr);
             gfx.context->ClearRenderTargetView(gfx.rtv, clear);
             ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
             gfx.swapChain->Present(1, 0);
 
             if (!g_dropPath.empty()) {
-                app.open(g_dropPath);
+                if (lib) lib->openCheatFile(g_dropPath);
+                else app.open(g_dropPath);
                 g_dropPath.clear();
             }
             if (app.takeOpenRequest()) {
-                if (const auto path = PickCheatFile(g_hwnd)) app.open(*path);
+                if (const auto path = PickCheatFile(g_hwnd)) {
+                    if (lib) lib->openCheatFile(*path);
+                    else app.open(*path);
+                }
             }
-            const std::wstring t = Widen(app.windowTitle());
+            if (lib && lib->takeAddGameRequest()) {
+                if (const auto exe = PickExe(g_hwnd)) lib->addGame(*exe);
+            }
+            const std::wstring t = Widen(lib ? lib->windowTitle() : app.windowTitle());
             if (t != title) {
                 SetWindowTextW(g_hwnd, t.c_str());
                 title = t;
@@ -425,6 +563,8 @@ int RunWindow(const AppArgs& args, const std::filesystem::path& settings)
         }
         app.close();   // stop the engine: patches restored before the window goes away
         g_app = nullptr;
+        lib.reset();
+        for (ID3D11ShaderResourceView* t : textures) t->Release();
     }
     ImGui_ImplDX11_Shutdown();
     ImGui_ImplWin32_Shutdown();
@@ -458,7 +598,21 @@ int RunScreenshot(const AppArgs& args, const std::filesystem::path& settings)
         wo.hotkeys = args.hotkeys;
         wo.pid = args.pid;
         TrainerWindow app(wo);
-        if (!args.cheatFile.empty()) app.open(args.cheatFile);
+        std::vector<ID3D11ShaderResourceView*> textures;
+        std::optional<LibraryWindow> lib;
+        if (!args.cheatFile.empty()) {
+            app.open(args.cheatFile);
+        } else {
+            paradox::app::LibraryPlatform pf;
+            pf.loadTexture = [&](const std::filesystem::path& f, bool blurred) { return LoadTexture(gfx.device, f, blurred, textures); };
+            lib.emplace(LibraryOptionsFrom(args, settings, true), app, std::move(pf));
+            if (!args.search.empty()) lib->setSearch(args.search);
+            if (args.page.rfind("game:", 0) == 0) {
+                if (!lib->openGame(args.page.substr(5))) Report("note: no game " + args.page.substr(5) + " in the library");
+            } else if (!args.page.empty()) {
+                lib->showPage(args.page);
+            }
+        }
 
         using Clock = std::chrono::steady_clock;
         const auto start = Clock::now();
@@ -469,9 +623,10 @@ int RunScreenshot(const AppArgs& args, const std::filesystem::path& settings)
             else io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
             ImGui_ImplDX11_NewFrame();
             ImGui::NewFrame();
-            app.draw();
+            if (lib) lib->draw();
+            else app.draw();
             ImGui::Render();
-            const float clear[4] = {0x14 / 255.0f, 0x17 / 255.0f, 0x1B / 255.0f, 1.0f};
+            const float clear[4] = {0x0E / 255.0f, 0x1A / 255.0f, 0x2B / 255.0f, 1.0f};
             gfx.context->OMSetRenderTargets(1, &gfx.rtv, nullptr);
             gfx.context->ClearRenderTargetView(gfx.rtv, clear);
             ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
@@ -507,9 +662,10 @@ int RunScreenshot(const AppArgs& args, const std::filesystem::path& settings)
             renderFrame(false);
             ++frames;
             const auto now = Clock::now();
-            if (!actionsAt && (app.settled() || now - start > std::chrono::seconds(6))) {
+            const bool settled = lib ? lib->settled() : app.settled();
+            if (!actionsAt && (settled || now - start > std::chrono::seconds(6))) {
                 app.pollNow();
-                if (!app.settled()) Report("note: the engine did not attach within 6 s");
+                if (!(lib ? lib->settled() : app.settled())) Report("note: the engine did not attach within 6 s");
                 for (const std::string& id : args.toggles)
                     if (const std::string e = app.harnessToggle(id); !e.empty()) Report("toggle " + id + ": " + e);
                 for (const std::string& id : args.presses)
@@ -536,6 +692,8 @@ int RunScreenshot(const AppArgs& args, const std::filesystem::path& settings)
         if (!renderFrame(true)) exitCode = 3;
         else Report("wrote " + Narrow(args.screenshot) + " (" + std::to_string(w) + "x" + std::to_string(h) + ", " + std::to_string(frames + 1) + " frames)");
         app.close();
+        lib.reset();
+        for (ID3D11ShaderResourceView* t : textures) t->Release();
     }
     ImGui_ImplDX11_Shutdown();
     ImGui::DestroyContext();

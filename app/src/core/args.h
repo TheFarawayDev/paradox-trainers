@@ -2,6 +2,12 @@
 //
 //   Paradox.exe [<trainer.json> | --cheat-file <trainer.json>] [--pid <n>] [--settings-dir <dir>]
 //               [--no-hotkeys]
+//   Without a cheat file Paradox opens the game library:
+//               [--catalog <catalog.json>] [--dev] [--no-detect] [--steam-root <dir>]
+//               [--epic-file <LauncherInstalled.dat>] [--gog-file <fixture.json>]
+//   In --screenshot mode store detection is OFF unless a root is given (fixtures only, never the
+//   machine's real libraries); --page library|updates|settings|credits|game:<id> and --search <text>
+//   pick what is rendered.
 //   Render harness (offscreen, WARP, no window; writes a PNG and exits):
 //               --screenshot <out.png> [--size WxH] [--scale <dpi scale>] [--frames <n>]
 //               [--delay <ms>] [--mouse X,Y] [--toggle <cheat id>]... [--press <cheat id>]...
@@ -20,6 +26,13 @@ struct AppArgs {
     uint32_t pid = 0;
     std::wstring settingsDir;
     bool hotkeys = true;          // register global hotkeys (off by default in screenshot mode)
+    // library
+    std::wstring catalog;         // catalog.json ("" = <exe dir>\games\catalog.json)
+    bool dev = false;             // show hidden catalog entries (also settings dev=1)
+    bool noDetect = false;        // no store detection at all
+    std::wstring steamRoot, epicFile, gogFile;   // detection roots (fixtures)
+    std::string page;             // harness: library, updates, settings, credits, game:<id>
+    std::string search;           // harness: text in the search box
     // render harness
     std::wstring screenshot;      // output PNG; empty = normal window
     int width = 1280, height = 800;   // logical size (multiplied by scale)

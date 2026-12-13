@@ -1,0 +1,71 @@
+{
+  "format": 1,
+  "x_note": "Fixture for app/tests (library detection and the screenshot harness): a made-up game.",
+  "x_catalog": {
+    "status": "beta",
+    "summary": "Fixture: an Epic Games install with a beta trainer."
+  },
+  "game": {
+    "id": "ironpeak-rally",
+    "name": "Ironpeak Rally",
+    "process": "IronpeakRally.exe",
+    "module": "IronpeakRally.exe",
+    "epic_id": "Ironpeak",
+    "builds": []
+  },
+  "trainer": {
+    "version": "1.0.0",
+    "author": "Paradox fixtures",
+    "updated": "2026-12-10",
+    "multiplayer": "blocked",
+    "plugin": null
+  },
+  "signatures": "sigs.ini",
+  "values": {
+    "nitro": {
+      "type": "f32",
+      "address": "[g_game] + 0x30"
+    },
+    "parts": {
+      "type": "i32",
+      "address": "[g_game] + 0x34"
+    }
+  },
+  "categories": [
+    {
+      "id": "race",
+      "name": "Race"
+    }
+  ],
+  "cheats": [
+    {
+      "id": "nitro",
+      "name": "Unlimited nitro",
+      "category": "race",
+      "control": "toggle",
+      "action": "freeze",
+      "value": "nitro",
+      "to": 100
+    },
+    {
+      "id": "parts",
+      "name": "Spare parts",
+      "category": "race",
+      "control": "number",
+      "action": "set",
+      "value": "parts",
+      "min": 0,
+      "max": 9999,
+      "step": 1
+    },
+    {
+      "id": "add_parts",
+      "name": "Add 100 parts",
+      "category": "race",
+      "control": "button",
+      "action": "add",
+      "value": "parts",
+      "amount": 100
+    }
+  ]
+}

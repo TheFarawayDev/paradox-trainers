@@ -1,0 +1,63 @@
+{
+  "format": 1,
+  "x_note": "Fixture for app/tests (library detection and the screenshot harness): a made-up game.",
+  "x_catalog": {
+    "status": "ready",
+    "summary": "Fixture: installed with an exe build the trainer was not verified on."
+  },
+  "game": {
+    "id": "harbor-tycoon",
+    "name": "Harbor Tycoon",
+    "process": "HarborTycoon.exe",
+    "module": "HarborTycoon.exe",
+    "steam_appid": 4100020,
+    "builds": [
+      {
+        "label": "2.0.0",
+        "pe_timestamp": "0x6A000002",
+        "size_of_image": "0x400000"
+      }
+    ]
+  },
+  "trainer": {
+    "version": "1.0.0",
+    "author": "Paradox fixtures",
+    "updated": "2026-12-10",
+    "multiplayer": "blocked",
+    "plugin": null
+  },
+  "signatures": "sigs.ini",
+  "values": {
+    "cash": {
+      "type": "i32",
+      "address": "[g_game] + 0x20"
+    }
+  },
+  "categories": [
+    {
+      "id": "money",
+      "name": "Money"
+    }
+  ],
+  "cheats": [
+    {
+      "id": "cash",
+      "name": "Cash",
+      "category": "money",
+      "control": "number",
+      "action": "set",
+      "value": "cash",
+      "min": 0,
+      "max": 2000000000,
+      "step": 1
+    },
+    {
+      "id": "freeze_cash",
+      "name": "Freeze cash",
+      "category": "money",
+      "control": "toggle",
+      "action": "freeze",
+      "value": "cash"
+    }
+  ]
+}

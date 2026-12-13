@@ -1,6 +1,11 @@
 {
   "format": 1,
   "x_note": "Demo cheat file for the Paradox RE test target (tools/paradox-re/tests/target/target.exe), used to try the Paradox app without a game and by its screenshot harness (app/tools/screenshots.ps1). builds is empty because the target is rebuilt on every machine; the harness writes a copy with the build of the target.exe it starts.",
+  "x_catalog": {
+    "status": "ready",
+    "hidden": true,
+    "summary": "Demo trainer for the Paradox RE test target, to try the app without a game."
+  },
   "game": {
     "id": "test-target",
     "name": "Paradox Test Target",

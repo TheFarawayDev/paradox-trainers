@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "x_note": "Fixture for app/tests (library detection and the screenshot harness): a made-up game.",
+  "x_catalog": {
+    "status": "ready",
+    "summary": "Fixture: a trainer for a game that is not installed."
+  },
+  "game": {
+    "id": "moonwake",
+    "name": "Moonwake",
+    "process": "Moonwake.exe",
+    "module": "Moonwake.exe",
+    "steam_appid": 4100030,
+    "builds": []
+  },
+  "trainer": {
+    "version": "1.0.0",
+    "author": "Paradox fixtures",
+    "updated": "2026-12-10",
+    "multiplayer": "blocked",
+    "plugin": null
+  },
+  "signatures": "sigs.ini",
+  "values": {
+    "fuel": {
+      "type": "f32",
+      "address": "[g_game] + 0x50"
+    }
+  },
+  "categories": [
+    {
+      "id": "ship",
+      "name": "Ship"
+    }
+  ],
+  "cheats": [
+    {
+      "id": "fuel",
+      "name": "Infinite fuel",
+      "category": "ship",
+      "control": "toggle",
+      "action": "freeze",
+      "value": "fuel",
+      "to": 1000
+    }
+  ]
+}
