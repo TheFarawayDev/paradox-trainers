@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -40,6 +41,7 @@ struct HeroChrome {
         bool playIcon = false;
     };
     std::function<void(ImDrawList*, ImVec2, ImVec2)> drawCover;      // empty: no cover
+    // Behind the whole game page (fixed while it scrolls): the game's art the glass panels sit on.
     std::function<void(ImDrawList*, ImVec2, ImVec2)> drawBackdrop;   // empty: none
     std::vector<Action> actions;
     std::string waitingHint;   // banner text while waiting for the game ("" = the default text)
@@ -136,6 +138,10 @@ private:
     void beginCapture(int cheatIndex);
     void loadSettings();
     void saveSettings();
+    // Remember cheats: on attach the remembered switches come back on; while attached the list
+    // follows the switches (also those turned with hotkeys).
+    void setRememberCheats(bool on);
+    void syncRemember();
 
     const CheatState* cheatState(size_t cheatIndex) const;
     const ValueState* valueState(const std::string& name) const;
@@ -163,6 +169,10 @@ private:
     bool openWarning_ = false;
     HeroChrome chrome_;
     std::string heroAction_;
+    std::set<std::string> collapsed_;      // category cards folded by the user
+    bool wasAttached_ = false;
+    std::string restoreNote_;
+    double restoreNoteUntil_ = 0;
 };
 
 }  // namespace paradox::app

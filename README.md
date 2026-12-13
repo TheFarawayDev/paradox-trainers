@@ -29,9 +29,10 @@ Paradox RE builds automatically.
 
 The app (`app/`, Paradox.exe) already has the game library, trainer pages, running-game detection
 (it reads only process names), a Help page that answers questions using the trainer's live state
-and checks your setup, and a short startup animation. Screenshots:
+and checks your setup, Remember cheats (switches come back on at the next attach), glass panels over each
+game's art, and a short startup animation. Screenshots:
 [library](docs/platform/screenshots/library.png), [trainer](docs/platform/screenshots/trainer-window.png),
-[help](docs/platform/screenshots/help.png), [startup](docs/platform/screenshots/startup.png).
+[game page](docs/platform/screenshots/game-page.png), [help](docs/platform/screenshots/help.png), [startup](docs/platform/screenshots/startup.png).
 
 ## Building
 

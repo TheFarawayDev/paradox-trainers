@@ -12,10 +12,10 @@
 //   Cards     BeginCard/EndCard: raised surface panel (neumorphic shadow), radius 10, padding 16.
 //             Gap between cards 16. Card title row is 20 tall, 12 below it.
 //   Radius    10 for cards and popups, 6 for controls, 4 for badges and key chips.
-//   Depth     Neumorphism, subtle: raised elements (cards, buttons, game cards) get a soft
-//             two-sided shadow drawn with stacked rounded rects (RaisedShadow); inputs, toggle
-//             tracks and the search box are inset (InsetEdges). Glass (a little): translucent
-//             surface + 1 px light edge for the top bar, sidebar and game header (GlassPanel).
+//   Depth     Glass first: cards, the top bar, the sidebar and the game page's panels are a
+//             translucent navy surface with a 1 px light edge and a lit top edge (GlassPanel,
+//             BeginCard), sitting on the game's art on the game page. Neumorphism stays subtle:
+//             a soft shadow under raised things (RaisedShadow), inputs and tracks are inset.
 //   Fonts     body 15, bodyBold 15, small 13, heading 18, title 24, mono 14, monoSmall 12.
 //   Icons     Drawn with ImDrawList (DrawIcon), never unicode symbols. Text is plain ASCII.
 // ---------------------------------------------------------------------------------------------
@@ -39,6 +39,7 @@ struct Fonts {
     ImFont* mono = nullptr;       // Consolas 14px
     ImFont* monoSmall = nullptr;  // Consolas 12px
     ImFont* display = nullptr;    // Segoe UI Semibold 40px (placeholder cover initials)
+    ImFont* hero = nullptr;       // Segoe UI Semibold 32px (game page title)
 };
 // Loads the fonts from %WINDIR%\Fonts at 'scale' (DPI scale, 1 = 96 dpi) and applies the style.
 // May be called again when the DPI changes; the renderer must rebuild its font texture after it.
@@ -122,13 +123,16 @@ void InsetField(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius);   // fill + e
 void InsetItem();   // InsetEdges on the last item (an InputText or combo frame)
 // Translucent surface with a 1 px light edge. 'corners' are ImDrawFlags_RoundCorners* (0 = all).
 void GlassPanel(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius, float alpha = 0.7f, ImDrawFlags corners = 0);
+// The lit top edge of a glass panel: a short highlight line inside its top border.
+void GlassSheen(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius);
 // A strip of glass across the window (top bar): translucent surface, light bottom edge.
 void GlassBar(ImDrawList* dl, ImVec2 a, ImVec2 b);
 // A faint baby-blue glow at the top of the window that glass panels sit on.
 void BackdropWash(ImDrawList* dl, ImVec2 a, ImVec2 b);
 
 // ---------------------------------------------------------------- structure
-bool BeginCard(const char* id, ImVec2 size = ImVec2(0, 0));   // always call EndCard
+// Glass card (translucent, lit top edge, soft shadow). Always call EndCard.
+bool BeginCard(const char* id, ImVec2 size = ImVec2(0, 0));
 void EndCard();
 // Title row (20 tall) with an optional muted hint after the title, 12 below it.
 void CardHeader(const char* title, const char* hint = nullptr);
@@ -144,11 +148,12 @@ void EmptyState(const char* title, const char* body);
 
 // ---------------------------------------------------------------- icons
 enum class Icon : uint8_t { ChevronDown, ChevronUp, Close, Check, Plus, Info, Alert, Folder, ChevronLeft, ChevronRight, Grid, Download,
-                            Gear, Search, Play, Help, Pulse, Send };
+                            Gear, Search, Play, Help, Pulse, Send, Bookmark };
 void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 center, ImU32 color, float size = 0.0f);
 
 // ---------------------------------------------------------------- buttons and inputs
-enum class ButtonKind : uint8_t { Secondary, Primary, Danger, Ghost };
+// Soft: accent-tinted glass (the cheat rows' Apply), quieter than Primary.
+enum class ButtonKind : uint8_t { Secondary, Primary, Danger, Ghost, Soft };
 float ButtonW(const char* label);        // natural width of a kit button (at least ControlH)
 bool Button(const char* label, ButtonKind kind = ButtonKind::Secondary, ImVec2 size = ImVec2(0, 0));
 // Button with a leading icon (label drawn after it); width from ButtonIconW.
@@ -160,6 +165,15 @@ bool Toggle(const char* id, bool on);
 // Slim track + knob of the given width. Returns true while the value changes; *released is set
 // on the frame the drag ends.
 bool SliderTrack(const char* id, double* v, double min, double max, double step, float width, bool* released);
+// A filled bar (ControlH tall): accent up to the value, a light handle on it. Same contract as
+// SliderTrack.
+bool SliderBar(const char* id, double* v, double min, double max, double step, float width, bool* released);
+// Off | On segmented switch, ControlH tall. Returns true when the side that is not current is
+// clicked (the caller flips the state).
+float OnOffW();
+bool OnOff(const char* id, bool on);
+// Round glass button with one icon (size = its diameter, 0 = 36). Tooltip on hover.
+bool IconButton(const char* id, Icon icon, const char* tip, float size = 0.0f, bool active = false);
 // Combo styled like the inputs; pair with EndCombo(). Width = SetNextItemWidth.
 bool BeginCombo(const char* id, const char* preview, bool previewMuted = false);
 void EndCombo();

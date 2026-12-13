@@ -391,34 +391,36 @@ void LibraryWindow::drawCover(ImDrawList* dl, const LibraryGame& g, ImVec2 a, Im
 
 void LibraryWindow::drawBackdrop(ImDrawList* dl, const LibraryGame& g, ImVec2 a, ImVec2 b)
 {
-    // Full-bleed across the page (into the window padding), fading into the background.
-    ImGuiWindow* win = ImGui::GetCurrentWindow();
-    const float top = a.y - w::Px(24);
-    const ImVec2 fa(win->Pos.x, top), fb(win->Pos.x + win->Size.x, b.y + w::Px(8));
-    dl->PushClipRect(ImVec2(win->Pos.x, win->Pos.y), ImVec2(win->Pos.x + win->Size.x, win->Pos.y + win->Size.y), false);
+    // The game's art across the whole page (a: page top-left, b: bottom-right), strongest at the
+    // top and fading into the navy background, with a navy veil on the left for the title. The
+    // glass panels of the page sit on it.
+    const float W = b.x - a.x, H = b.y - a.y;
+    const float artH = std::round(std::min(H, std::max(w::Px(420), H * 0.72f)));
+    const ImVec2 fb(b.x, a.y + artH);
     if (const Texture* t = texture(g.cover, true); t && t->width > 0) {
-        // The tiny copy, stretched: it looks blurred. Crop to the band's aspect ratio.
-        const float bandAspect = (fb.x - fa.x) / std::max(1.0f, fb.y - fa.y);
+        // The tiny copy, stretched, looks blurred. Crop it to the band's aspect ratio (upper part).
+        const float bandAspect = W / std::max(1.0f, artH);
         const float imgAspect = static_cast<float>(t->width) / static_cast<float>(t->height);
         const float f = std::min(1.0f, imgAspect / bandAspect);
-        const float v0 = 0.2f, v1 = std::min(1.0f, v0 + f);
+        const float v0 = 0.08f, v1 = std::min(1.0f, v0 + f);
         const float hx = 0.5f / static_cast<float>(t->width);
-        dl->AddImage(t->id, fa, fb, ImVec2(hx, v0), ImVec2(1 - hx, v1), w::Col(w::Alpha(kWhite, 0.5f)));
+        dl->AddImage(t->id, a, fb, ImVec2(hx, v0), ImVec2(1 - hx, v1), w::Col(w::Alpha(kWhite, 0.92f)));
     } else {
+        // No cover: the game's hue, as on its placeholder cover.
         const float hue = HueOf(g.entry.id);
         const int v0 = dl->VtxBuffer.Size;
-        dl->AddRectFilled(fa, fb, IM_COL32_WHITE);
-        ImGui::ShadeVertsLinearColorGradientKeepAlpha(dl, v0, dl->VtxBuffer.Size, fa, ImVec2(fb.x, fa.y), w::Col(Hsl(hue, 0.35f, 0.22f)),
-                                                      w::Col(th::Bg()));
+        dl->AddRectFilled(a, fb, IM_COL32_WHITE);
+        ImGui::ShadeVertsLinearColorGradientKeepAlpha(dl, v0, dl->VtxBuffer.Size, a, ImVec2(fb.x, fb.y), w::Col(Hsl(hue, 0.45f, 0.32f)),
+                                                      w::Col(Hsl(hue, 0.35f, 0.12f)));
     }
-    // Fade to the page background at the bottom and a little at the top.
-    const float mid = std::round(fa.y + (fb.y - fa.y) * 0.4f);
-    const ImU32 bgTop = w::Col(w::Alpha(th::Bg(), 0.6f)), bgMid = w::Col(w::Alpha(th::Bg(), 0.4f)), bgEnd = w::Col(th::Bg());
-    dl->AddRectFilledMultiColor(fa, ImVec2(fb.x, mid), bgTop, bgTop, bgMid, bgMid);
-    dl->AddRectFilledMultiColor(ImVec2(fa.x, mid), fb, bgMid, bgMid, bgEnd, bgEnd);
-    // Glass panel around the header.
-    w::GlassPanel(dl, ImVec2(a.x - w::Px(16), a.y - w::Px(16)), ImVec2(b.x + w::Px(16), b.y - w::Px(8)), w::RadiusCard(), 0.62f);
-    dl->PopClipRect();
+    // Navy veil: light at the top right, heavier on the left (behind the title), full at the bottom.
+    const ImU32 clear = w::Col(w::Alpha(th::Bg(), 0.12f)), left = w::Col(w::Alpha(th::Bg(), 0.55f));
+    dl->AddRectFilledMultiColor(a, fb, left, clear, clear, left);
+    const float mid = std::round(a.y + artH * 0.30f);
+    const ImU32 bgMid = w::Col(w::Alpha(th::Bg(), 0.25f)), bgEnd = w::Col(th::Bg());
+    dl->AddRectFilledMultiColor(ImVec2(a.x, mid), fb, w::Col(w::Alpha(th::Bg(), 0.0f)), w::Col(w::Alpha(th::Bg(), 0.0f)), bgEnd, bgEnd);
+    (void)bgMid;
+    if (fb.y < b.y) dl->AddRectFilled(ImVec2(a.x, fb.y), b, bgEnd);
 }
 
 // ============================================================================ frame
@@ -706,6 +708,17 @@ void LibraryWindow::drawLibrary(float mw, float mh)
     ImGui::BeginChild("##librarypage", ImVec2(mw, mh), ImGuiChildFlags_AlwaysUseWindowPadding, 0);
     ImGui::PopStyleVar();
     const float cw = ImGui::GetContentRegionAvail().x;
+    // A running game with a trainer lends its art to the top of the library (fixed while it scrolls).
+    for (const RunningGame& r : running_) {
+        const LibraryGame* g = r.hasTrainer ? gameById(r.gameId) : nullptr;
+        if (!g) continue;
+        ImGuiWindow* win = ImGui::GetCurrentWindow();
+        ImDrawList* bdl = win->DrawList;
+        bdl->PushClipRect(win->Pos, ImVec2(win->Pos.x + win->Size.x, win->Pos.y + win->Size.y), false);
+        drawBackdrop(bdl, *g, win->Pos, ImVec2(win->Pos.x + win->Size.x, win->Pos.y + std::min(win->Size.y, w::Px(400))));
+        bdl->PopClipRect();
+        break;
+    }
 
     size_t installed = 0;
     for (const LibraryGame& g : games_) installed += g.installed ? 1 : 0;
@@ -840,8 +853,13 @@ void LibraryWindow::drawInfoPage(const LibraryGame& g, float width)
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 o = ImGui::GetCursorScreenPos();
     const ImVec2 start = ImGui::GetCursorPos();
-    dl->ChannelsSplit(2);
-    dl->ChannelsSetCurrent(1);
+    {
+        // The game's art behind the whole page, as on trainer pages.
+        ImGuiWindow* win = ImGui::GetCurrentWindow();
+        dl->PushClipRect(win->Pos, ImVec2(win->Pos.x + win->Size.x, win->Pos.y + win->Size.y), false);
+        drawBackdrop(dl, g, win->Pos, ImVec2(win->Pos.x + win->Size.x, win->Pos.y + win->Size.y));
+        dl->PopClipRect();
+    }
 
     const float coverW = width >= w::Px(720) ? w::Px(120) : w::Px(88);
     const float coverH = std::round(coverW * 1.5f);
@@ -925,7 +943,6 @@ void LibraryWindow::drawInfoPage(const LibraryGame& g, float width)
                 toastUntil_ = ImGui::GetTime() + 6.0;
                 detected_ = detectInstalled(opt_.sources, file);
                 page_ = Page::Library;
-                dl->ChannelsMerge();
                 ImGui::SetCursorPos(start);
                 rebuild();   // 'g' is gone after this
                 return;
@@ -934,9 +951,6 @@ void LibraryWindow::drawInfoPage(const LibraryGame& g, float width)
         x -= w::GapSm();
     }
     const float lineY = std::round(bottom + w::Px(24));
-    dl->ChannelsSetCurrent(0);
-    drawBackdrop(dl, g, o, ImVec2(o.x + width, lineY));
-    dl->ChannelsMerge();
     ImGui::SetCursorPos(start);
     ImGui::Dummy(ImVec2(width, lineY - o.y + w::Px(24)));
 
@@ -1359,7 +1373,8 @@ void LibraryWindow::drawRunningBand(float cw)
         if (!g) continue;
         if (++shown > 3) break;
         const ImVec2 a = ImGui::GetCursorScreenPos(), b(a.x + cw, a.y + rowH);
-        w::RaisedPanel(dl, a, b, w::RadiusCard(), th::Surface());
+        w::RaisedShadow(dl, a, b, w::RadiusCard(), 0.8f);
+        w::GlassPanel(dl, a, b, w::RadiusCard(), 0.70f);
         const float thumbW = w::Px(36), thumbH = w::Px(48);
         const ImVec2 ca(a.x + w::Px(12), std::round(a.y + (rowH - thumbH) * 0.5f));
         drawCover(dl, *g, ca, ImVec2(ca.x + thumbW, ca.y + thumbH), w::RadiusSm(), 0);

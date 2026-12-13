@@ -282,6 +282,10 @@ Trainers write to other processes' memory, so antivirus products often flag them
    trainer state, plus a setup check with fix buttons), a quick-start guide the first time a
    trainer attaches, and a two-second startup animation (skippable, off with Windows animations
    off). Code: `app/src/core/running.*`, `app/src/core/helper.*`, `app/src/splash.*`.
+   Then a visual pass on the game page: the game's art behind the page with glass panels on it, a
+   larger header with the Play button, foldable categories, Off / On switches, filled sliders and
+   key caps, and Remember cheats (per game, `[options] remember_cheats` and `[restore]` in the
+   game's ini; switches turned on, by click or hotkey, come back on at the next attach).
 4. M5: Supreme Ruler 2030 moved onto the engine.
 5. M6: CI, release repo, signed manifest.
 6. The second game, picked to prove "no C++ per game". A single-player Unity title is a good

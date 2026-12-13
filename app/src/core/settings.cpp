@@ -109,6 +109,10 @@ bool loadGameSettings(const std::filesystem::path& file, GameSettings& out, std:
             out.hotkeys[key] = value;
         } else if (section == "warnings") {
             out.warningsAccepted[key] = value == "1" || value == "true" || value == "yes";
+        } else if (section == "options" && key == "remember_cheats") {
+            out.rememberCheats = value == "1" || value == "true" || value == "yes" || value == "on";
+        } else if (section == "restore") {
+            if (!value.empty()) out.restore[key] = value;
         } else {
             auto it = std::find_if(out.other.begin(), out.other.end(), [&](const auto& s) { return s.first == section; });
             if (it == out.other.end()) {
@@ -136,6 +140,11 @@ bool saveGameSettings(const std::filesystem::path& file, const GameSettings& s, 
         os << "\r\n[warnings]\r\n";
         for (const auto& [id, ok] : s.warningsAccepted)
             if (ok) os << id << " = 1\r\n";
+    }
+    if (s.rememberCheats) os << "\r\n[options]\r\nremember_cheats = 1\r\n";
+    if (s.rememberCheats && !s.restore.empty()) {
+        os << "\r\n[restore]\r\n";
+        for (const auto& [id, v] : s.restore) os << id << " = " << oneLine(v) << "\r\n";
     }
     for (const auto& [section, keys] : s.other) {
         os << "\r\n[" << section << "]\r\n";

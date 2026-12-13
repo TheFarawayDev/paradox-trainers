@@ -231,6 +231,33 @@ TEST(app_settings_save_and_load)
     CHECK(none.hotkeys.empty());
 }
 
+TEST(app_settings_remember_cheats)
+{
+    const auto dir = scratch("ini-remember");
+    const auto file = gameSettingsPath(dir, "test-target");
+    GameSettings s;
+    s.rememberCheats = true;
+    s.restore["freeze_treasury"] = "on";
+    s.restore["difficulty"] = "2";
+    std::string err;
+    REQUIRE(saveGameSettings(file, s, &err));
+    GameSettings back;
+    REQUIRE(loadGameSettings(file, back, &err));
+    CHECK(back.rememberCheats);
+    CHECK_EQ(back.restore.size(), size_t{2});
+    CHECK_EQ(back.restore["freeze_treasury"], std::string("on"));
+    CHECK_EQ(back.restore["difficulty"], std::string("2"));
+    CHECK(back.other.empty());
+
+    // Off: the list is not written, so nothing comes back on.
+    back.rememberCheats = false;
+    REQUIRE(saveGameSettings(file, back, &err));
+    GameSettings off;
+    REQUIRE(loadGameSettings(file, off, &err));
+    CHECK(!off.rememberCheats);
+    CHECK(off.restore.empty());
+}
+
 TEST(app_settings_tolerant_parser)
 {
     const auto dir = scratch("parse");

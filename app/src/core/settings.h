@@ -30,6 +30,9 @@ struct GameSettings {
     std::string comment;                              // first-line comment when saving
     std::map<std::string, std::string> hotkeys;      // cheat id -> hotkey text ("" = no key)
     std::map<std::string, bool> warningsAccepted;    // cheat id -> accepted
+    // "Remember cheats": the switches (and choices) that were on, turned back on at the next attach.
+    bool rememberCheats = false;                       // [options] remember_cheats
+    std::map<std::string, std::string> restore;       // [restore] cheat id -> "on" or an option index
     // Sections/keys Paradox does not know, kept verbatim on save.
     std::vector<std::pair<std::string, std::vector<std::pair<std::string, std::string>>>> other;
 

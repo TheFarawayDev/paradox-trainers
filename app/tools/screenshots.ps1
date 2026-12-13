@@ -30,7 +30,8 @@
     Where the PNGs go (default .work\screenshots; not committed).
 
 .PARAMETER Docs
-    Also copy the attached 1280x800 screenshot to docs\platform\screenshots\trainer-window.png
+    Also copy the attached 1280x800 screenshot to docs\platform\screenshots\trainer-window.png,
+    the library game page with a remembered cheat to game-page.png
     and the fixture library at 1280x800 to docs\platform\screenshots\library.png.
 
 .EXAMPLE
@@ -206,6 +207,20 @@ try {
                 '--toggle', 'freeze_gold', '--set', 'treasury=25000000')
     Shot 'game-attached-1280x800' (@('--size', '1280x800') + $ttArgs)
     Shot 'game-attached-800x560' (@('--size', '800x560') + $ttArgs)
+    # Remember cheats end to end: a remembered switch comes back on when the trainer attaches.
+    $RemSettings = Join-Path $OutDir 'remember-settings'
+    Remove-Item $RemSettings -Recurse -Force -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Force (Join-Path $RemSettings 'games') | Out-Null
+    Set-Content -Path (Join-Path $RemSettings 'games\test-target.ini') -Encoding ascii -Value "[options]`r`nremember_cheats = 1`r`n`r`n[restore]`r`nfreeze_treasury = on`r`n"
+    $remArgs = @('--catalog', "`"$(Join-Path $TtCatalogDir 'games\catalog.json')`"", '--no-detect', '--dev', '--page', 'game:test-target', '--pid', $tpid)
+    Shot 'game-remember-1280x800' (@('--size', '1280x800') + $remArgs) $RemSettings
+    $remIni = Get-Content (Join-Path $RemSettings 'games\test-target.ini') -Raw
+    if ((Get-Content (Join-Path $OutDir 'game-remember-1280x800.out.log') -Raw) -match 'turned 1 switch back on' -or $remIni -match '(?m)^freeze_treasury = on') {
+        Write-Host '  + remembered switch kept in settings\games\test-target.ini' -ForegroundColor Green
+    } else {
+        Write-Host "  x remember cheats: unexpected ini:`n$remIni" -ForegroundColor Red
+        $failures++
+    }
     # Running games (a made-up process list; the harness never reads the real one), the Help page
     # about the attached test target, and the startup animation at three moments.
     Shot 'library-running-1280x800' (@('--size', '1280x800', '--delay', '0', '--processes', 'StarfallColony.exe,QuietOrbit.exe') + $LibArgs) $LibSettings
@@ -268,6 +283,8 @@ if ($Docs) {
     $docsDir = Join-Path $Root 'docs\platform\screenshots'
     New-Item -ItemType Directory -Force -Path $docsDir | Out-Null
     Copy-Item (Join-Path $OutDir 'attached-1280x800.png') (Join-Path $docsDir 'trainer-window.png') -Force
+    Copy-Item (Join-Path $OutDir 'game-remember-1280x800.png') (Join-Path $docsDir 'game-page.png') -Force
+    Write-Host "  + docs\platform\screenshots\game-page.png" -ForegroundColor Green
     Write-Host "  + docs\platform\screenshots\trainer-window.png"
     Copy-Item (Join-Path $OutDir 'library-1280x800.png') (Join-Path $docsDir 'library.png') -Force
     Write-Host "  + docs\platform\screenshots\library.png (fixture data)"

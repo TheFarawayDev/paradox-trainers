@@ -186,6 +186,7 @@ void Setup(float scale)
     g_fonts.mono = LoadFont(atlas, dir, L"consola.ttf", px(14));
     g_fonts.monoSmall = LoadFont(atlas, dir, L"consola.ttf", px(12));
     g_fonts.display = LoadFont(atlas, dir, L"seguisb.ttf", px(40));
+    g_fonts.hero = LoadFont(atlas, dir, L"seguisb.ttf", px(32));
     io.FontDefault = g_fonts.body;
     io.FontGlobalScale = 1.0f;
     ApplyStyle(k);

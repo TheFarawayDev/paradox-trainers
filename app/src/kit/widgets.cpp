@@ -90,6 +90,16 @@ void PushButtonColors(ButtonKind kind, int& colors)
         ImGui::PushStyleColor(ImGuiCol_Border, Alpha(kWhite, 0.06f));
         colors = 1;
         break;
+    case ButtonKind::Soft: {
+        const ImVec4 a = theme::Accent();
+        ImGui::PushStyleColor(ImGuiCol_Button, Alpha(a, 0.16f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, Alpha(a, 0.26f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, Alpha(a, 0.34f));
+        ImGui::PushStyleColor(ImGuiCol_Text, Mix(a, kWhite, 0.15f));
+        ImGui::PushStyleColor(ImGuiCol_Border, Alpha(a, 0.30f));
+        colors = 5;
+        break;
+    }
     }
 }
 
@@ -266,6 +276,19 @@ void GlassPanel(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius, float alpha, I
 {
     dl->AddRectFilled(a, b, Col(Alpha(theme::Surface(), alpha)), radius, corners);
     dl->AddRect(a, b, Col(Alpha(kWhite, 0.08f)), radius, corners);
+    if (corners == 0 || (corners & ImDrawFlags_RoundCornersTop) == ImDrawFlags_RoundCornersTop) GlassSheen(dl, a, b, radius);
+}
+
+void GlassSheen(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius)
+{
+    // A light line just inside the top edge, fading out towards both ends.
+    const float y = a.y + 1.0f;
+    const float x0 = a.x + radius, x1 = b.x - radius;
+    if (x1 <= x0) return;
+    const float mid = std::round((x0 + x1) * 0.5f);
+    const ImU32 none = Col(Alpha(kWhite, 0.0f)), lit = Col(Alpha(kWhite, 0.10f));
+    dl->AddRectFilledMultiColor(ImVec2(x0, y), ImVec2(mid, y + 1.0f), none, lit, lit, none);
+    dl->AddRectFilledMultiColor(ImVec2(mid, y), ImVec2(x1, y + 1.0f), lit, none, none, lit);
 }
 
 void GlassBar(ImDrawList* dl, ImVec2 a, ImVec2 b)
@@ -286,14 +309,18 @@ bool BeginCard(const char* id, ImVec2 size)
 {
     ImGuiChildFlags flags = ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding;
     if (size.y == 0.0f) flags |= ImGuiChildFlags_AutoResizeY;
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, theme::Surface());
-    ImGui::PushStyleColor(ImGuiCol_Border, Alpha(kWhite, 0.05f));
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, Alpha(theme::Surface(), 0.68f));
+    ImGui::PushStyleColor(ImGuiCol_Border, Alpha(kWhite, 0.08f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(Pad(), Pad()));
     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, RadiusCard());
     ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 1.0f);
     const bool open = ImGui::BeginChild(id, size, flags, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
     ImGui::PopStyleVar(3);
     ImGui::PopStyleColor(2);
+    if (open) {
+        ImGuiWindow* win = ImGui::GetCurrentWindow();
+        GlassSheen(win->DrawList, win->Pos, ImVec2(win->Pos.x + win->Size.x, win->Pos.y + win->Size.y), RadiusCard());
+    }
     return open;
 }
 
@@ -301,7 +328,7 @@ void EndCard()
 {
     ImGui::EndChild();
     // The parent's draw list renders below the child window, so the shadow ends up behind it.
-    RaisedShadow(ImGui::GetWindowDrawList(), ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), RadiusCard(), 1.0f);
+    RaisedShadow(ImGui::GetWindowDrawList(), ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), RadiusCard(), 0.8f);
 }
 
 void CardHeader(const char* title, const char* hint)
@@ -496,6 +523,12 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 c, ImU32 color, float size)
         line(-0.3f, 0.0f, 0.28f, 0.0f);
         poly3(0.06f, -0.22f, 0.28f, 0.0f, 0.06f, 0.22f);
         break;
+    case Icon::Bookmark: {
+        const ImVec2 pts[5] = {ImVec2(c.x - 0.22f * s, c.y + 0.32f * s), ImVec2(c.x - 0.22f * s, c.y - 0.32f * s),
+                               ImVec2(c.x + 0.22f * s, c.y - 0.32f * s), ImVec2(c.x + 0.22f * s, c.y + 0.32f * s), ImVec2(c.x, c.y + 0.14f * s)};
+        dl->AddPolyline(pts, 5, color, ImDrawFlags_Closed, th);
+        break;
+    }
     }
 }
 
@@ -517,7 +550,7 @@ bool Button(const char* label, ButtonKind kind, ImVec2 size)
     }
     int colors = 0;
     PushButtonColors(kind, colors);
-    const bool bold = kind == ButtonKind::Primary;
+    const bool bold = kind == ButtonKind::Primary || kind == ButtonKind::Soft;
     if (bold) ImGui::PushFont(theme::F().bodyBold);
     const bool r = ImGui::Button(label, size);
     if (bold) ImGui::PopFont();
@@ -654,6 +687,145 @@ bool SliderTrack(const char* id, double* v, double min, double max, double step,
     dl->AddCircleFilled(ImVec2(kx, cy), knobR, Col(knob), 24);
     ImGui::RenderNavCursor(bb, tid);
     return changed;
+}
+
+bool SliderBar(const char* id, double* v, double min, double max, double step, float width, bool* released)
+{
+    if (released) *released = false;
+    ImGuiWindow* win = ImGui::GetCurrentWindow();
+    if (win->SkipItems) return false;
+    const ImGuiID tid = ImGui::GetID(id);
+    const float h = ControlH();
+    const ImVec2 p = win->DC.CursorPos;
+    const ImRect bb(p, ImVec2(p.x + width, p.y + h));
+    ImGui::ItemSize(bb, ImGui::GetStyle().FramePadding.y);
+    if (!ImGui::ItemAdd(bb, tid)) return false;
+    bool hovered = false, held = false;
+    ImGui::ButtonBehavior(bb, tid, &hovered, &held, ImGuiButtonFlags_PressedOnClick);
+    if (ImGui::IsItemDeactivated() && released) *released = true;
+    const float handleW = Px(12);
+    const float x0 = bb.Min.x + Px(4) + handleW * 0.5f, x1 = bb.Max.x - Px(4) - handleW * 0.5f;
+    const double range = max - min;
+    bool changed = false;
+    auto setValue = [&](double nv) {
+        nv = std::clamp(nv, min, max);
+        if (step > 0.0) nv = std::clamp(min + std::round((nv - min) / step) * step, min, max);
+        if (nv != *v) {
+            *v = nv;
+            changed = true;
+            ImGui::MarkItemEdited(tid);
+        }
+    };
+    if (held && range > 0.0 && x1 > x0) {
+        const double t = std::clamp(static_cast<double>((ImGui::GetIO().MousePos.x - x0) / (x1 - x0)), 0.0, 1.0);
+        setValue(min + t * range);
+    }
+    if (ImGui::IsItemFocused() && range > 0.0) {
+        const double k = step > 0.0 ? step : range / 100.0;
+        if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow)) {
+            setValue(*v - k);
+            if (released) *released = true;
+        }
+        if (ImGui::IsKeyPressed(ImGuiKey_RightArrow)) {
+            setValue(*v + k);
+            if (released) *released = true;
+        }
+    }
+    ImDrawList* dl = win->DrawList;
+    const float r = Radius();
+    const float t = range > 0.0 ? static_cast<float>(std::clamp((*v - min) / range, 0.0, 1.0)) : 0.0f;
+    const float hx = std::round(x0 + (x1 - x0) * t);
+    InsetField(dl, bb.Min, bb.Max, r);
+    // The filled part ends under the handle's middle.
+    if (hx > bb.Min.x + Px(2)) {
+        const ImVec4 fill = hovered || held ? theme::AccentHover() : theme::Accent();
+        dl->AddRectFilled(ImVec2(bb.Min.x + Px(2), bb.Min.y + Px(2)), ImVec2(hx, bb.Max.y - Px(2)), Col(Alpha(fill, 0.85f)), r - Px(1),
+                          ImDrawFlags_RoundCornersLeft);
+    }
+    const ImVec2 ha(std::round(hx - handleW * 0.5f), bb.Min.y + Px(4)), hb(ha.x + handleW, bb.Max.y - Px(4));
+    dl->AddRectFilled(ImVec2(ha.x + S(1), ha.y + S(1.5f)), ImVec2(hb.x + S(1), hb.y + S(1.5f)), Col(Alpha(kShadowDark, 0.40f)), RadiusSm());
+    dl->AddRectFilled(ha, hb, Col(held ? theme::Text() : kWhite), RadiusSm());
+    const float gx = std::round((ha.x + hb.x) * 0.5f), gy = std::round((ha.y + hb.y) * 0.5f);
+    const ImU32 grip = Col(Alpha(theme::AccentInk(), 0.45f));
+    dl->AddLine(ImVec2(gx - Px(2), gy - Px(5)), ImVec2(gx - Px(2), gy + Px(5)), grip, 1.0f);
+    dl->AddLine(ImVec2(gx + Px(2), gy - Px(5)), ImVec2(gx + Px(2), gy + Px(5)), grip, 1.0f);
+    ImGui::RenderNavCursor(bb, tid);
+    return changed;
+}
+
+float OnOffW() { return Px(104); }
+
+bool OnOff(const char* id, bool on)
+{
+    ImGuiWindow* win = ImGui::GetCurrentWindow();
+    if (win->SkipItems) return false;
+    const ImGuiID gid = win->GetID(id);
+    const float h = ControlH(), wdt = OnOffW();
+    const ImVec2 pos = win->DC.CursorPos;
+    const ImRect bb(pos, ImVec2(pos.x + wdt, pos.y + h));
+    ImGui::ItemSize(bb, ImGui::GetStyle().FramePadding.y);
+    if (!ImGui::ItemAdd(bb, gid)) return false;
+    bool hovered = false, held = false;
+    const bool pressed = ImGui::ButtonBehavior(bb, gid, &hovered, &held);
+    const float half = wdt * 0.5f;
+    const bool overOn = ImGui::GetIO().MousePos.x >= pos.x + half;
+    // A click on the current side does nothing; anywhere else (or Space / Enter) flips it.
+    const bool keyboard = pressed && !ImGui::IsMouseReleased(ImGuiMouseButton_Left);
+    const bool flip = pressed && (keyboard || overOn != on);
+
+    float* t = win->StateStorage.GetFloatRef(gid, on ? 1.0f : 0.0f);
+    const float target = on ? 1.0f : 0.0f;
+    const float step = ImGui::GetIO().DeltaTime * 10.0f;
+    *t = (*t < target) ? std::min(target, *t + step) : std::max(target, *t - step);
+    const float e = 1.0f - (1.0f - *t) * (1.0f - *t) * (1.0f - *t);   // cubic out
+
+    ImDrawList* dl = win->DrawList;
+    const float r = h * 0.5f;
+    InsetField(dl, bb.Min, bb.Max, r);
+    // The thumb slides between the halves; it is the accent when on.
+    const float inset = Px(3);
+    const float tw = half - inset;
+    const ImVec2 ta(std::round(pos.x + inset + e * (wdt - inset * 2.0f - tw)), pos.y + inset), tb(ta.x + tw, pos.y + h - inset);
+    const ImVec4 offThumb = Mix(theme::Surface2(), kWhite, hovered && !on ? 0.10f : 0.06f);
+    const ImVec4 onThumb = hovered && on ? theme::AccentHover() : theme::Accent();
+    const ImVec4 thumb = Mix(offThumb, onThumb, e);
+    dl->AddRectFilled(ImVec2(ta.x, ta.y + S(1)), ImVec2(tb.x, tb.y + S(1)), Col(Alpha(kShadowDark, 0.35f)), r - inset);
+    dl->AddRectFilled(ta, tb, Col(thumb), r - inset);
+    ImFont* f = theme::F().body;
+    ImFont* fb = theme::F().bodyBold;
+    const float px = FontPx(f);
+    auto label = [&](const char* text, float cx, bool current, bool accentSide) {
+        ImFont* ff = current ? fb : f;
+        ImVec4 c = current ? (accentSide ? theme::AccentInk() : theme::Text()) : theme::TextDim();
+        if (!current && hovered) c = theme::TextMuted();
+        dl->AddText(ff, px, ImVec2(std::round(cx - TextW(ff, text) * 0.5f), std::floor(pos.y + (h - px) * 0.5f)), Col(c), text);
+    };
+    label("Off", pos.x + half * 0.5f, e < 0.5f, false);
+    label("On", pos.x + half * 1.5f, e >= 0.5f, true);
+    ImGui::RenderNavCursor(bb, gid);
+    return flip;
+}
+
+bool IconButton(const char* id, Icon icon, const char* tip, float size, bool active)
+{
+    const float d = size > 0.0f ? size : Px(36);
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    const bool pressed = ImGui::InvisibleButton(id, ImVec2(d, d));
+    const bool hov = ImGui::IsItemHovered();
+    const bool held = ImGui::IsItemActive();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 c(p.x + d * 0.5f, p.y + d * 0.5f);
+    const float r = d * 0.5f;
+    dl->AddCircleFilled(ImVec2(c.x, c.y + S(1.5f)), r, Col(Alpha(kShadowDark, 0.30f)), 32);
+    ImVec4 fill = Alpha(theme::Surface2(), held ? 0.95f : (hov ? 0.85f : 0.62f));
+    if (active) fill = Alpha(theme::Accent(), hov ? 0.30f : 0.22f);
+    dl->AddCircleFilled(c, r, Col(fill), 32);
+    dl->AddCircle(c, r - 0.5f, Col(Alpha(kWhite, hov ? 0.14f : 0.09f)), 32, 1.0f);
+    const ImVec4 ink = active ? Mix(theme::Accent(), kWhite, 0.2f) : (hov ? theme::Text() : theme::TextMuted());
+    DrawIcon(dl, icon, c, Col(ink), Px(tok::kIconBox) + Px(2));
+    if (hov) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    if (hov && tip && *tip) Tooltip(tip);
+    return pressed;
 }
 
 bool BeginCombo(const char* id, const char* preview, bool previewMuted)
