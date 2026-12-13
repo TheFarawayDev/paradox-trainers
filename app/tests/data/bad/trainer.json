@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "x_note": "A cheat file with errors on purpose: the app must list them instead of building a menu (app_render_badfile test and the screenshot harness).",
+  "game": { "id": "bad-file", "name": "Broken cheat file", "process": "target.exe" },
+  "trainer": { "version": "0.1.0", "author": "thefarawaydev", "multiplayer": "blocked", "plugin": null },
+  "signatures": "sigs.ini",
+  "values": {
+    "gold": { "type": "i32", "address": "[g_session] + no_such_signature" }
+  },
+  "categories": [ { "id": "economy", "name": "Economy" } ],
+  "cheats": [
+    { "id": "gold", "name": "Gold", "category": "economy", "control": "number", "action": "set",
+      "value": "gold", "min": 0, "max": 10000000000, "step": 1 },
+    { "id": "freeze_gold", "name": "Freeze gold", "category": "money", "control": "toggle",
+      "action": "freeze", "value": "gold", "hotkey": "F1" },
+    { "id": "add_gold", "name": "Gold +100", "category": "economy", "control": "button",
+      "action": "add", "value": "gold", "amount": 100, "hotkey": "F1" }
+  ]
+}

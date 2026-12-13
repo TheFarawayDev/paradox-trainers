@@ -1,0 +1,135 @@
+// Paradox app: the trainer window (milestone M3). Owns the Engine of the open cheat file and draws
+// the whole client area with Dear ImGui: title strip, game header with the status pills, one card
+// per category with a form row per cheat (label / control / live value / hotkey chip), the side
+// cards and the footer. Platform code (window, D3D11, file dialog, keyboard hook) lives in main.cpp.
+#pragma once
+#include <cstdint>
+#include <filesystem>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include "core/model.h"
+#include "core/settings.h"
+#include "imgui.h"
+#include "paradox/engine.h"
+
+namespace paradox::app {
+
+// Smallest client area (logical px) the layout is designed for; main.cpp enforces it.
+inline constexpr int kMinWidth = 800;
+inline constexpr int kMinHeight = 560;
+inline constexpr int kDefaultWidth = 1280;
+inline constexpr int kDefaultHeight = 800;
+
+struct WindowOptions {
+    std::filesystem::path settingsRoot;   // per-game ini files go to <root>\games
+    bool hotkeys = true;                  // register global hotkeys
+    uint32_t pid = 0;                     // attach to exactly this process (0: by exe name)
+};
+
+class TrainerWindow {
+public:
+    explicit TrainerWindow(WindowOptions opt);
+    ~TrainerWindow();
+    TrainerWindow(const TrainerWindow&) = delete;
+    TrainerWindow& operator=(const TrainerWindow&) = delete;
+
+    // Stops the current engine (restoring its patches) and starts one for this cheat file. A file
+    // with errors still opens (the window lists the problems). False when nothing could be loaded.
+    bool open(const std::filesystem::path& cheatFile);
+    void close();                          // stops the engine: unfreezes, restores patches
+    bool hasFile() const { return engine_ != nullptr; }
+
+    void draw();                           // one ImGui frame's worth of UI, full viewport
+
+    std::string windowTitle() const;       // "Paradox - <game>"
+    bool takeOpenRequest();                // the user asked for the file dialog (consumes it)
+
+    // Hotkey editor. While capturing, main.cpp feeds key presses (from its keyboard hook, so keys
+    // other programs or the engine own still reach the editor) and Esc / Backspace / focus loss.
+    bool capturing() const { return captureIndex_ >= 0; }
+    void captureKeyEvent(uint32_t vk, bool ctrl, bool shift, bool alt);
+    void cancelCapture();
+
+    // Render harness helpers (--screenshot mode).
+    bool settled() const;                  // attached, refused, bad file, detached or no file
+    bool attached() const;
+    void pollNow();
+    std::string harnessToggle(const std::string& cheatId);
+    std::string harnessPress(const std::string& cheatId);
+    std::string harnessSet(const std::string& cheatId, const std::string& number);
+    void harnessShowSignatures() { showSignaturesPopup_ = true; }
+    void harnessCapture(const std::string& cheatId);
+
+private:
+    struct RowUi {
+        char input[64] = {};
+        bool inputInit = false;
+        double slider = 0;
+        bool sliderInit = false;
+        std::string error;
+        double errorUntil = 0;             // ImGui time; 0 = while the condition lasts
+    };
+    enum class PendingKind : uint8_t { None, Toggle, Press, Select, Number };
+    struct Pending {
+        PendingKind kind = PendingKind::None;
+        int row = -1;
+        int option = 0;
+        double number = 0;
+        std::string text;
+    };
+
+    void poll(bool force);
+    void drawTitleBar(float width);
+    void drawEmpty(float width);
+    void drawHero(float width);
+    void drawBanner(float width);
+    void drawProblems(float width);
+    void drawMenu(float width);
+    void drawCard(const CardModel& card, float width);
+    void drawRow(const RowModel& row, float innerW, bool first);
+    void drawHotkeyChip(const RowModel& row, const CheatState* cs, ImVec2 pos, float width, float height);
+    void drawSideCards(float width);
+    void drawFooter(float width, float height);
+    void drawSignaturesPopup();
+    void drawWarningDialog();
+
+    // Commands (with warnings and error reporting).
+    void request(const RowModel& row, PendingKind kind, int option = 0, double number = 0, const std::string& text = {});
+    void execute(const Pending& p);
+    void applyNumberText(const RowModel& row, const std::string& text);
+    void applyHotkey(int rowIndex, const std::string& text);
+    void setRowError(size_t cheatIndex, const std::string& msg, double seconds = 5.0);
+    void beginCapture(int cheatIndex);
+    void loadSettings();
+    void saveSettings();
+
+    const CheatState* cheatState(size_t cheatIndex) const;
+    const ValueState* valueState(const std::string& name) const;
+    const RowModel* rowByIndex(int cheatIndex) const;
+    std::string liveText(const RowModel& row, const CheatState* cs, bool* ok) const;
+
+    WindowOptions opt_;
+    std::unique_ptr<Engine> engine_;
+    std::filesystem::path file_;
+    MenuModel menu_;
+    EngineStatus status_;
+    std::vector<ValueState> values_;
+    std::unordered_map<std::string, size_t> valueIndex_;
+    std::vector<RowUi> rows_;
+    GameSettings settings_;
+    std::filesystem::path settingsFile_;
+    std::string settingsError_;
+    double lastStatus_ = -1, lastValues_ = -1, now_ = 0;
+    bool openRequested_ = false;
+    int captureIndex_ = -1;
+    std::string captureMessage_;
+    bool captureArmed_ = false;            // the click that started the capture has been released
+    bool showSignaturesPopup_ = false;
+    Pending pending_;
+    bool openWarning_ = false;
+};
+
+}  // namespace paradox::app

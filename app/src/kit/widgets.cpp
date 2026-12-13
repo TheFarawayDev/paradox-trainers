@@ -1,0 +1,561 @@
+// Widget kit: the small, consistent building blocks of the trainer window. See kit.h.
+#include "imgui_internal.h"
+#include "kit/kit.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <string>
+
+namespace paradox::ui::w {
+namespace {
+
+float S(float v) { return v * theme::Scale(); }
+const ImVec4 kWhite(1, 1, 1, 1);
+const ImVec4 kNone(0, 0, 0, 0);
+
+ImFont* FontOr(ImFont* f) { return f ? f : ImGui::GetFont(); }
+float Ascent(ImFont* f)
+{
+    f = FontOr(f);
+    return f->Ascent * FontPx(f) / f->FontSize;
+}
+
+std::string EllipsisFor(ImFont* f)
+{
+    f = FontOr(f);
+    if (f->EllipsisCharCount == 1 && f->EllipsisChar) {
+        char buf[5] = {};
+        ImTextCharToUtf8(buf, f->EllipsisChar);
+        return buf;
+    }
+    return "...";
+}
+
+bool IsCont(char c) { return (static_cast<unsigned char>(c) & 0xC0) == 0x80; }
+
+void TitleItem(const char* title, const char* hint, float height)
+{
+    const theme::Fonts& f = theme::F();
+    ImFont* tf = FontOr(f.bodyBold);
+    ImFont* hf = FontOr(f.smallText);
+    const float tpx = FontPx(tf), hpx = FontPx(hf);
+    const float tw = TextW(tf, title);
+    const bool hasHint = hint && *hint;
+    const float hw = hasHint ? TextW(hf, hint) : 0.0f;
+    const float total = tw + (hasHint ? GapSm() + hw : 0.0f);
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    ImGui::Dummy(ImVec2(total, height));
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float ty = std::floor(p.y + (height - tpx) * 0.5f);
+    dl->AddText(tf, tpx, ImVec2(p.x, ty), Col(theme::Text()), title);
+    if (hasHint) {
+        const float baseline = ty + Ascent(tf);
+        dl->AddText(hf, hpx, ImVec2(p.x + tw + GapSm(), std::round(baseline - Ascent(hf))), Col(theme::TextMuted()), hint);
+    }
+}
+
+void PushButtonColors(ButtonKind kind, int& colors)
+{
+    colors = 0;
+    switch (kind) {
+    case ButtonKind::Primary: {
+        const ImVec4 a = theme::Accent();
+        ImGui::PushStyleColor(ImGuiCol_Button, a);
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, Mix(a, kWhite, 0.10f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, Mix(a, ImVec4(0, 0, 0, 1), 0.12f));
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0x1A / 255.0f, 0x12 / 255.0f, 0x06 / 255.0f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_Border, a);
+        colors = 5;
+        break;
+    }
+    case ButtonKind::Danger: {
+        const ImVec4 bad = theme::Bad();
+        ImGui::PushStyleColor(ImGuiCol_Button, Alpha(bad, 0.12f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, Alpha(bad, 0.22f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, Alpha(bad, 0.32f));
+        ImGui::PushStyleColor(ImGuiCol_Text, Mix(bad, kWhite, 0.18f));
+        ImGui::PushStyleColor(ImGuiCol_Border, Alpha(bad, 0.45f));
+        colors = 5;
+        break;
+    }
+    case ButtonKind::Ghost:
+        ImGui::PushStyleColor(ImGuiCol_Button, kNone);
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::Surface2());
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, Mix(theme::Surface2(), kWhite, 0.05f));
+        ImGui::PushStyleColor(ImGuiCol_Border, kNone);
+        colors = 4;
+        break;
+    case ButtonKind::Secondary:
+        break;
+    }
+}
+
+}  // namespace
+
+// ------------------------------------------------------------------ tokens
+float Px(float logical) { return std::round(logical * theme::Scale()); }
+float ControlH() { return Px(tok::kControlH); }
+float Pad() { return Px(tok::kCardPad); }
+float Gap() { return Px(tok::kCardGap); }
+float GapSm() { return Px(tok::kRowGap); }
+float Radius() { return Px(tok::kRadius); }
+float RadiusSm() { return Px(tok::kRadiusSm); }
+float Stroke() { return std::max(1.0f, S(tok::kStroke)); }
+
+// ------------------------------------------------------------------ colours / text
+ImVec4 Alpha(ImVec4 c, float a)
+{
+    c.w *= a;
+    return c;
+}
+ImVec4 Mix(ImVec4 a, ImVec4 b, float t)
+{
+    return ImVec4(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t, a.w + (b.w - a.w) * t);
+}
+ImU32 Col(ImVec4 c) { return ImGui::GetColorU32(c); }
+
+float FontPx(ImFont* f)
+{
+    if (!f) return ImGui::GetFontSize();
+    return f->FontSize * ImGui::GetIO().FontGlobalScale;
+}
+
+float TextW(ImFont* f, const char* text, const char* end)
+{
+    f = FontOr(f);
+    return f->CalcTextSizeA(FontPx(f), FLT_MAX, 0.0f, text, end).x;
+}
+
+std::string EndEllipsis(ImFont* f, const char* text, float maxW, bool* clipped)
+{
+    f = FontOr(f);
+    const char* end = text + std::strlen(text);
+    if (clipped) *clipped = false;
+    if (TextW(f, text, end) <= maxW) return std::string(text, end);
+    if (clipped) *clipped = true;
+    const std::string ell = EllipsisFor(f);
+    const float budget = maxW - TextW(f, ell.c_str());
+    const char* p = end;
+    while (p > text && TextW(f, text, p) > budget) {
+        do --p;
+        while (p > text && IsCont(*p));
+    }
+    while (p > text && p[-1] == ' ') --p;
+    return std::string(text, p) + ell;
+}
+
+std::string MiddleEllipsis(ImFont* f, const char* text, float maxW)
+{
+    f = FontOr(f);
+    const size_t len = std::strlen(text);
+    if (maxW <= 0.0f || TextW(f, text, text + len) <= maxW) return std::string(text, len);
+    const std::string ell = EllipsisFor(f);
+    const float budget = maxW - TextW(f, ell.c_str());
+    size_t head = 0, tail = 0;
+    bool growTail = true;
+    for (int guard = 0; guard < 4096 && head + tail < len; ++guard, growTail = !growTail) {
+        size_t nh = head, nt = tail;
+        if (growTail) {
+            do ++nt;
+            while (nt < len - head && IsCont(text[len - nt]));
+        } else {
+            do ++nh;
+            while (nh < len - tail && IsCont(text[nh]));
+        }
+        const float wNew = TextW(f, text, text + nh) + TextW(f, text + len - nt, text + len);
+        if (wNew > budget) break;
+        head = nh;
+        tail = nt;
+    }
+    std::string out(text, head);
+    out += ell;
+    out.append(text + len - tail, tail);
+    return out;
+}
+
+bool DrawTextFit(ImDrawList* dl, ImFont* f, ImVec2 pos, ImVec4 color, const char* text, float maxW)
+{
+    f = FontOr(f);
+    bool clipped = false;
+    const std::string t = EndEllipsis(f, text, std::max(0.0f, maxW), &clipped);
+    dl->AddText(f, FontPx(f), ImVec2(std::round(pos.x), std::round(pos.y)), Col(color), t.c_str());
+    return clipped;
+}
+
+void Tooltip(const char* text)
+{
+    if (!text || !*text) return;
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(Px(12), Px(8)));
+    if (ImGui::BeginTooltip()) {
+        ImGui::PushTextWrapPos(Px(380));
+        ImGui::TextUnformatted(text);
+        ImGui::PopTextWrapPos();
+        ImGui::EndTooltip();
+    }
+    ImGui::PopStyleVar();
+}
+
+// ------------------------------------------------------------------ structure
+bool BeginCard(const char* id, ImVec2 size)
+{
+    ImGuiChildFlags flags = ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding;
+    if (size.y == 0.0f) flags |= ImGuiChildFlags_AutoResizeY;
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, theme::Surface());
+    ImGui::PushStyleColor(ImGuiCol_Border, theme::Border());
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(Pad(), Pad()));
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, Radius());
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 1.0f);
+    const bool open = ImGui::BeginChild(id, size, flags, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    ImGui::PopStyleVar(3);
+    ImGui::PopStyleColor(2);
+    return open;
+}
+
+void EndCard() { ImGui::EndChild(); }
+
+void CardHeader(const char* title, const char* hint)
+{
+    // One 20 px text line, then 12 px to the first row (rows bring their own 8 px padding).
+    TitleItem(title, hint, Px(20));
+    ImGuiWindow* win = ImGui::GetCurrentWindow();
+    win->DC.CursorPos.y = std::floor(win->DC.CursorPosPrevLine.y + win->DC.PrevLineSize.y + Px(tok::kSpace3));
+}
+
+void StatusDot(ImDrawList* dl, ImVec2 center, ImVec4 color, float radius)
+{
+    dl->AddCircleFilled(ImVec2(std::round(center.x), std::round(center.y)), S(radius), Col(color), 16);
+}
+
+float BadgeW(const char* text) { return std::round(TextW(theme::F().smallText, text) + Px(8) * 2.0f); }
+
+float BadgeAt(ImDrawList* dl, ImVec2 pos, const char* text, ImVec4 color)
+{
+    ImFont* f = FontOr(theme::F().smallText);
+    const float px = FontPx(f);
+    const float h = Px(20), padX = Px(8);
+    const float wdt = BadgeW(text);
+    dl->AddRectFilled(pos, ImVec2(pos.x + wdt, pos.y + h), Col(Alpha(color, 0.12f)), RadiusSm());
+    dl->AddRect(pos, ImVec2(pos.x + wdt, pos.y + h), Col(Alpha(color, 0.40f)), RadiusSm());
+    dl->AddText(f, px, ImVec2(pos.x + padX, std::floor(pos.y + (h - px) * 0.5f)), Col(Mix(color, kWhite, 0.10f)), text);
+    return wdt;
+}
+
+void BrandMarkAt(ImDrawList* dl, ImVec2 p, float size)
+{
+    const float r = Radius();
+    dl->AddRectFilled(p, ImVec2(p.x + size, p.y + size), Col(theme::Accent()), r);
+    const ImVec2 c(p.x + size * 0.5f, p.y + size * 0.5f);
+    const float rr = size * 0.20f, d = size * 0.11f, th = std::max(1.5f, size * 0.07f);
+    const ImU32 ink = Col(ImVec4(0x1A / 255.0f, 0x12 / 255.0f, 0x06 / 255.0f, 1.0f));
+    dl->AddCircle(ImVec2(c.x - d, c.y), rr, ink, 24, th);
+    dl->AddCircle(ImVec2(c.x + d, c.y), rr, ink, 24, th);
+}
+
+void EmptyState(const char* title, const char* body)
+{
+    const float availW = ImGui::GetContentRegionAvail().x;
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    const float mark = Px(48);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    BrandMarkAt(dl, ImVec2(std::round(p.x + (availW - mark) * 0.5f), p.y), mark);
+    ImGui::Dummy(ImVec2(availW, mark + Px(16)));
+    ImFont* hf = FontOr(theme::F().heading);
+    const float tw = TextW(hf, title);
+    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.0f, (availW - tw) * 0.5f));
+    ImGui::PushFont(hf);
+    ImGui::TextUnformatted(title);
+    ImGui::PopFont();
+    if (body && *body) {
+        ImGui::Dummy(ImVec2(0, Px(2)));
+        // Centred, wrapped body text.
+        ImFont* bf = FontOr(theme::F().body);
+        const float maxW = std::min(availW, Px(440));
+        const float x0 = ImGui::GetCursorPosX();
+        const char* s = body;
+        const char* end = body + std::strlen(body);
+        const float scale = FontPx(bf) / bf->FontSize;
+        ImGui::PushStyleColor(ImGuiCol_Text, theme::TextMuted());
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(Px(8), Px(4)));
+        while (s < end) {
+            const char* lineEnd = bf->CalcWordWrapPositionA(scale, s, end, maxW);
+            if (lineEnd <= s) lineEnd = s + 1;
+            const char* trimmed = lineEnd;
+            while (trimmed > s && trimmed[-1] == ' ') --trimmed;
+            const float lw = TextW(bf, s, trimmed);
+            ImGui::SetCursorPosX(x0 + std::max(0.0f, (availW - lw) * 0.5f));
+            ImGui::TextUnformatted(s, trimmed);
+            s = lineEnd;
+            while (s < end && *s == ' ') ++s;
+        }
+        ImGui::PopStyleVar();
+        ImGui::PopStyleColor();
+    }
+}
+
+// ------------------------------------------------------------------ icons
+void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 c, ImU32 color, float size)
+{
+    const float s = size > 0.0f ? size : Px(tok::kIconBox);
+    const float th = Stroke();
+    auto line = [&](float x0, float y0, float x1, float y1) {
+        dl->AddLine(ImVec2(c.x + x0 * s, c.y + y0 * s), ImVec2(c.x + x1 * s, c.y + y1 * s), color, th);
+    };
+    auto poly3 = [&](float x0, float y0, float x1, float y1, float x2, float y2) {
+        const ImVec2 pts[3] = {ImVec2(c.x + x0 * s, c.y + y0 * s), ImVec2(c.x + x1 * s, c.y + y1 * s), ImVec2(c.x + x2 * s, c.y + y2 * s)};
+        dl->AddPolyline(pts, 3, color, ImDrawFlags_None, th);
+    };
+    switch (icon) {
+    case Icon::ChevronDown: poly3(-0.25f, -0.12f, 0.0f, 0.13f, 0.25f, -0.12f); break;
+    case Icon::ChevronUp: poly3(-0.25f, 0.12f, 0.0f, -0.13f, 0.25f, 0.12f); break;
+    case Icon::Close:
+        line(-0.25f, -0.25f, 0.25f, 0.25f);
+        line(-0.25f, 0.25f, 0.25f, -0.25f);
+        break;
+    case Icon::Check: poly3(-0.28f, 0.0f, -0.08f, 0.2f, 0.3f, -0.2f); break;
+    case Icon::Plus:
+        line(-0.28f, 0.0f, 0.28f, 0.0f);
+        line(0.0f, -0.28f, 0.0f, 0.28f);
+        break;
+    case Icon::Info:
+        dl->AddCircleFilled(ImVec2(c.x, c.y - 0.2f * s), th * 0.8f, color);
+        line(0.0f, -0.04f, 0.0f, 0.26f);
+        break;
+    case Icon::Alert:
+        line(0.0f, -0.26f, 0.0f, 0.06f);
+        dl->AddCircleFilled(ImVec2(c.x, c.y + 0.22f * s), th * 0.8f, color);
+        break;
+    case Icon::Folder: {
+        const ImVec2 a(c.x - 0.36f * s, c.y - 0.26f * s), b(c.x + 0.36f * s, c.y + 0.28f * s);
+        const ImVec2 pts[6] = {ImVec2(a.x, b.y), ImVec2(a.x, a.y), ImVec2(c.x - 0.06f * s, a.y), ImVec2(c.x + 0.04f * s, a.y + 0.12f * s),
+                               ImVec2(b.x, a.y + 0.12f * s), ImVec2(b.x, b.y)};
+        dl->AddPolyline(pts, 6, color, ImDrawFlags_Closed, th);
+        break;
+    }
+    }
+}
+
+// ------------------------------------------------------------------ buttons and inputs
+float ButtonW(const char* label)
+{
+    const char* end = ImGui::FindRenderedTextEnd(label);
+    const float w = std::round(TextW(theme::F().bodyBold, label, end) + Px(16) * 2.0f);
+    return std::max(ControlH(), w);
+}
+
+bool Button(const char* label, ButtonKind kind, ImVec2 size)
+{
+    if (size.x == 0.0f) size.x = ButtonW(label);
+    if (size.y == 0.0f) size.y = ControlH();
+    int colors = 0;
+    PushButtonColors(kind, colors);
+    const bool bold = kind == ButtonKind::Primary;
+    if (bold) ImGui::PushFont(theme::F().bodyBold);
+    const bool r = ImGui::Button(label, size);
+    if (bold) ImGui::PopFont();
+    if (colors) ImGui::PopStyleColor(colors);
+    return r;
+}
+
+float ToggleW() { return Px(40); }
+
+bool Toggle(const char* id, bool on)
+{
+    ImGuiWindow* win = ImGui::GetCurrentWindow();
+    if (win->SkipItems) return false;
+    const ImGuiID gid = win->GetID(id);
+    const float frameH = ControlH();
+    const float trackH = Px(22);
+    const float trackW = ToggleW();
+    const ImVec2 pos = win->DC.CursorPos;
+    const ImRect bb(pos, ImVec2(pos.x + trackW, pos.y + frameH));
+    ImGui::ItemSize(bb, ImGui::GetStyle().FramePadding.y);
+    if (!ImGui::ItemAdd(bb, gid)) return false;
+    bool hovered = false, held = false;
+    const bool pressed = ImGui::ButtonBehavior(bb, gid, &hovered, &held);
+
+    float* t = win->StateStorage.GetFloatRef(gid, on ? 1.0f : 0.0f);
+    const float target = on ? 1.0f : 0.0f;
+    const float step = ImGui::GetIO().DeltaTime * 9.0f;
+    *t = (*t < target) ? std::min(target, *t + step) : std::max(target, *t - step);
+    const float e = *t * *t * (3.0f - 2.0f * *t);
+
+    ImDrawList* dl = win->DrawList;
+    const ImVec2 tp(pos.x, pos.y + std::round((frameH - trackH) * 0.5f));
+    const ImVec2 tq(tp.x + trackW, tp.y + trackH);
+    ImVec4 offTrack = ImVec4(0x3A / 255.0f, 0x41 / 255.0f, 0x4C / 255.0f, 1.0f);
+    ImVec4 onTrack = theme::Accent();
+    if (hovered) {
+        offTrack = Mix(offTrack, kWhite, 0.08f);
+        onTrack = Mix(onTrack, kWhite, 0.08f);
+    }
+    dl->AddRectFilled(tp, tq, Col(Mix(offTrack, onTrack, e)), trackH * 0.5f);
+    const float kr = Px(8);
+    const float inset = std::round((trackH - kr * 2.0f) * 0.5f);
+    const float kx = tp.x + inset + kr + e * (trackW - 2.0f * (inset + kr));
+    const ImVec4 knob = Mix(ImVec4(0xC9 / 255.0f, 0xCE / 255.0f, 0xD6 / 255.0f, 1.0f), kWhite, e);
+    dl->AddCircleFilled(ImVec2(kx, tp.y + trackH * 0.5f), kr, Col(knob), 24);
+    ImGui::RenderNavCursor(bb, gid);
+    return pressed;
+}
+
+bool SliderTrack(const char* id, double* v, double min, double max, double step, float width, bool* released)
+{
+    if (released) *released = false;
+    ImGuiWindow* win = ImGui::GetCurrentWindow();
+    if (win->SkipItems) return false;
+    const ImGuiID tid = ImGui::GetID(id);
+    const float h = ControlH();
+    const ImVec2 p = win->DC.CursorPos;
+    const ImRect bb(p, ImVec2(p.x + width, p.y + h));
+    ImGui::ItemSize(bb, ImGui::GetStyle().FramePadding.y);
+    if (!ImGui::ItemAdd(bb, tid)) return false;
+    bool hovered = false, held = false;
+    ImGui::ButtonBehavior(bb, tid, &hovered, &held, ImGuiButtonFlags_PressedOnClick);
+    if (ImGui::IsItemDeactivated() && released) *released = true;
+    const float knobR = Px(7);
+    const float x0 = bb.Min.x + knobR, x1 = bb.Max.x - knobR;
+    const double range = max - min;
+    bool changed = false;
+    auto setValue = [&](double nv) {
+        nv = std::clamp(nv, min, max);
+        if (step > 0.0) nv = std::clamp(min + std::round((nv - min) / step) * step, min, max);
+        if (nv != *v) {
+            *v = nv;
+            changed = true;
+            ImGui::MarkItemEdited(tid);
+        }
+    };
+    if (held && range > 0.0 && x1 > x0) {
+        const double t = std::clamp(static_cast<double>((ImGui::GetIO().MousePos.x - x0) / (x1 - x0)), 0.0, 1.0);
+        setValue(min + t * range);
+    }
+    if (ImGui::IsItemFocused() && range > 0.0) {
+        const double k = step > 0.0 ? step : range / 100.0;
+        if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow)) {
+            setValue(*v - k);
+            if (released) *released = true;
+        }
+        if (ImGui::IsKeyPressed(ImGuiKey_RightArrow)) {
+            setValue(*v + k);
+            if (released) *released = true;
+        }
+    }
+
+    ImDrawList* dl = win->DrawList;
+    const float cy = std::round(bb.Min.y + h * 0.5f);
+    const float th = std::max(2.0f, Px(4));
+    const float t = range > 0.0 ? static_cast<float>(std::clamp((*v - min) / range, 0.0, 1.0)) : 0.0f;
+    const float kx = x0 + (x1 - x0) * t;
+    dl->AddRectFilled(ImVec2(x0, cy - th * 0.5f), ImVec2(x1, cy + th * 0.5f), Col(ImVec4(0x3A / 255.0f, 0x41 / 255.0f, 0x4C / 255.0f, 1.0f)), th * 0.5f);
+    dl->AddRectFilled(ImVec2(x0, cy - th * 0.5f), ImVec2(kx, cy + th * 0.5f), Col(theme::Accent()), th * 0.5f);
+    const ImVec4 knob = held ? theme::Accent() : (hovered ? kWhite : ImVec4(0.90f, 0.91f, 0.93f, 1.0f));
+    dl->AddCircleFilled(ImVec2(kx, cy), knobR, Col(knob), 24);
+    dl->AddCircle(ImVec2(kx, cy), knobR, Col(Alpha(theme::Bg(), 0.6f)), 24, 1.0f);
+    ImGui::RenderNavCursor(bb, tid);
+    return changed;
+}
+
+bool BeginCombo(const char* id, const char* preview, bool previewMuted)
+{
+    ImGuiWindow* win = ImGui::GetCurrentWindow();
+    if (win->SkipItems) return false;
+    const float wdt = ImGui::CalcItemWidth();
+    const ImVec2 pos = win->DC.CursorPos;
+    const float h = ImGui::GetFrameHeight();
+    ImDrawList* dl = win->DrawList;
+    const ImGuiStyle& st = ImGui::GetStyle();
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(Px(4), Px(4)));
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, Radius());
+    const bool open = ImGui::BeginCombo(id, nullptr, ImGuiComboFlags_NoArrowButton);
+    ImGui::PopStyleVar(2);
+    if (pos.y + h >= win->ClipRect.Min.y && pos.y <= win->ClipRect.Max.y) {
+        const float icon = Px(tok::kIconBox);
+        const float chevX = pos.x + wdt - st.FramePadding.x - icon * 0.5f;
+        const float cy = std::round(pos.y + h * 0.5f);
+        DrawIcon(dl, open ? Icon::ChevronUp : Icon::ChevronDown, ImVec2(chevX, cy), Col(open ? theme::Text() : theme::TextMuted()), icon);
+        if (preview && *preview) {
+            ImFont* f = ImGui::GetFont();
+            const float px = ImGui::GetFontSize();
+            const float maxW = wdt - st.FramePadding.x * 2.0f - icon - Px(4);
+            const std::string t = EndEllipsis(f, preview, maxW);
+            dl->AddText(f, px, ImVec2(pos.x + st.FramePadding.x, std::floor(pos.y + (h - px) * 0.5f)),
+                        Col(previewMuted ? theme::TextMuted() : theme::Text()), t.c_str());
+        }
+    }
+    return open;
+}
+
+void EndCombo() { ImGui::EndCombo(); }
+
+bool ComboItem(const char* label, bool selected)
+{
+    const float rowH = Px(28);
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    ImGui::PushID(label);
+    const bool pressed = ImGui::Selectable("##item", selected, 0, ImVec2(0, rowH));
+    ImGui::PopID();
+    if (selected && ImGui::IsWindowAppearing()) ImGui::SetItemDefaultFocus();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float icon = Px(tok::kIconBox);
+    const float right = ImGui::GetItemRectMax().x;
+    const float padX = Px(8);
+    ImFont* f = ImGui::GetFont();
+    const float px = ImGui::GetFontSize();
+    const std::string t = EndEllipsis(f, label, right - p.x - padX * 2.0f - icon);
+    dl->AddText(f, px, ImVec2(p.x + padX, std::floor(p.y + (rowH - px) * 0.5f)), Col(theme::Text()), t.c_str());
+    if (selected) DrawIcon(dl, Icon::Check, ImVec2(right - padX - icon * 0.5f, std::round(p.y + rowH * 0.5f)), Col(theme::Accent()), icon);
+    return pressed;
+}
+
+// ------------------------------------------------------------------ dialogs
+bool BeginDialog(const char* id, const char* title, float width)
+{
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(width > 0.0f ? width : Px(440), 0.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(Px(tok::kSpace6), Px(tok::kSpace6)));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, Radius());
+    ImGui::PushStyleColor(ImGuiCol_PopupBg, theme::Surface());
+    ImGui::PushStyleColor(ImGuiCol_Border, Mix(theme::Border(), kWhite, 0.04f));
+    const bool open = ImGui::BeginPopupModal(id, nullptr,
+                                             ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+                                                 ImGuiWindowFlags_NoSavedSettings);
+    ImGui::PopStyleColor(2);
+    ImGui::PopStyleVar(2);
+    if (open && title && *title) {
+        ImGui::PushFont(theme::F().heading);
+        ImGui::TextUnformatted(title);
+        ImGui::PopFont();
+    }
+    return open;
+}
+
+void DialogText(const char* text)
+{
+    ImGui::PushStyleColor(ImGuiCol_Text, theme::TextMuted());
+    ImGui::PushTextWrapPos(0.0f);
+    ImGui::TextUnformatted(text);
+    ImGui::PopTextWrapPos();
+    ImGui::PopStyleColor();
+}
+
+DialogResult DialogActions(const char* confirmLabel, ButtonKind kind, const char* cancelLabel)
+{
+    ImGui::Dummy(ImVec2(0, Px(tok::kSpace2)));
+    const float wCancel = ButtonW(cancelLabel);
+    const float wConfirm = std::max(ButtonW(confirmLabel), Px(96));
+    const float avail = ImGui::GetContentRegionAvail().x;
+    const float total = wCancel + GapSm() + wConfirm;
+    if (avail > total) ImGui::SetCursorPosX(ImGui::GetCursorPosX() + avail - total);
+    DialogResult r = DialogResult::None;
+    if (Button(cancelLabel, ButtonKind::Secondary, ImVec2(wCancel, 0.0f)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) r = DialogResult::Cancel;
+    ImGui::SameLine(0.0f, GapSm());
+    if (Button(confirmLabel, kind, ImVec2(wConfirm, 0.0f))) r = DialogResult::Confirm;
+    if (r != DialogResult::None) ImGui::CloseCurrentPopup();
+    return r;
+}
+
+void EndDialog() { ImGui::EndPopup(); }
+
+}  // namespace paradox::ui::w

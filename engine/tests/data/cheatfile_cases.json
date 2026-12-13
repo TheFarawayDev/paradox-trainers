@@ -1,0 +1,2512 @@
+{
+ "x_note": "Cheat file validation cases. The C++ validator (engine/tests/test_cheatfile.cpp) must report exactly 'expect' (in order) for 'base' after 'edits'. The expectations were produced by Paradox RE's validate() (tools/paradox-re/paradox_re/cheatfile.py) with the test target's sigs.ini; the only intended difference is the 'format is newer' message, which names the engine instead of Paradox RE. Edit paths: object keys, array indexes, or id=<cheat id>. set_raw/append_raw keep the exact number text. Regenerate with engine/tests/gen_cheatfile_cases.py.",
+ "base": {
+  "format": 1,
+  "x_note": "Cheat file of the Paradox RE test target (tests/target). tests/test_cheatfile.py and tests/test_e2e.py check it against target.exe; builds is empty because the target is rebuilt from source on every machine.",
+  "game": {
+   "id": "test-target",
+   "name": "Paradox RE test target",
+   "process": "target.exe",
+   "module": "target.exe",
+   "builds": [
+    {
+     "label": "v1.0",
+     "pe_timestamp": "0x6B09C8BC",
+     "size_of_image": "0x24A1000",
+     "x_note": "first"
+    },
+    {
+     "pe_timestamp": "0x1",
+     "size_of_image": "0x1000"
+    }
+   ],
+   "steam_appid": 2093410,
+   "epic_id": "abc123",
+   "gog_id": 1207658924
+  },
+  "trainer": {
+   "version": "0.1.0",
+   "author": "thefarawaydev",
+   "updated": "2026-12-12",
+   "multiplayer": "plugin",
+   "plugin": "testplugin"
+  },
+  "signatures": "../../../tools/paradox-re/tests/data/target/sigs.ini",
+  "values": {
+   "player_index": {
+    "type": "i32",
+    "address": "[g_game] + game_off_player"
+   },
+   "treasury": {
+    "type": "f64",
+    "address": "[[[g_game] + game_off_world] + world_off_countries] + ${player_index} * country_size + country_off_treasury"
+   },
+   "population": {
+    "type": "i32",
+    "address": "[[[g_game] + game_off_world] + world_off_countries] + ${player_index} * country_size + country_off_population"
+   },
+   "gold": {
+    "type": "i32",
+    "address": "[[[g_session] + session_off_player] + player_off_inventory] + inventory_off_gold"
+   },
+   "score": {
+    "type": "i64",
+    "address": "[[[g_session] + session_off_player] + player_off_inventory] + inventory_off_score"
+   },
+   "flags": {
+    "type": "u8",
+    "address": "[[[g_game] + game_off_world] + world_off_countries] + 0x9A"
+   },
+   "god": {
+    "type": "bool",
+    "address": "target.exe + 0x100",
+    "x_found": {
+     "by": "hand"
+    }
+   }
+  },
+  "categories": [
+   {
+    "id": "economy",
+    "name": "Economy"
+   },
+   {
+    "id": "general",
+    "name": "General"
+   },
+   {
+    "id": "misc",
+    "name": "Misc",
+    "x_icon": "star"
+   }
+  ],
+  "cheats": [
+   {
+    "id": "treasury",
+    "name": "Treasury",
+    "category": "economy",
+    "control": "number",
+    "action": "set",
+    "value": "treasury",
+    "min": 0,
+    "max": 1000000000000000,
+    "step": 1
+   },
+   {
+    "id": "freeze_treasury",
+    "name": "Freeze treasury",
+    "category": "economy",
+    "control": "toggle",
+    "action": "freeze",
+    "value": "treasury"
+   },
+   {
+    "id": "add_treasury_10000",
+    "name": "Treasury +10,000",
+    "category": "economy",
+    "control": "button",
+    "action": "add",
+    "value": "treasury",
+    "amount": 10000
+   },
+   {
+    "id": "add_treasury_100000",
+    "name": "Treasury +100,000",
+    "category": "economy",
+    "control": "button",
+    "action": "add",
+    "value": "treasury",
+    "amount": 100000
+   },
+   {
+    "id": "gold",
+    "name": "Gold",
+    "category": "economy",
+    "control": "number",
+    "action": "set",
+    "value": "gold",
+    "min": 0,
+    "max": 2147483647,
+    "step": 1
+   },
+   {
+    "id": "freeze_gold",
+    "name": "Freeze gold",
+    "category": "economy",
+    "control": "toggle",
+    "action": "freeze",
+    "value": "gold"
+   },
+   {
+    "id": "add_gold_100",
+    "name": "Gold +100",
+    "category": "economy",
+    "control": "button",
+    "action": "add",
+    "value": "gold",
+    "amount": 100
+   },
+   {
+    "id": "add_gold_1000",
+    "name": "Gold +1,000",
+    "category": "economy",
+    "control": "button",
+    "action": "add",
+    "value": "gold",
+    "amount": 1000
+   },
+   {
+    "id": "freeze_score",
+    "name": "Freeze score",
+    "category": "general",
+    "control": "toggle",
+    "action": "freeze",
+    "value": "score",
+    "hotkey": "F3"
+   },
+   {
+    "id": "god",
+    "name": "God mode",
+    "category": "misc",
+    "control": "toggle",
+    "action": "set",
+    "value": "god",
+    "on": 1,
+    "off": 0,
+    "hotkey": "Ctrl+F5",
+    "description": "No damage.",
+    "warning": "May break saves."
+   },
+   {
+    "id": "flag_bit",
+    "name": "Flag bit",
+    "category": "misc",
+    "control": "toggle",
+    "action": "bits",
+    "value": "flags",
+    "mask": 4,
+    "requires": [
+     "god"
+    ]
+   },
+   {
+    "id": "no_reload",
+    "name": "No reload",
+    "category": "misc",
+    "control": "toggle",
+    "action": "patch",
+    "site": "g_game",
+    "bytes": "90 90",
+    "original": "74 05"
+   },
+   {
+    "id": "speed",
+    "name": "Treasury factor",
+    "category": "misc",
+    "control": "slider",
+    "action": "multiply",
+    "value": "treasury",
+    "min": 0.5,
+    "max": 10,
+    "step": 0.5
+   },
+   {
+    "id": "pop_slider",
+    "name": "Population",
+    "category": "misc",
+    "control": "slider",
+    "action": "set",
+    "value": "population",
+    "min": 0,
+    "max": 100000,
+    "step": 10,
+    "x_ui": {
+     "wide": true
+    }
+   },
+   {
+    "id": "set_gold",
+    "name": "Gold 500",
+    "category": "misc",
+    "control": "button",
+    "action": "set",
+    "value": "gold",
+    "to": 500,
+    "hotkey": "Shift+Num5"
+   },
+   {
+    "id": "freeze_gold_100",
+    "name": "Gold at 100",
+    "category": "misc",
+    "control": "toggle",
+    "action": "freeze",
+    "value": "gold",
+    "to": 100
+   },
+   {
+    "id": "pick_flags",
+    "name": "Flags",
+    "category": "misc",
+    "control": "select",
+    "action": "set",
+    "value": "flags",
+    "options": [
+     {
+      "name": "None",
+      "value": 0
+     },
+     {
+      "name": "All",
+      "value": 255,
+      "x_c": 1
+     }
+    ]
+   },
+   {
+    "id": "sync",
+    "name": "Sync",
+    "category": "misc",
+    "control": "button",
+    "action": "plugin",
+    "plugin_command": "resync",
+    "args": {
+     "full": true
+    }
+   },
+   {
+    "id": "sync2",
+    "name": "Sync toggle",
+    "category": "misc",
+    "control": "toggle",
+    "action": "plugin",
+    "plugin_command": "resync"
+   }
+  ],
+  "x_top": {
+   "anything": [
+    1,
+    2
+   ]
+  }
+ },
+ "cases": [
+  {
+   "name": "base is clean",
+   "edits": [],
+   "expect": []
+  },
+  {
+   "name": "not an object",
+   "edits": [
+    {
+     "op": "replace_doc",
+     "value": [
+      1,
+      2
+     ]
+    }
+   ],
+   "expect": [
+    "error: the file must contain a JSON object"
+   ]
+  },
+  {
+   "name": "missing format",
+   "edits": [
+    {
+     "op": "remove",
+     "path": [
+      "format"
+     ]
+    }
+   ],
+   "expect": [
+    "error: top level: missing key \"format\""
+   ]
+  },
+  {
+   "name": "format 2",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "format"
+     ],
+     "value": 2
+    }
+   ],
+   "expect": [
+    "error: top level: format 2 is newer than this engine knows (1); update Paradox"
+   ]
+  },
+  {
+   "name": "format 1.0",
+   "edits": [
+    {
+     "op": "set_raw",
+     "path": [
+      "format"
+     ],
+     "text": "1.0"
+    }
+   ],
+   "expect": []
+  },
+  {
+   "name": "format true",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "format"
+     ],
+     "value": true
+    }
+   ],
+   "expect": [
+    "error: top level: \"format\" must be 1"
+   ]
+  },
+  {
+   "name": "format text",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "format"
+     ],
+     "value": "1"
+    }
+   ],
+   "expect": [
+    "error: top level: \"format\" must be 1"
+   ]
+  },
+  {
+   "name": "unknown top key",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheat"
+     ],
+     "value": []
+    }
+   ],
+   "expect": [
+    "error: top level: unknown key \"cheat\" (keys of your own must start with x_)"
+   ]
+  },
+  {
+   "name": "missing cheats",
+   "edits": [
+    {
+     "op": "remove",
+     "path": [
+      "cheats"
+     ]
+    }
+   ],
+   "expect": [
+    "error: top level: missing key \"cheats\"",
+    "warning: category economy: no cheat uses it (the engine shows an empty section)",
+    "warning: category general: no cheat uses it (the engine shows an empty section)",
+    "warning: category misc: no cheat uses it (the engine shows an empty section)"
+   ]
+  },
+  {
+   "name": "game not object",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "game"
+     ],
+     "value": null
+    }
+   ],
+   "expect": [
+    "error: game: must be an object"
+   ]
+  },
+  {
+   "name": "game missing process",
+   "edits": [
+    {
+     "op": "remove",
+     "path": [
+      "game",
+      "process"
+     ]
+    }
+   ],
+   "expect": [
+    "error: game: missing key \"process\""
+   ]
+  },
+  {
+   "name": "process without exe",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "game",
+      "process"
+     ],
+     "value": "game"
+    }
+   ],
+   "expect": [
+    "error: game: \"process\" 'game' is not an exe file name"
+   ]
+  },
+  {
+   "name": "process with path",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "game",
+      "process"
+     ],
+     "value": "bin/game.exe"
+    }
+   ],
+   "expect": [
+    "error: game: \"process\" 'bin/game.exe' is not an exe file name"
+   ]
+  },
+  {
+   "name": "module txt",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "game",
+      "module"
+     ],
+     "value": "game.txt"
+    }
+   ],
+   "expect": [
+    "error: game: \"module\" 'game.txt' is not an exe or dll file name"
+   ]
+  },
+  {
+   "name": "module dll",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "game",
+      "module"
+     ],
+     "value": "Game-Win64.DLL"
+    }
+   ],
+   "expect": []
+  },
+  {
+   "name": "game id upper",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "game",
+      "id"
+     ],
+     "value": "MyGame"
+    }
+   ],
+   "expect": [
+    "error: game: \"id\" 'MyGame' is not lowercase letters, digits and -"
+   ]
+  },
+  {
+   "name": "game name unicode",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "game",
+      "name"
+     ],
+     "value": "Caf\u00e9"
+    }
+   ],
+   "expect": [
+    "error: game: \"name\" 'Caf\u00e9' is not plain printable ASCII text"
+   ]
+  },
+  {
+   "name": "game unknown key",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "game",
+      "steamid"
+     ],
+     "value": 5
+    }
+   ],
+   "expect": [
+    "error: game: unknown key \"steamid\" (keys of your own must start with x_)"
+   ]
+  },
+  {
+   "name": "steam_appid text",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "game",
+      "steam_appid"
+     ],
+     "value": "2093410"
+    }
+   ],
+   "expect": [
+    "error: game: \"steam_appid\" must be a positive integer"
+   ]
+  },
+  {
+   "name": "steam_appid zero",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "game",
+      "steam_appid"
+     ],
+     "value": 0
+    }
+   ],
+   "expect": [
+    "error: game: \"steam_appid\" must be a positive integer"
+   ]
+  },
+  {
+   "name": "gog_id float",
+   "edits": [
+    {
+     "op": "set_raw",
+     "path": [
+      "game",
+      "gog_id"
+     ],
+     "text": "5.0"
+    }
+   ],
+   "expect": []
+  },
+  {
+   "name": "epic_id empty",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "game",
+      "epic_id"
+     ],
+     "value": ""
+    }
+   ],
+   "expect": [
+    "error: game: \"epic_id\" must not be empty"
+   ]
+  },
+  {
+   "name": "builds object",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "game",
+      "builds"
+     ],
+     "value": {}
+    }
+   ],
+   "expect": [
+    "error: game: \"builds\" must be a list"
+   ]
+  },
+  {
+   "name": "build not object",
+   "edits": [
+    {
+     "op": "append",
+     "path": [
+      "game",
+      "builds"
+     ],
+     "value": "0x1"
+    }
+   ],
+   "expect": [
+    "error: game.builds[2]: must be an object"
+   ]
+  },
+  {
+   "name": "build bad timestamp",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "game",
+      "builds",
+      0,
+      "pe_timestamp"
+     ],
+     "value": "6B09C8BC"
+    }
+   ],
+   "expect": [
+    "error: game.builds[0]: \"pe_timestamp\" '6B09C8BC' is not a hex number like 0x6B09C8BC"
+   ]
+  },
+  {
+   "name": "build too long",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "game",
+      "builds",
+      0,
+      "size_of_image"
+     ],
+     "value": "0x123456789"
+    }
+   ],
+   "expect": [
+    "error: game.builds[0]: \"size_of_image\" '0x123456789' is not a hex number like 0x24A1000"
+   ]
+  },
+  {
+   "name": "build missing size",
+   "edits": [
+    {
+     "op": "remove",
+     "path": [
+      "game",
+      "builds",
+      1,
+      "size_of_image"
+     ]
+    }
+   ],
+   "expect": [
+    "error: game.builds[1]: missing key \"size_of_image\""
+   ]
+  },
+  {
+   "name": "version two parts",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "trainer",
+      "version"
+     ],
+     "value": "1.0"
+    }
+   ],
+   "expect": [
+    "error: trainer: \"version\" '1.0' is not a version like 1.2.0"
+   ]
+  },
+  {
+   "name": "author missing",
+   "edits": [
+    {
+     "op": "remove",
+     "path": [
+      "trainer",
+      "author"
+     ]
+    }
+   ],
+   "expect": [
+    "error: trainer: missing key \"author\""
+   ]
+  },
+  {
+   "name": "updated bad",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "trainer",
+      "updated"
+     ],
+     "value": "2026-1-1"
+    }
+   ],
+   "expect": [
+    "error: trainer: \"updated\" '2026-1-1' is not a date like 2026-12-13"
+   ]
+  },
+  {
+   "name": "multiplayer online",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "trainer",
+      "multiplayer"
+     ],
+     "value": "online"
+    }
+   ],
+   "expect": [
+    "error: trainer: \"multiplayer\" must be one of blocked, local, plugin"
+   ]
+  },
+  {
+   "name": "plugin empty",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "trainer",
+      "plugin"
+     ],
+     "value": ""
+    }
+   ],
+   "expect": [
+    "error: trainer: \"plugin\" must be null or a DLL name without .dll (letters, digits, _ and -)",
+    "error: trainer: multiplayer \"plugin\" needs a \"plugin\" DLL",
+    "error: cheat sync: action \"plugin\" needs trainer.plugin (the plugin DLL name)",
+    "error: cheat sync2: action \"plugin\" needs trainer.plugin (the plugin DLL name)"
+   ]
+  },
+  {
+   "name": "plugin with dll",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "trainer",
+      "plugin"
+     ],
+     "value": "x.dll"
+    }
+   ],
+   "expect": [
+    "error: trainer: \"plugin\" must be null or a DLL name without .dll (letters, digits, _ and -)"
+   ]
+  },
+  {
+   "name": "plugin null",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "trainer",
+      "plugin"
+     ],
+     "value": null
+    }
+   ],
+   "expect": [
+    "error: trainer: multiplayer \"plugin\" needs a \"plugin\" DLL",
+    "error: cheat sync: action \"plugin\" needs trainer.plugin (the plugin DLL name)",
+    "error: cheat sync2: action \"plugin\" needs trainer.plugin (the plugin DLL name)"
+   ]
+  },
+  {
+   "name": "signatures number",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "signatures"
+     ],
+     "value": 5
+    }
+   ],
+   "expect": [
+    "error: top level: \"signatures\" must be a string"
+   ]
+  },
+  {
+   "name": "values list",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "values"
+     ],
+     "value": []
+    }
+   ],
+   "expect": [
+    "error: values: must be an object",
+    "error: cheat treasury: value treasury does not exist (add it to \"values\")",
+    "error: cheat freeze_treasury: value treasury does not exist (add it to \"values\")",
+    "error: cheat add_treasury_10000: value treasury does not exist (add it to \"values\")",
+    "error: cheat add_treasury_100000: value treasury does not exist (add it to \"values\")",
+    "error: cheat gold: value gold does not exist (add it to \"values\")",
+    "error: cheat freeze_gold: value gold does not exist (add it to \"values\")",
+    "error: cheat add_gold_100: value gold does not exist (add it to \"values\")",
+    "error: cheat add_gold_1000: value gold does not exist (add it to \"values\")",
+    "error: cheat freeze_score: value score does not exist (add it to \"values\")",
+    "error: cheat god: value god does not exist (add it to \"values\")",
+    "error: cheat flag_bit: value flags does not exist (add it to \"values\")",
+    "error: cheat speed: value treasury does not exist (add it to \"values\")",
+    "error: cheat pop_slider: value population does not exist (add it to \"values\")",
+    "error: cheat set_gold: value gold does not exist (add it to \"values\")",
+    "error: cheat freeze_gold_100: value gold does not exist (add it to \"values\")",
+    "error: cheat pick_flags: value flags does not exist (add it to \"values\")"
+   ]
+  },
+  {
+   "name": "value bad type",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "values",
+      "gold",
+      "type"
+     ],
+     "value": "int"
+    }
+   ],
+   "expect": [
+    "error: value gold: \"type\" must be one of i8 u8 i16 u16 i32 u32 i64 u64 f32 f64 bool"
+   ]
+  },
+  {
+   "name": "value missing address",
+   "edits": [
+    {
+     "op": "remove",
+     "path": [
+      "values",
+      "gold",
+      "address"
+     ]
+    }
+   ],
+   "expect": [
+    "error: value gold: missing key \"address\""
+   ]
+  },
+  {
+   "name": "value empty address",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "values",
+      "gold",
+      "address"
+     ],
+     "value": ""
+    }
+   ],
+   "expect": [
+    "error: value gold: \"address\" must not be empty"
+   ]
+  },
+  {
+   "name": "value extra key",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "values",
+      "gold",
+      "note"
+     ],
+     "value": "x"
+    }
+   ],
+   "expect": [
+    "error: value gold: unknown key \"note\" (keys of your own must start with x_)"
+   ]
+  },
+  {
+   "name": "value bad name",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "values",
+      "1gold"
+     ],
+     "value": {
+      "type": "i32",
+      "address": "0"
+     }
+    }
+   ],
+   "expect": [
+    "error: value 1gold: bad name (letters, digits and _, not starting with a digit)"
+   ]
+  },
+  {
+   "name": "value not object",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "values",
+      "x"
+     ],
+     "value": "i32"
+    }
+   ],
+   "expect": [
+    "error: value x: must be an object"
+   ]
+  },
+  {
+   "name": "categories not list",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "categories"
+     ],
+     "value": {}
+    }
+   ],
+   "expect": [
+    "error: categories: must be a list",
+    "error: cheat treasury: category economy does not exist (add it to \"categories\")",
+    "error: cheat freeze_treasury: category economy does not exist (add it to \"categories\")",
+    "error: cheat add_treasury_10000: category economy does not exist (add it to \"categories\")",
+    "error: cheat add_treasury_100000: category economy does not exist (add it to \"categories\")",
+    "error: cheat gold: category economy does not exist (add it to \"categories\")",
+    "error: cheat freeze_gold: category economy does not exist (add it to \"categories\")",
+    "error: cheat add_gold_100: category economy does not exist (add it to \"categories\")",
+    "error: cheat add_gold_1000: category economy does not exist (add it to \"categories\")",
+    "error: cheat freeze_score: category general does not exist (add it to \"categories\")",
+    "error: cheat god: category misc does not exist (add it to \"categories\")",
+    "error: cheat flag_bit: category misc does not exist (add it to \"categories\")",
+    "error: cheat no_reload: category misc does not exist (add it to \"categories\")",
+    "error: cheat speed: category misc does not exist (add it to \"categories\")",
+    "error: cheat pop_slider: category misc does not exist (add it to \"categories\")",
+    "error: cheat set_gold: category misc does not exist (add it to \"categories\")",
+    "error: cheat freeze_gold_100: category misc does not exist (add it to \"categories\")",
+    "error: cheat pick_flags: category misc does not exist (add it to \"categories\")",
+    "error: cheat sync: category misc does not exist (add it to \"categories\")",
+    "error: cheat sync2: category misc does not exist (add it to \"categories\")"
+   ]
+  },
+  {
+   "name": "category bad id",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "categories",
+      0,
+      "id"
+     ],
+     "value": "Economy"
+    }
+   ],
+   "expect": [
+    "error: category Economy: \"id\" 'Economy' is not an id (lowercase letters, digits and _)",
+    "error: cheat treasury: category economy does not exist (add it to \"categories\")",
+    "error: cheat freeze_treasury: category economy does not exist (add it to \"categories\")",
+    "error: cheat add_treasury_10000: category economy does not exist (add it to \"categories\")",
+    "error: cheat add_treasury_100000: category economy does not exist (add it to \"categories\")",
+    "error: cheat gold: category economy does not exist (add it to \"categories\")",
+    "error: cheat freeze_gold: category economy does not exist (add it to \"categories\")",
+    "error: cheat add_gold_100: category economy does not exist (add it to \"categories\")",
+    "error: cheat add_gold_1000: category economy does not exist (add it to \"categories\")",
+    "warning: category Economy: no cheat uses it (the engine shows an empty section)"
+   ]
+  },
+  {
+   "name": "category missing name",
+   "edits": [
+    {
+     "op": "remove",
+     "path": [
+      "categories",
+      0,
+      "name"
+     ]
+    }
+   ],
+   "expect": [
+    "error: category economy: missing key \"name\""
+   ]
+  },
+  {
+   "name": "category not object",
+   "edits": [
+    {
+     "op": "append",
+     "path": [
+      "categories"
+     ],
+     "value": 5
+    }
+   ],
+   "expect": [
+    "error: categories[3]: must be an object"
+   ]
+  },
+  {
+   "name": "cheat missing control",
+   "edits": [
+    {
+     "op": "remove",
+     "path": [
+      "cheats",
+      "id=god",
+      "control"
+     ]
+    }
+   ],
+   "expect": [
+    "error: cheat god: missing key \"control\"",
+    "error: cheat flag_bit: requires cheat god, which is not a toggle (only toggles are on or off)"
+   ]
+  },
+  {
+   "name": "cheat bad combo",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=treasury",
+      "action"
+     ],
+     "value": "freeze"
+    }
+   ],
+   "expect": [
+    "error: cheat treasury: control number cannot use action freeze (possible: plugin, set)"
+   ]
+  },
+  {
+   "name": "cheat bad control",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=sync",
+      "control"
+     ],
+     "value": "knob"
+    }
+   ],
+   "expect": [
+    "error: cheat sync: \"control\" must be one of toggle, number, slider, button, select"
+   ]
+  },
+  {
+   "name": "freeze without value",
+   "edits": [
+    {
+     "op": "remove",
+     "path": [
+      "cheats",
+      "id=freeze_gold",
+      "value"
+     ]
+    }
+   ],
+   "expect": [
+    "error: cheat freeze_gold: missing key \"value\""
+   ]
+  },
+  {
+   "name": "patch without original",
+   "edits": [
+    {
+     "op": "remove",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "original"
+     ]
+    }
+   ],
+   "expect": [
+    "error: cheat no_reload: missing key \"original\""
+   ]
+  },
+  {
+   "name": "patch bad bytes",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "bytes"
+     ],
+     "value": "9"
+    }
+   ],
+   "expect": [
+    "error: cheat no_reload: \"bytes\" '9' is not hex bytes like \"90 90\""
+   ]
+  },
+  {
+   "name": "step zero",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=treasury",
+      "step"
+     ],
+     "value": 0
+    }
+   ],
+   "expect": [
+    "error: cheat treasury: \"step\" must be greater than 0"
+   ]
+  },
+  {
+   "name": "step text",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=treasury",
+      "step"
+     ],
+     "value": "1"
+    }
+   ],
+   "expect": [
+    "error: cheat treasury: \"step\" must be a number"
+   ]
+  },
+  {
+   "name": "min bool",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=treasury",
+      "min"
+     ],
+     "value": false
+    }
+   ],
+   "expect": [
+    "error: cheat treasury: \"min\" must be a number"
+   ]
+  },
+  {
+   "name": "mask zero",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=flag_bit",
+      "mask"
+     ],
+     "value": 0
+    }
+   ],
+   "expect": [
+    "error: cheat flag_bit: \"mask\" must be a positive integer"
+   ]
+  },
+  {
+   "name": "mask fraction",
+   "edits": [
+    {
+     "op": "set_raw",
+     "path": [
+      "cheats",
+      "id=flag_bit",
+      "mask"
+     ],
+     "text": "1.5"
+    }
+   ],
+   "expect": [
+    "error: cheat flag_bit: \"mask\" must be a positive integer"
+   ]
+  },
+  {
+   "name": "mask 1.0",
+   "edits": [
+    {
+     "op": "set_raw",
+     "path": [
+      "cheats",
+      "id=flag_bit",
+      "mask"
+     ],
+     "text": "1.0"
+    }
+   ],
+   "expect": []
+  },
+  {
+   "name": "options empty",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=pick_flags",
+      "options"
+     ],
+     "value": []
+    }
+   ],
+   "expect": [
+    "error: cheat pick_flags: \"options\" must be a non-empty list"
+   ]
+  },
+  {
+   "name": "option missing value",
+   "edits": [
+    {
+     "op": "remove",
+     "path": [
+      "cheats",
+      "id=pick_flags",
+      "options",
+      0,
+      "value"
+     ]
+    }
+   ],
+   "expect": [
+    "error: cheat pick_flags option 1: missing key \"value\""
+   ]
+  },
+  {
+   "name": "option extra key",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=pick_flags",
+      "options",
+      0,
+      "v"
+     ],
+     "value": 1
+    }
+   ],
+   "expect": [
+    "error: cheat pick_flags option 1: unknown key \"v\" (keys of your own must start with x_)"
+   ]
+  },
+  {
+   "name": "option not object",
+   "edits": [
+    {
+     "op": "append",
+     "path": [
+      "cheats",
+      "id=pick_flags",
+      "options"
+     ],
+     "value": 3
+    }
+   ],
+   "expect": [
+    "error: cheat pick_flags option 3: must be an object"
+   ]
+  },
+  {
+   "name": "requires text",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=flag_bit",
+      "requires"
+     ],
+     "value": "god"
+    }
+   ],
+   "expect": [
+    "error: cheat flag_bit: \"requires\" must be a list of cheat ids"
+   ]
+  },
+  {
+   "name": "requires twice",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=flag_bit",
+      "requires"
+     ],
+     "value": [
+      "god",
+      "god"
+     ]
+    }
+   ],
+   "expect": [
+    "error: cheat flag_bit: \"requires\" lists a cheat twice"
+   ]
+  },
+  {
+   "name": "requires empty",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=god",
+      "requires"
+     ],
+     "value": []
+    }
+   ],
+   "expect": []
+  },
+  {
+   "name": "hotkey F25",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=god",
+      "hotkey"
+     ],
+     "value": "F25"
+    }
+   ],
+   "expect": [
+    "error: cheat god: \"hotkey\" 'F25' is not a hotkey like F1, Ctrl+F2 or Shift+Num5"
+   ]
+  },
+  {
+   "name": "hotkey lowercase",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=god",
+      "hotkey"
+     ],
+     "value": "ctrl+F1"
+    }
+   ],
+   "expect": [
+    "error: cheat god: \"hotkey\" 'ctrl+F1' is not a hotkey like F1, Ctrl+F2 or Shift+Num5"
+   ]
+  },
+  {
+   "name": "hotkey empty",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=god",
+      "hotkey"
+     ],
+     "value": ""
+    }
+   ],
+   "expect": [
+    "error: cheat god: \"hotkey\" must not be empty"
+   ]
+  },
+  {
+   "name": "name trailing newline",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=god",
+      "name"
+     ],
+     "value": "God\n"
+    }
+   ],
+   "expect": [
+    "error: cheat god: \"name\" 'God\\n' is not plain printable ASCII text"
+   ]
+  },
+  {
+   "name": "description empty",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=god",
+      "description"
+     ],
+     "value": ""
+    }
+   ],
+   "expect": [
+    "error: cheat god: \"description\" must not be empty"
+   ]
+  },
+  {
+   "name": "cheat unknown key",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=god",
+      "valu"
+     ],
+     "value": "god"
+    }
+   ],
+   "expect": [
+    "error: cheat god: unknown key \"valu\" (keys of your own must start with x_)"
+   ]
+  },
+  {
+   "name": "cheat extra combo key",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=god",
+      "amount"
+     ],
+     "value": 1
+    }
+   ],
+   "expect": [
+    "error: cheat god: unknown key \"amount\" (keys of your own must start with x_)"
+   ]
+  },
+  {
+   "name": "plugin without command",
+   "edits": [
+    {
+     "op": "remove",
+     "path": [
+      "cheats",
+      "id=sync",
+      "plugin_command"
+     ]
+    }
+   ],
+   "expect": [
+    "error: cheat sync: missing key \"plugin_command\""
+   ]
+  },
+  {
+   "name": "cheat id digit",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=god",
+      "id"
+     ],
+     "value": "1god"
+    }
+   ],
+   "expect": [
+    "error: cheat 1god: \"id\" '1god' is not an id (lowercase letters, digits and _, starting with a letter)",
+    "error: cheat flag_bit: requires cheat god, which does not exist"
+   ]
+  },
+  {
+   "name": "cheats item text",
+   "edits": [
+    {
+     "op": "append",
+     "path": [
+      "cheats"
+     ],
+     "value": "god"
+    }
+   ],
+   "expect": [
+    "error: cheats[19]: must be an object"
+   ]
+  },
+  {
+   "name": "cheat no id",
+   "edits": [
+    {
+     "op": "remove",
+     "path": [
+      "cheats",
+      "id=sync2",
+      "id"
+     ]
+    }
+   ],
+   "expect": [
+    "error: cheats[18]: missing key \"id\""
+   ]
+  },
+  {
+   "name": "duplicate cheat id",
+   "edits": [
+    {
+     "op": "append",
+     "path": [
+      "cheats"
+     ],
+     "value": {
+      "id": "god",
+      "name": "God 2",
+      "category": "misc",
+      "control": "toggle",
+      "action": "set",
+      "value": "god",
+      "on": 1,
+      "off": 0
+     }
+    }
+   ],
+   "expect": [
+    "error: cheat god: id is used twice"
+   ]
+  },
+  {
+   "name": "duplicate category id",
+   "edits": [
+    {
+     "op": "append",
+     "path": [
+      "categories"
+     ],
+     "value": {
+      "id": "misc",
+      "name": "Misc 2"
+     }
+    }
+   ],
+   "expect": [
+    "error: category misc: id is used twice"
+   ]
+  },
+  {
+   "name": "unknown category",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=god",
+      "category"
+     ],
+     "value": "cars"
+    }
+   ],
+   "expect": [
+    "error: cheat god: category cars does not exist (add it to \"categories\")"
+   ]
+  },
+  {
+   "name": "unknown value",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=freeze_gold",
+      "value"
+     ],
+     "value": "golds"
+    }
+   ],
+   "expect": [
+    "error: cheat freeze_gold: value golds does not exist (add it to \"values\")"
+   ]
+  },
+  {
+   "name": "requires missing",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=flag_bit",
+      "requires"
+     ],
+     "value": [
+      "nothing"
+     ]
+    }
+   ],
+   "expect": [
+    "error: cheat flag_bit: requires cheat nothing, which does not exist"
+   ]
+  },
+  {
+   "name": "requires non toggle",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=flag_bit",
+      "requires"
+     ],
+     "value": [
+      "treasury"
+     ]
+    }
+   ],
+   "expect": [
+    "error: cheat flag_bit: requires cheat treasury, which is not a toggle (only toggles are on or off)"
+   ]
+  },
+  {
+   "name": "requires itself",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=god",
+      "requires"
+     ],
+     "value": [
+      "god"
+     ]
+    }
+   ],
+   "expect": [
+    "error: cheat god: requires itself"
+   ]
+  },
+  {
+   "name": "requires cycle",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=god",
+      "requires"
+     ],
+     "value": [
+      "flag_bit"
+     ]
+    }
+   ],
+   "expect": [
+    "error: cheat god: \"requires\" forms a cycle: god -> flag_bit -> god"
+   ]
+  },
+  {
+   "name": "min greater than max",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=treasury",
+      "min"
+     ],
+     "value": 10
+    },
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=treasury",
+      "max"
+     ],
+     "value": 5
+    }
+   ],
+   "expect": [
+    "error: cheat treasury: min 10 is greater than max 5"
+   ]
+  },
+  {
+   "name": "multiply min greater",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=speed",
+      "min"
+     ],
+     "value": 10
+    },
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=speed",
+      "max"
+     ],
+     "value": 5
+    }
+   ],
+   "expect": [
+    "error: cheat speed: min 10 is greater than max 5"
+   ]
+  },
+  {
+   "name": "max out of i32",
+   "edits": [
+    {
+     "op": "set_raw",
+     "path": [
+      "cheats",
+      "id=gold",
+      "max"
+     ],
+     "text": "1e10"
+    }
+   ],
+   "expect": [
+    "error: cheat gold: max 1e10 is out of range for i32 (-2147483648..2147483647)"
+   ]
+  },
+  {
+   "name": "max int out of i32",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=gold",
+      "max"
+     ],
+     "value": 2147483648
+    }
+   ],
+   "expect": [
+    "error: cheat gold: max 2147483648 is out of range for i32 (-2147483648..2147483647)"
+   ]
+  },
+  {
+   "name": "step fraction",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=gold",
+      "step"
+     ],
+     "value": 0.5
+    }
+   ],
+   "expect": [
+    "error: cheat gold: step 0.5 has a fraction, but i32 is an integer type"
+   ]
+  },
+  {
+   "name": "to fraction",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=set_gold",
+      "to"
+     ],
+     "value": 2.5
+    }
+   ],
+   "expect": [
+    "error: cheat set_gold: to 2.5 has a fraction, but i32 is an integer type"
+   ]
+  },
+  {
+   "name": "on out of bool",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=god",
+      "on"
+     ],
+     "value": 2
+    }
+   ],
+   "expect": [
+    "error: cheat god: on 2 is out of range for bool (0..1)"
+   ]
+  },
+  {
+   "name": "option out of u8",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=pick_flags",
+      "options",
+      1,
+      "value"
+     ],
+     "value": 256
+    }
+   ],
+   "expect": [
+    "error: cheat pick_flags: option 2 value 256 is out of range for u8 (0..255)"
+   ]
+  },
+  {
+   "name": "option name twice",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=pick_flags",
+      "options",
+      1,
+      "name"
+     ],
+     "value": "None"
+    }
+   ],
+   "expect": [
+    "error: cheat pick_flags: option name 'None' is used twice"
+   ]
+  },
+  {
+   "name": "mask too wide",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=flag_bit",
+      "mask"
+     ],
+     "value": 256
+    }
+   ],
+   "expect": [
+    "error: cheat flag_bit: mask 0x100 does not fit in u8"
+   ]
+  },
+  {
+   "name": "bits on float",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=flag_bit",
+      "value"
+     ],
+     "value": "treasury"
+    }
+   ],
+   "expect": [
+    "error: cheat flag_bit: action bits needs an integer value; treasury is f64"
+   ]
+  },
+  {
+   "name": "amount fraction",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=add_gold_100",
+      "amount"
+     ],
+     "value": 1.5
+    }
+   ],
+   "expect": [
+    "error: cheat add_gold_100: amount 1.5 has a fraction, but i32 is an integer type"
+   ]
+  },
+  {
+   "name": "amount zero",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=add_gold_100",
+      "amount"
+     ],
+     "value": 0
+    }
+   ],
+   "expect": [
+    "warning: cheat add_gold_100: amount 0 does nothing"
+   ]
+  },
+  {
+   "name": "amount too big",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=add_gold_100",
+      "amount"
+     ],
+     "value": 4294967296
+    }
+   ],
+   "expect": [
+    "error: cheat add_gold_100: amount 4294967296 is out of range for i32"
+   ]
+  },
+  {
+   "name": "amount negative ok",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=add_gold_100",
+      "amount"
+     ],
+     "value": -4294967295
+    }
+   ],
+   "expect": []
+  },
+  {
+   "name": "add on bool",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=add_gold_100",
+      "value"
+     ],
+     "value": "god"
+    }
+   ],
+   "expect": [
+    "error: cheat add_gold_100: action add does not work on the bool value god"
+   ]
+  },
+  {
+   "name": "slider on bool",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=pop_slider",
+      "value"
+     ],
+     "value": "god"
+    }
+   ],
+   "expect": [
+    "error: cheat pop_slider: a slider does not work on the bool value god"
+   ]
+  },
+  {
+   "name": "duplicate hotkey",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=set_gold",
+      "hotkey"
+     ],
+     "value": "Ctrl+F5"
+    }
+   ],
+   "expect": [
+    "error: cheat set_gold: hotkey Ctrl+F5 is also used by cheat god"
+   ]
+  },
+  {
+   "name": "duplicate hotkey other order",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=god",
+      "hotkey"
+     ],
+     "value": "Shift+Ctrl+F7"
+    },
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=set_gold",
+      "hotkey"
+     ],
+     "value": "Ctrl+Shift+F7"
+    }
+   ],
+   "expect": [
+    "error: cheat set_gold: hotkey Ctrl+Shift+F7 is also used by cheat god"
+   ]
+  },
+  {
+   "name": "repeated modifier",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=set_gold",
+      "hotkey"
+     ],
+     "value": "Ctrl+Ctrl+F6"
+    }
+   ],
+   "expect": [
+    "error: cheat set_gold: hotkey Ctrl+Ctrl+F6 repeats a modifier"
+   ]
+  },
+  {
+   "name": "site is a value sig",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "site"
+     ],
+     "value": "game_off_world"
+    }
+   ],
+   "expect": [
+    "error: cheat no_reload: site game_off_world is a kind = value signature; a patch site needs kind = address"
+   ]
+  },
+  {
+   "name": "site missing",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "site"
+     ],
+     "value": "nowhere"
+    }
+   ],
+   "expect": [
+    "error: cheat no_reload: site nowhere is not in the sigs.ini file"
+   ]
+  },
+  {
+   "name": "bytes length",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "bytes"
+     ],
+     "value": "90"
+    }
+   ],
+   "expect": [
+    "error: cheat no_reload: \"bytes\" and \"original\" must have the same length"
+   ]
+  },
+  {
+   "name": "no trainer plugin",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "trainer",
+      "plugin"
+     ],
+     "value": null
+    },
+    {
+     "op": "set",
+     "path": [
+      "trainer",
+      "multiplayer"
+     ],
+     "value": "local"
+    }
+   ],
+   "expect": [
+    "error: cheat sync: action \"plugin\" needs trainer.plugin (the plugin DLL name)",
+    "error: cheat sync2: action \"plugin\" needs trainer.plugin (the plugin DLL name)"
+   ]
+  },
+  {
+   "name": "plugin policy without plugin",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "trainer",
+      "plugin"
+     ],
+     "value": null
+    }
+   ],
+   "expect": [
+    "error: trainer: multiplayer \"plugin\" needs a \"plugin\" DLL",
+    "error: cheat sync: action \"plugin\" needs trainer.plugin (the plugin DLL name)",
+    "error: cheat sync2: action \"plugin\" needs trainer.plugin (the plugin DLL name)"
+   ]
+  },
+  {
+   "name": "refers to itself",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "values",
+      "gold",
+      "address"
+     ],
+     "value": "[[[g_game] + game_off_world] + world_off_countries] + ${gold}"
+    }
+   ],
+   "expect": [
+    "error: value gold: address refers to itself (${gold})"
+   ]
+  },
+  {
+   "name": "value cycle",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "values",
+      "a"
+     ],
+     "value": {
+      "type": "i32",
+      "address": "${b}"
+     }
+    },
+    {
+     "op": "set",
+     "path": [
+      "values",
+      "b"
+     ],
+     "value": {
+      "type": "i32",
+      "address": "${a}"
+     }
+    }
+   ],
+   "expect": [
+    "error: value a: ${} references form a cycle: a -> b -> a"
+   ]
+  },
+  {
+   "name": "value cycle of three",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "values",
+      "a"
+     ],
+     "value": {
+      "type": "i32",
+      "address": "${b} + 1"
+     }
+    },
+    {
+     "op": "set",
+     "path": [
+      "values",
+      "b"
+     ],
+     "value": {
+      "type": "i32",
+      "address": "${c}"
+     }
+    },
+    {
+     "op": "set",
+     "path": [
+      "values",
+      "c"
+     ],
+     "value": {
+      "type": "i32",
+      "address": "2 * ${a}"
+     }
+    }
+   ],
+   "expect": [
+    "error: value a: ${} references form a cycle: a -> b -> c -> a"
+   ]
+  },
+  {
+   "name": "ref to missing value",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "values",
+      "gold",
+      "address"
+     ],
+     "value": "[[[g_game] + game_off_world] + world_off_countries] + ${nothing}"
+    }
+   ],
+   "expect": [
+    "error: value gold: address uses ${nothing}, but there is no value nothing"
+   ]
+  },
+  {
+   "name": "ref to float value",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "values",
+      "gold",
+      "address"
+     ],
+     "value": "[[[g_game] + game_off_world] + world_off_countries] + ${treasury}"
+    }
+   ],
+   "expect": [
+    "error: value gold: address uses ${treasury}, a f64 value; ${} needs an integer type"
+   ]
+  },
+  {
+   "name": "unknown signature",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "values",
+      "gold",
+      "address"
+     ],
+     "value": "[[[g_game] + game_off_world] + world_off_countries] + no_such_sig"
+    }
+   ],
+   "expect": [
+    "error: value gold: signature no_such_sig is not in the sigs.ini file"
+   ]
+  },
+  {
+   "name": "signature case",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "values",
+      "gold",
+      "address"
+     ],
+     "value": "[[[G_GAME] + game_off_world] + world_off_countries] + 4"
+    }
+   ],
+   "expect": [
+    "warning: value gold: signature G_GAME is spelled g_game in the sigs.ini file"
+   ]
+  },
+  {
+   "name": "address incomplete",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "values",
+      "gold",
+      "address"
+     ],
+     "value": "[[[g_game] + game_off_world] + world_off_countries] + "
+    }
+   ],
+   "expect": [
+    "error: value gold: address: incomplete expression: a number, name or [ ... ] is missing at the end"
+   ]
+  },
+  {
+   "name": "address bracket",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "values",
+      "gold",
+      "address"
+     ],
+     "value": "[g_game"
+    }
+   ],
+   "expect": [
+    "error: value gold: address: expected ']' at the end"
+   ]
+  },
+  {
+   "name": "unused category",
+   "edits": [
+    {
+     "op": "append",
+     "path": [
+      "categories"
+     ],
+     "value": {
+      "id": "empty",
+      "name": "Empty"
+     }
+    }
+   ],
+   "expect": [
+    "warning: category empty: no cheat uses it (the engine shows an empty section)"
+   ]
+  },
+  {
+   "name": "big ints",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "values",
+      "big"
+     ],
+     "value": {
+      "type": "u64",
+      "address": "target.exe + 8"
+     }
+    },
+    {
+     "op": "append",
+     "path": [
+      "cheats"
+     ],
+     "value": {
+      "id": "big_set",
+      "name": "Big",
+      "category": "misc",
+      "control": "button",
+      "action": "set",
+      "value": "big",
+      "to": 18446744073709551615
+     }
+    },
+    {
+     "op": "append",
+     "path": [
+      "cheats"
+     ],
+     "value": {
+      "id": "big_bad",
+      "name": "Big bad",
+      "category": "misc",
+      "control": "button",
+      "action": "set",
+      "value": "big",
+      "to": 18446744073709551616
+     }
+    },
+    {
+     "op": "append",
+     "path": [
+      "cheats"
+     ],
+     "value": {
+      "id": "big_neg",
+      "name": "Big neg",
+      "category": "misc",
+      "control": "button",
+      "action": "set",
+      "value": "big",
+      "to": -1
+     }
+    }
+   ],
+   "expect": [
+    "error: cheat big_bad: to 18446744073709551616 is out of range for u64 (0..18446744073709551615)",
+    "error: cheat big_neg: to -1 is out of range for u64 (0..18446744073709551615)"
+   ]
+  },
+  {
+   "name": "i64 bounds",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "values",
+      "s64"
+     ],
+     "value": {
+      "type": "i64",
+      "address": "target.exe + 8"
+     }
+    },
+    {
+     "op": "append",
+     "path": [
+      "cheats"
+     ],
+     "value": {
+      "id": "s_lo",
+      "name": "Lo",
+      "category": "misc",
+      "control": "button",
+      "action": "set",
+      "value": "s64",
+      "to": -9223372036854775808
+     }
+    },
+    {
+     "op": "append",
+     "path": [
+      "cheats"
+     ],
+     "value": {
+      "id": "s_hi",
+      "name": "Hi",
+      "category": "misc",
+      "control": "button",
+      "action": "set",
+      "value": "s64",
+      "to": 9223372036854775808
+     }
+    },
+    {
+     "op": "append_raw",
+     "path": [
+      "cheats"
+     ],
+     "text": "{\"id\": \"s_f\", \"name\": \"F\", \"category\": \"misc\", \"control\": \"button\", \"action\": \"set\", \"value\": \"s64\", \"to\": 9.3e18}"
+    }
+   ],
+   "expect": [
+    "error: cheat s_hi: to 9223372036854775808 is out of range for i64 (-9223372036854775808..9223372036854775807)",
+    "error: cheat s_f: to 9.3e18 is out of range for i64 (-9223372036854775808..9223372036854775807)"
+   ]
+  }
+ ]
+}

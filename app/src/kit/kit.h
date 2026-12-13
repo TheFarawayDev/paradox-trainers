@@ -1,0 +1,136 @@
+// Paradox UI kit for the app: theme (fonts, palette, token-based ImGui style) and the widgets the
+// trainer window is built from. Adapted from the Supreme Ruler 2030 trainer's kit
+// (supremeruler2030/src/ui: ui.h, theme.cpp, widgets.cpp) without its game, config and logging
+// dependencies.
+//
+// ---------------------------------------------------------------------------------------------
+// LAYOUT SYSTEM (all values are logical px; w::Px() converts to screen px at the current scale)
+//
+//   Grid      4 px base. Spacing tokens: 4, 8, 12, 16, 24, 32 (tok::kSpace1..kSpace8).
+//   Controls  ONE height for every single-line control (buttons, inputs, combos, sliders,
+//             toggles) = ControlH() (32). Text next to controls is vertically centred on them.
+//   Cards     BeginCard/EndCard: surface panel, 1 px border, radius 6, padding 16 on all sides.
+//             Gap between cards 16. Card title row is 20 tall, 12 below it.
+//   Radius    6 for cards, controls, popups; 4 for badges and key chips.
+//   Fonts     body 15, bodyBold 15, small 13, heading 18, title 24, mono 14, monoSmall 12.
+//   Icons     Drawn with ImDrawList (DrawIcon), never unicode symbols. Text is plain ASCII.
+// ---------------------------------------------------------------------------------------------
+#pragma once
+#include <cfloat>
+#include <cstdint>
+#include <string>
+
+#include "imgui.h"
+
+namespace paradox::ui {
+
+namespace theme {
+struct Fonts {
+    ImFont* body = nullptr;       // Segoe UI 15px
+    ImFont* bodyBold = nullptr;   // Segoe UI Semibold 15px
+    ImFont* smallText = nullptr;     // Segoe UI 13px
+    ImFont* brand = nullptr;      // Segoe UI Semibold 16px
+    ImFont* heading = nullptr;    // Segoe UI Semibold 18px
+    ImFont* title = nullptr;      // Segoe UI Semibold 24px
+    ImFont* mono = nullptr;       // Consolas 14px
+    ImFont* monoSmall = nullptr;  // Consolas 12px
+};
+// Loads the fonts from %WINDIR%\Fonts at 'scale' (DPI scale, 1 = 96 dpi) and applies the style.
+// May be called again when the DPI changes; the renderer must rebuild its font texture after it.
+void Setup(float scale);
+const Fonts& F();
+float Scale();
+
+ImVec4 Bg();        // window background
+ImVec4 Surface();   // cards
+ImVec4 Surface2();  // inputs, raised elements
+ImVec4 Border();
+ImVec4 RowLine();   // hairline between rows inside a card
+ImVec4 Text();
+ImVec4 TextMuted();
+ImVec4 TextDim();
+ImVec4 Accent();    // signal amber: primary action, focus, toggles on
+ImVec4 Good();
+ImVec4 Warn();
+ImVec4 Bad();
+ImVec4 Info();
+}  // namespace theme
+
+namespace w {
+
+namespace tok {
+inline constexpr float kSpace1 = 4.0f, kSpace2 = 8.0f, kSpace3 = 12.0f, kSpace4 = 16.0f, kSpace6 = 24.0f, kSpace8 = 32.0f;
+inline constexpr float kControlH = 32.0f;
+inline constexpr float kCardPad = 16.0f;
+inline constexpr float kCardGap = 16.0f;
+inline constexpr float kRowGap = 8.0f;
+inline constexpr float kRadius = 6.0f;
+inline constexpr float kRadiusSm = 4.0f;
+inline constexpr float kIconBox = 16.0f;
+inline constexpr float kStroke = 1.5f;
+}  // namespace tok
+
+float Px(float logical);   // logical px -> screen px (rounded)
+float ControlH();
+float Pad();
+float Gap();
+float GapSm();
+float Radius();
+float RadiusSm();
+float Stroke();
+
+// ---------------------------------------------------------------- colours / text helpers
+ImVec4 Alpha(ImVec4 c, float a);
+ImVec4 Mix(ImVec4 a, ImVec4 b, float t);
+ImU32 Col(ImVec4 c);                     // applies the style alpha (disabled state)
+float FontPx(ImFont* f);
+float TextW(ImFont* f, const char* text, const char* end = nullptr);
+// Cuts text at the end to fit maxW ("Treasury of the..."); *clipped tells whether it was cut.
+std::string EndEllipsis(ImFont* f, const char* text, float maxW, bool* clipped = nullptr);
+// "head...tail" (keeps the end of file names).
+std::string MiddleEllipsis(ImFont* f, const char* text, float maxW);
+// Draws text clipped with an ellipsis into [x, x + maxW]; returns true when it was cut.
+bool DrawTextFit(ImDrawList* dl, ImFont* f, ImVec2 pos, ImVec4 color, const char* text, float maxW);
+// Tooltip with wrapped text (ImGui::SetTooltip does not wrap).
+void Tooltip(const char* text);
+
+// ---------------------------------------------------------------- structure
+bool BeginCard(const char* id, ImVec2 size = ImVec2(0, 0));   // always call EndCard
+void EndCard();
+// Title row (20 tall) with an optional muted hint after the title, 12 below it.
+void CardHeader(const char* title, const char* hint = nullptr);
+void StatusDot(ImDrawList* dl, ImVec2 center, ImVec4 color, float radius = 4.0f);
+// Tinted label, 20 px tall, drawn at 'pos' (top-left); returns its width.
+float BadgeAt(ImDrawList* dl, ImVec2 pos, const char* text, ImVec4 color);
+float BadgeW(const char* text);
+void BrandMarkAt(ImDrawList* dl, ImVec2 p, float size);
+void EmptyState(const char* title, const char* body);
+
+// ---------------------------------------------------------------- icons
+enum class Icon : uint8_t { ChevronDown, ChevronUp, Close, Check, Plus, Info, Alert, Folder };
+void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 center, ImU32 color, float size = 0.0f);
+
+// ---------------------------------------------------------------- buttons and inputs
+enum class ButtonKind : uint8_t { Secondary, Primary, Danger, Ghost };
+float ButtonW(const char* label);        // natural width of a kit button (at least ControlH)
+bool Button(const char* label, ButtonKind kind = ButtonKind::Secondary, ImVec2 size = ImVec2(0, 0));
+// Switch, ControlH tall, 40 px wide track; returns true when clicked (the caller flips the state).
+float ToggleW();
+bool Toggle(const char* id, bool on);
+// Slim track + knob of the given width. Returns true while the value changes; *released is set
+// on the frame the drag ends.
+bool SliderTrack(const char* id, double* v, double min, double max, double step, float width, bool* released);
+// Combo styled like the inputs; pair with EndCombo(). Width = SetNextItemWidth.
+bool BeginCombo(const char* id, const char* preview, bool previewMuted = false);
+void EndCombo();
+bool ComboItem(const char* label, bool selected);
+
+// ---------------------------------------------------------------- dialogs
+enum class DialogResult : uint8_t { None, Cancel, Confirm };
+bool BeginDialog(const char* id, const char* title, float width = 0.0f);
+void DialogText(const char* text);
+DialogResult DialogActions(const char* confirmLabel, ButtonKind kind = ButtonKind::Primary, const char* cancelLabel = "Cancel");
+void EndDialog();
+
+}  // namespace w
+}  // namespace paradox::ui

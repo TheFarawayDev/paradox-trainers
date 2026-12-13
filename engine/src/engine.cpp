@@ -1,0 +1,1250 @@
+// The engine: see paradox/engine.h for the API, the threading model and the safety rules.
+#include "paradox/engine.h"
+
+#include <windows.h>
+#include <tlhelp32.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <condition_variable>
+#include <cstring>
+#include <deque>
+#include <map>
+#include <mutex>
+#include <thread>
+
+#include "paradox/hotkeys.h"
+#include "paradox/process.h"
+#include "util.h"
+
+namespace paradox {
+
+using detail::format;
+using Clock = std::chrono::steady_clock;
+
+const char* engineStateName(EngineState s)
+{
+    switch (s) {
+    case EngineState::Stopped: return "stopped";
+    case EngineState::BadFile: return "bad file";
+    case EngineState::Waiting: return "waiting";
+    case EngineState::Attached: return "attached";
+    case EngineState::Refused: return "refused";
+    case EngineState::Detached: return "detached";
+    }
+    return "?";
+}
+
+namespace {
+
+bool processExists(uint32_t pid)   // Toolhelp snapshot: does not open the process
+{
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snap == INVALID_HANDLE_VALUE) return false;
+    PROCESSENTRY32W pe{};
+    pe.dwSize = sizeof pe;
+    bool found = false;
+    if (Process32FirstW(snap, &pe)) {
+        do {
+            if (pe.th32ProcessID == pid) { found = true; break; }
+        } while (Process32NextW(snap, &pe));
+    }
+    CloseHandle(snap);
+    return found;
+}
+
+std::string bytesText(const std::vector<uint8_t>& b)
+{
+    std::string out;
+    for (size_t i = 0; i < b.size(); ++i) out += format(i ? " %02X" : "%02X", b[i]);
+    return out;
+}
+
+double clampD(double v, double lo, double hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+}  // namespace
+
+// ============================================================================ Impl
+struct Engine::Impl {
+    struct Session {
+        Process proc;
+        ModuleInfo module;
+        std::vector<ModuleInfo> modules;
+        ModuleImage image;
+        std::map<std::string, SigResult> sigs;   // by lower-case name
+        BuildCheck build = BuildCheck::Unknown;
+        std::string buildLabel;
+        uint32_t timestamp = 0, sizeOfImage = 0;
+        std::string exePath;
+    };
+
+    struct CheatRt {
+        bool on = false;
+        Scalar frozen;
+        int selected = -1;
+        std::optional<double> controlValue;
+        std::string lastError;
+        bool available = false;
+        std::string reason;
+        std::string hotkey;
+        std::string hotkeyStatus = "off";
+        int hotkeyId = 0;
+    };
+
+    explicit Impl(EngineOptions o) : opt(std::move(o)), file(std::make_unique<CheatFile>()) {}
+
+    EngineOptions opt;
+    std::unique_ptr<CheatFile> file;
+    std::vector<Problem> fileProblems;
+    bool fileOk = false;
+    std::map<std::string, ValueResolver::Def> defs;
+    std::vector<std::pair<std::string, std::vector<std::string>>> usedSigs;   // name -> users
+
+    mutable std::mutex mu;
+    std::condition_variable cv;
+    std::thread thread;
+    bool started = false;
+    bool stopping = false;
+
+    EngineState state = EngineState::Stopped;
+    std::string message;
+    uint32_t targetPid = 0;
+    bool wantAttach = true;
+    uint32_t refusedPid = 0;
+    std::string refusedWhy;
+    std::string antiCheat;
+    int attachCount = 0;
+    bool onlineSession = false;
+    uint64_t revision = 1;
+    std::deque<std::string> log;
+    Clock::time_point lastSearch{}, lastSafety{}, lastRefresh{};
+    uint64_t attachGeneration = 0;   // bumps on setTargetPid/detach so a stale attach is dropped
+
+    std::unique_ptr<Session> session;
+    std::vector<SignatureState> sigStates;
+    std::vector<CheatRt> rt;
+
+    std::mutex hkMu;   // serialises hotkey registration (never held with 'mu' while calling the manager)
+    HotkeyManager hotkeys;
+
+    // ------------------------------------------------------------------ helpers (mu held)
+    void bump() { ++revision; }
+
+    void addLog(const std::string& msg)
+    {
+        SYSTEMTIME t;
+        GetLocalTime(&t);
+        log.push_back(format("%02u:%02u:%02u %s", t.wHour, t.wMinute, t.wSecond, msg.c_str()));
+        while (log.size() > 200) log.pop_front();
+        bump();
+    }
+
+    void setState(EngineState s, const std::string& msg)
+    {
+        if (state != s || message != msg) {
+            state = s;
+            message = msg;
+            bump();
+        }
+    }
+
+    bool blocked() const { return onlineSession && file->trainer.multiplayer == Multiplayer::Blocked; }
+
+    int cheatIndex(const std::string& id) const
+    {
+        for (size_t i = 0; i < file->cheats.size(); ++i)
+            if (file->cheats[i].id == id) return static_cast<int>(i);
+        return -1;
+    }
+
+    const SigResult* findSig(const std::string& name) const
+    {
+        if (!session) return nullptr;
+        auto it = session->sigs.find(detail::lower(name));
+        return it == session->sigs.end() ? nullptr : &it->second;
+    }
+
+    uint64_t sigValue(const std::string& name) const
+    {
+        const SigResult* r = findSig(name);
+        if (!r) throw ExprError("signature " + name + " is not in the sigs.ini file");
+        if (!r->ok())
+            throw ExprError("signature " + name + ": " + sigStatusName(r->status) + (r->error.empty() ? "" : " (" + r->error + ")"));
+        return r->result;
+    }
+
+    uint64_t moduleBase(const std::string& name)
+    {
+        for (const ModuleInfo& m : session->modules)
+            if (detail::iequals(m.name, name)) return m.base;
+        session->modules = session->proc.modules();   // a module may have loaded since the attach
+        for (const ModuleInfo& m : session->modules)
+            if (detail::iequals(m.name, name)) return m.base;
+        throw ExprError("module " + name + " is not loaded");
+    }
+
+    ValueResolver resolver()
+    {
+        return ValueResolver(
+            &defs, [this](const std::string& n) { return sigValue(n); },
+            [this](const std::string& n) { return moduleBase(n); },
+            [this](uint64_t a, void* out, size_t n) { return session && session->proc.read(a, out, n); });
+    }
+
+    std::string notAttachedReason() const
+    {
+        switch (state) {
+        case EngineState::Stopped: return "the engine is stopped";
+        case EngineState::BadFile: return "the cheat file has errors";
+        case EngineState::Waiting: return "the game is not running (waiting for " + file->game.process + ")";
+        case EngineState::Refused: return message;
+        case EngineState::Detached: return "detached from the game";
+        case EngineState::Attached: return "";
+        }
+        return "";
+    }
+
+    // Why a cheat cannot be used right now ("" = available).
+    std::string cheatReason(const Cheat& c, ValueResolver& res)
+    {
+        if (state != EngineState::Attached || !session) return notAttachedReason();
+        if (blocked()) return "an online session is running: cheats are off while the game is online (multiplayer: blocked)";
+        if (c.action == Action::Plugin)
+            return "plugin required: needs the game plugin \"" + file->trainer.plugin + "\" (plugins come in a later version)";
+        if (c.action == Action::Patch) {
+            const SigResult* r = findSig(c.site);
+            if (!r) return "signature " + c.site + " is not in the sigs.ini file";
+            if (!r->ok()) return "signature " + c.site + ": " + sigStatusName(r->status) + (r->error.empty() ? "" : " (" + r->error + ")");
+            std::vector<uint8_t> have(c.original.size());
+            if (!session->proc.read(r->result, have.data(), have.size()))
+                return "cannot read the patch site " + c.site + " at " + hexAddr(r->result);
+            if (have != c.original && have != c.bytes)
+                return "the code at " + c.site + " is not the original (found " + bytesText(have) + ", expected " +
+                       bytesText(c.original) + "); the game version may differ";
+            return "";
+        }
+        try {
+            res.read(c.value);
+        } catch (const ExprError& e) {
+            return "value " + c.value + ": " + e.what();
+        }
+        return "";
+    }
+
+    void refreshAvailability()
+    {
+        ValueResolver res = resolver();
+        for (size_t i = 0; i < file->cheats.size(); ++i) {
+            const std::string why = cheatReason(file->cheats[i], res);
+            CheatRt& r = rt[i];
+            if (r.reason != why || r.available != why.empty()) {
+                r.reason = why;
+                r.available = why.empty();
+                bump();
+            }
+        }
+    }
+
+    bool ensureWrite(std::string& err)
+    {
+        if (!session) { err = "not attached"; return false; }
+        if (session->proc.canWrite()) return true;
+        if (!session->proc.enableWrite(err)) return false;
+        addLog("opened the game for writing");
+        return true;
+    }
+
+    bool valueAddress(const std::string& name, uint64_t& addr, ValueType& type, std::string& err)
+    {
+        auto it = defs.find(name);
+        if (it == defs.end()) { err = "no value " + name; return false; }
+        type = it->second.type;
+        try {
+            ValueResolver res = resolver();
+            addr = res.address(name);
+        } catch (const ExprError& e) {
+            err = "value " + name + ": " + e.what();
+            return false;
+        }
+        return true;
+    }
+
+    bool readScalar(const std::string& name, Scalar& out, ValueType& type, uint64_t& addr, std::string& err)
+    {
+        if (!valueAddress(name, addr, type, err)) return false;
+        if (!session->proc.readValue(addr, type, out)) {
+            err = format("cannot read %s at %s", typeName(type), hexAddr(addr).c_str());
+            return false;
+        }
+        return true;
+    }
+
+    bool writeScalar(const std::string& name, const Scalar& v, Scalar* stored, std::string& err)
+    {
+        uint64_t addr = 0;
+        ValueType type{};
+        if (!valueAddress(name, addr, type, err)) return false;
+        if (!ensureWrite(err)) return false;
+        if (!session->proc.writeValue(addr, type, v, stored)) {
+            err = format("cannot write %s at %s", typeName(type), hexAddr(addr).c_str());
+            return false;
+        }
+        return true;
+    }
+
+    bool writeRaw(const std::string& name, uint64_t bits, std::string& err)
+    {
+        uint64_t addr = 0;
+        ValueType type{};
+        if (!valueAddress(name, addr, type, err)) return false;
+        if (!ensureWrite(err)) return false;
+        if (!session->proc.write(addr, &bits, typeSize(type))) {
+            err = format("cannot write %s at %s", typeName(type), hexAddr(addr).c_str());
+            return false;
+        }
+        return true;
+    }
+
+    CommandResult result(int idx, bool ok, const std::string& msg)
+    {
+        if (idx >= 0) {
+            const std::string want = ok ? "" : msg;
+            if (rt[static_cast<size_t>(idx)].lastError != want) {
+                rt[static_cast<size_t>(idx)].lastError = want;
+                bump();
+            }
+        }
+        if (!ok && idx >= 0) addLog(file->cheats[static_cast<size_t>(idx)].id + ": " + msg);
+        return {ok, msg};
+    }
+
+    // Common checks of every command. Returns the cheat index or -1 with 'res' filled.
+    int prepare(const std::string& id, CommandResult& res)
+    {
+        const int idx = cheatIndex(id);
+        if (idx < 0) { res = {false, "no cheat " + id}; return -1; }
+        const Cheat& c = file->cheats[static_cast<size_t>(idx)];
+        ValueResolver r = resolver();
+        const std::string why = cheatReason(c, r);
+        if (!why.empty()) { res = result(idx, false, why); return -1; }
+        return idx;
+    }
+
+    // ------------------------------------------------------------------ patches
+    bool readSite(const Cheat& c, uint64_t& at, std::vector<uint8_t>& have, std::string& err)
+    {
+        const SigResult* r = findSig(c.site);
+        if (!r || !r->ok()) { err = "signature " + c.site + " is not resolved"; return false; }
+        at = r->result;
+        have.assign(c.original.size(), 0);
+        if (!session->proc.read(at, have.data(), have.size())) {
+            err = "cannot read the patch site at " + hexAddr(at);
+            return false;
+        }
+        return true;
+    }
+
+    bool applyPatch(const Cheat& c, bool on, std::string& msg)
+    {
+        uint64_t at = 0;
+        std::vector<uint8_t> have;
+        if (!readSite(c, at, have, msg)) return false;
+        const std::vector<uint8_t>& want = on ? c.bytes : c.original;
+        const std::vector<uint8_t>& from = on ? c.original : c.bytes;
+        if (have == want) { msg = on ? "already patched" : "already original"; return true; }
+        if (have != from) {
+            msg = "the code at " + c.site + " is " + bytesText(have) + ", expected " + bytesText(from) + "; not changed";
+            return false;
+        }
+        if (!ensureWrite(msg)) return false;
+        if (!session->proc.writeCode(at, want.data(), want.size(), msg)) return false;
+        std::vector<uint8_t> check(want.size());
+        if (!session->proc.read(at, check.data(), check.size()) || check != want) {
+            msg = "the patch did not stick at " + hexAddr(at);
+            return false;
+        }
+        msg = on ? "patched " + c.site : "restored " + c.site;
+        return true;
+    }
+
+    // ------------------------------------------------------------------ toggles
+    CommandResult toggleLocked(int idx, bool on)
+    {
+        const Cheat& c = file->cheats[static_cast<size_t>(idx)];
+        CheatRt& r = rt[static_cast<size_t>(idx)];
+        if (c.control != Control::Toggle) return result(idx, false, c.id + " is not a toggle");
+        if (r.on == on) return result(idx, true, on ? "already on" : "already off");
+        if (on) {
+            for (const std::string& req : c.requiredCheats) {
+                const int ri = cheatIndex(req);
+                if (ri >= 0 && !rt[static_cast<size_t>(ri)].on)
+                    return result(idx, false, "turn on \"" + file->cheats[static_cast<size_t>(ri)].name + "\" first");
+            }
+        } else {
+            for (size_t i = 0; i < file->cheats.size(); ++i) {
+                const auto& reqs = file->cheats[i].requiredCheats;
+                if (rt[i].on && std::find(reqs.begin(), reqs.end(), c.id) != reqs.end()) toggleLocked(static_cast<int>(i), false);
+            }
+        }
+        std::string err;
+        switch (c.action) {
+        case Action::Freeze: {
+            if (on) {
+                Scalar v;
+                if (!c.to.isNull()) {
+                    v = jsonToScalar(c.to);
+                    Scalar stored;
+                    if (!writeScalar(c.value, v, &stored, err)) return result(idx, false, err);
+                    v = stored;
+                } else {
+                    ValueType t{};
+                    uint64_t a = 0;
+                    if (!readScalar(c.value, v, t, a, err)) return result(idx, false, err);
+                    if (!ensureWrite(err)) return result(idx, false, err);
+                }
+                r.frozen = v;
+            }
+            r.on = on;
+            bump();
+            const ValueType t = defs[c.value].type;
+            return result(idx, true, on ? "frozen at " + formatScalar(t, r.frozen) : "unfrozen");
+        }
+        case Action::Set: {
+            const Scalar v = jsonToScalar(on ? c.on : c.off);
+            Scalar stored;
+            if (!writeScalar(c.value, v, &stored, err)) return result(idx, false, err);
+            r.on = on;
+            bump();
+            return result(idx, true, "wrote " + formatScalar(defs[c.value].type, stored));
+        }
+        case Action::Bits: {
+            Scalar cur;
+            ValueType t{};
+            uint64_t a = 0;
+            if (!readScalar(c.value, cur, t, a, err)) return result(idx, false, err);
+            uint64_t bits = cur.toBits64();
+            bits = on ? (bits | c.mask) : (bits & ~c.mask);
+            if (!writeRaw(c.value, bits, err)) return result(idx, false, err);
+            r.on = on;
+            bump();
+            return result(idx, true, format("%s bits %s", on ? "set" : "cleared", hexAddr(c.mask).c_str()));
+        }
+        case Action::Patch: {
+            if (!applyPatch(c, on, err)) return result(idx, false, err);
+            r.on = on;
+            bump();
+            addLog(c.id + ": " + err);
+            return result(idx, true, err);
+        }
+        case Action::Plugin:
+            return result(idx, false, "plugin required (plugins come in a later version)");
+        default:
+            return result(idx, false, "action " + std::string(actionName(c.action)) + " is not a toggle action");
+        }
+    }
+
+    // Turns every toggle off. With 'fullOff' (online block) each toggle runs its off action
+    // (writes 'off', clears bits, restores patches); otherwise (detach) frozen values stop and
+    // patches are restored, and other values stay as they are. Nothing is written to a dead process.
+    void releaseAll(bool processAlive, bool fullOff = false)
+    {
+        for (size_t i = 0; i < file->cheats.size(); ++i) {
+            CheatRt& r = rt[i];
+            if (!r.on) continue;
+            const Cheat& c = file->cheats[i];
+            if (processAlive && session && fullOff) {
+                const CommandResult res = toggleLocked(static_cast<int>(i), false);
+                if (!res.ok) addLog(c.id + ": could not turn off: " + res.message);
+            } else if (c.action == Action::Patch && processAlive && session) {
+                std::string msg;
+                if (applyPatch(c, false, msg)) addLog(c.id + ": " + msg);
+                else addLog(c.id + ": could not restore the patch: " + msg);
+            }
+            r.on = false;
+            bump();
+        }
+    }
+
+    void resetRuntime()
+    {
+        for (CheatRt& r : rt) {
+            r.on = false;
+            r.selected = -1;
+            r.lastError.clear();
+        }
+        bump();
+    }
+
+    void dropSession(bool processAlive)
+    {
+        if (session) releaseAll(processAlive);
+        for (size_t i = 0; i < rt.size(); ++i) rt[i].on = false;
+        session.reset();
+        sigStates.clear();
+        bump();
+    }
+
+    // ------------------------------------------------------------------ attach (no lock held)
+    enum class AttachOutcome { Attached, Refused, Retry };
+
+    AttachOutcome buildSession(uint32_t pid, std::unique_ptr<Session>& out, std::string& why, std::string& anti)
+    {
+        auto s = std::make_unique<Session>();
+        std::string err;
+        if (!s->proc.open(pid, err)) {
+            why = err;
+            return AttachOutcome::Refused;
+        }
+        const std::wstring path = s->proc.imagePath();
+        s->exePath = detail::narrow(path);
+        const std::string exe = detail::narrow(s->proc.exeName());
+        if (!detail::iequals(exe, file->game.process)) {
+            why = format("process %lu is %s, not %s", static_cast<unsigned long>(pid), exe.c_str(), file->game.process.c_str());
+            return AttachOutcome::Refused;
+        }
+        s->modules = s->proc.modules(&err);
+        if (s->modules.empty()) {
+            why = "cannot list the game's modules: " + err;
+            return AttachOutcome::Retry;
+        }
+        for (const ModuleInfo& m : s->modules) {
+            if (const char* product = antiCheatForModule(m.name)) {
+                anti = std::string(product) + " (" + m.name + ")";
+                why = "anti-cheat " + anti + " is loaded in " + exe + "; Paradox does not touch games with anti-cheat";
+                return AttachOutcome::Refused;
+            }
+        }
+        const std::string modName = file->moduleName();
+        auto mod = std::find_if(s->modules.begin(), s->modules.end(), [&](const ModuleInfo& m) { return detail::iequals(m.name, modName); });
+        if (mod == s->modules.end()) {
+            why = "module " + modName + " is not loaded yet";
+            return AttachOutcome::Retry;
+        }
+        s->module = *mod;
+        if (!s->proc.readImage(s->module, s->image, err)) {
+            why = err;
+            return AttachOutcome::Retry;
+        }
+        s->timestamp = s->image.timestamp;
+        s->sizeOfImage = s->image.sizeOfImage;
+        s->build = BuildCheck::NotVerified;
+        s->buildLabel = "not verified on this game version";
+        for (const GameBuild& b : file->game.builds) {
+            if (b.peTimestamp == s->timestamp && b.sizeOfImage == s->sizeOfImage) {
+                s->build = BuildCheck::Verified;
+                s->buildLabel = b.label.empty() ? "verified" : b.label;
+                break;
+            }
+        }
+        const Process& proc = s->proc;
+        const MemoryReadFn remote = [&proc](uint64_t a, void* o, size_t n) { return proc.read(a, o, n); };
+        for (const auto& [name, users] : usedSigs) {
+            const SigEntry* e = file->sigs.find(name);
+            if (!e) continue;
+            s->sigs[detail::lower(name)] = resolveEntry(*e, s->image, remote);
+        }
+        out = std::move(s);
+        return AttachOutcome::Attached;
+    }
+
+    void installSession(std::unique_ptr<Session> s)   // mu held
+    {
+        session = std::move(s);
+        ++attachCount;
+        antiCheat.clear();
+        refusedPid = 0;
+        resetRuntime();
+        sigStates.clear();
+        for (const auto& [name, users] : usedSigs) {
+            SignatureState ss;
+            ss.name = name;
+            ss.usedBy = users;
+            const SigEntry* e = file->sigs.find(name);
+            if (e) {
+                ss.required = e->required;
+                ss.isValue = e->isValue;
+            }
+            if (const SigResult* r = findSig(name)) {
+                ss.status = sigStatusName(r->status);
+                ss.ok = r->ok();
+                ss.result = r->result;
+                ss.error = r->error;
+            } else {
+                ss.status = "Unresolved";
+                ss.error = "not in the sigs.ini file";
+            }
+            sigStates.push_back(ss);
+        }
+        const int ok = static_cast<int>(std::count_if(sigStates.begin(), sigStates.end(), [](const SignatureState& x) { return x.ok; }));
+        setState(EngineState::Attached, format("Attached to %s (pid %lu)", file->game.process.c_str(),
+                                               static_cast<unsigned long>(session->proc.pid())));
+        addLog(format("attached to %s (pid %lu), build %s, signatures %d/%zu ok", file->game.process.c_str(),
+                      static_cast<unsigned long>(session->proc.pid()), session->buildLabel.c_str(), ok, sigStates.size()));
+        for (const SignatureState& x : sigStates)
+            if (!x.ok) addLog("signature " + x.name + ": " + x.status + " (" + x.error + ")");
+        lastSafety = lastRefresh = Clock::now();
+        refreshAvailability();
+    }
+
+    // ------------------------------------------------------------------ the engine thread
+    void tick()
+    {
+        uint32_t pid = 0;
+        uint64_t gen = 0;
+        {
+            std::unique_lock lk(mu);
+            if (stopping) return;
+            const auto now = Clock::now();
+            if (state == EngineState::Attached && session) {
+                if (!session->proc.isRunning()) {
+                    addLog(format("%s (pid %lu) exited", file->game.process.c_str(), static_cast<unsigned long>(session->proc.pid())));
+                    dropSession(false);
+                    setState(EngineState::Waiting, "Waiting for " + file->game.process);
+                    lastSearch = {};
+                    refreshAvailability();
+                    return;
+                }
+                freezeTick();
+                if (now - lastSafety >= std::chrono::seconds(2)) {
+                    lastSafety = now;
+                    safetyCheck();
+                    if (state != EngineState::Attached) return;
+                }
+                if (now - lastRefresh >= std::chrono::milliseconds(500)) {
+                    lastRefresh = now;
+                    refreshAvailability();
+                }
+                return;
+            }
+            if (!wantAttach || !fileOk) return;
+            if (now - lastSearch < std::chrono::milliseconds(500)) return;
+            lastSearch = now;
+            gen = attachGeneration;
+            if (targetPid) pid = targetPid;
+            else {
+                const auto pids = findProcessesByName(detail::widen(file->game.process));
+                for (uint32_t p : pids)
+                    if (p != refusedPid) { pid = p; break; }
+                if (!pid && pids.empty() && state == EngineState::Refused) {
+                    refusedPid = 0;
+                    antiCheat.clear();
+                    setState(EngineState::Waiting, "Waiting for " + file->game.process);
+                    refreshAvailability();
+                }
+            }
+            if (pid && pid == refusedPid) {
+                if (processExists(pid)) return;   // still the refused process
+                refusedPid = 0;
+                antiCheat.clear();
+                setState(EngineState::Waiting, "Waiting for " + file->game.process);
+                refreshAvailability();
+                return;
+            }
+            if (!pid) {
+                if (state != EngineState::Waiting) {
+                    setState(EngineState::Waiting, "Waiting for " + file->game.process);
+                    refreshAvailability();
+                }
+                return;
+            }
+        }
+        // attach outside the lock: reading the image and resolving can take a moment
+        std::unique_ptr<Session> s;
+        std::string why, anti;
+        const AttachOutcome res = buildSession(pid, s, why, anti);
+        std::unique_lock lk(mu);
+        if (stopping || gen != attachGeneration || !wantAttach) return;
+        if (res == AttachOutcome::Attached) {
+            installSession(std::move(s));
+        } else if (res == AttachOutcome::Refused) {
+            refusedPid = pid;
+            antiCheat = anti;
+            const std::string msg = "Refused: " + why;
+            if (message != msg) addLog(msg);
+            setState(EngineState::Refused, msg);
+            refreshAvailability();
+        } else {
+            const std::string msg = "Waiting for " + file->game.process + ": " + why;
+            setState(EngineState::Waiting, msg);
+            refreshAvailability();
+        }
+    }
+
+    void freezeTick()   // mu held, attached
+    {
+        bool any = false;
+        for (size_t i = 0; i < file->cheats.size(); ++i)
+            if (rt[i].on && file->cheats[i].action == Action::Freeze) any = true;
+        if (!any || blocked()) return;
+        ValueResolver res = resolver();
+        for (size_t i = 0; i < file->cheats.size(); ++i) {
+            const Cheat& c = file->cheats[i];
+            CheatRt& r = rt[i];
+            if (!r.on || c.action != Action::Freeze) continue;
+            try {
+                const uint64_t a = res.address(c.value);
+                const ValueType t = defs[c.value].type;
+                std::string err;
+                if (!ensureWrite(err) || !session->proc.writeValue(a, t, r.frozen)) {
+                    if (r.lastError.empty()) {
+                        r.lastError = "freeze: cannot write " + c.value + (err.empty() ? "" : ": " + err);
+                        bump();
+                    }
+                } else if (!r.lastError.empty()) {
+                    r.lastError.clear();
+                    bump();
+                }
+            } catch (const ExprError& e) {
+                const std::string msg = std::string("freeze: ") + e.what();
+                if (r.lastError != msg) {
+                    r.lastError = msg;
+                    bump();
+                }
+            }
+        }
+    }
+
+    void safetyCheck()   // mu held, attached
+    {
+        const auto mods = session->proc.modules();
+        if (!mods.empty()) session->modules = mods;
+        for (const ModuleInfo& m : session->modules) {
+            if (const char* product = antiCheatForModule(m.name)) {
+                antiCheat = std::string(product) + " (" + m.name + ")";
+                const uint32_t pid = session->proc.pid();
+                addLog("anti-cheat " + antiCheat + " loaded: detaching");
+                dropSession(true);
+                refusedPid = pid;
+                setState(EngineState::Refused, "Refused: anti-cheat " + antiCheat + " is loaded in " + file->game.process +
+                                                   "; Paradox does not touch games with anti-cheat");
+                refreshAvailability();
+                return;
+            }
+        }
+        uint32_t ts = 0, size = 0;
+        if (session->proc.readPeIdentity(session->module.base, ts, size) &&
+            (ts != session->timestamp || size != session->sizeOfImage)) {
+            addLog("the game module changed (new build): attaching again");
+            dropSession(true);
+            setState(EngineState::Waiting, "Waiting for " + file->game.process);
+            lastSearch = {};
+        }
+    }
+
+    void threadMain()
+    {
+        for (;;) {
+            tick();
+            std::unique_lock lk(mu);
+            if (cv.wait_for(lk, std::chrono::milliseconds(opt.tickMs > 0 ? opt.tickMs : 100), [this] { return stopping; }))
+                return;
+        }
+    }
+
+    // ------------------------------------------------------------------ hotkeys (mu NOT held)
+    void registerHotkey(size_t idx, const std::string& text)
+    {
+        std::lock_guard hk(hkMu);
+        int oldId = 0;
+        {
+            std::lock_guard lk(mu);
+            oldId = rt[idx].hotkeyId;
+            rt[idx].hotkeyId = 0;
+        }
+        if (oldId) hotkeys.remove(oldId);
+        std::string status = "off";
+        int id = 0;
+        if (!text.empty()) {
+            std::string err;
+            const auto parsed = parseHotkey(text, &err);
+            if (!parsed) status = "invalid: " + err;
+            else if (!hotkeys.running()) status = "off";
+            else {
+                const std::string cheatId = file->cheats[idx].id;
+                id = hotkeys.add(*parsed, [this, cheatId] { onHotkey(cheatId); });
+                const auto mode = hotkeys.mode(id);
+                status = mode == HotkeyManager::Mode::Registered ? "registered"
+                         : mode == HotkeyManager::Mode::Hook     ? "keyboard hook" : "off";
+            }
+        }
+        std::lock_guard lk(mu);
+        rt[idx].hotkey = text;
+        rt[idx].hotkeyStatus = status;
+        rt[idx].hotkeyId = id;
+        bump();
+    }
+
+    void onHotkey(const std::string& cheatId);   // defined after Engine's commands
+    Engine* owner = nullptr;
+};
+
+void Engine::Impl::onHotkey(const std::string& cheatId)
+{
+    if (owner) owner->press(cheatId);
+}
+
+// ============================================================================ Engine
+Engine::Engine(EngineOptions options) : impl_(std::make_unique<Impl>(std::move(options))) { impl_->owner = this; }
+
+Engine::~Engine() { stop(); }
+
+bool Engine::start()
+{
+    Impl& m = *impl_;
+    {
+        std::lock_guard lk(m.mu);
+        if (m.started) return m.fileOk;
+    }
+    LoadResult lr = loadCheatFile(m.opt.cheatFile);
+    {
+        std::lock_guard lk(m.mu);
+        *m.file = std::move(lr.file);
+        m.fileProblems = std::move(lr.problems);
+        m.fileOk = std::none_of(m.fileProblems.begin(), m.fileProblems.end(), [](const Problem& p) { return p.isError(); });
+        m.rt.assign(m.file->cheats.size(), Impl::CheatRt{});
+        for (size_t i = 0; i < m.file->cheats.size(); ++i) m.rt[i].hotkey = m.file->cheats[i].hotkey;
+        m.defs.clear();
+        m.usedSigs.clear();
+        auto use = [&m](const std::string& sig, const std::string& user) {
+            for (auto& [n, users] : m.usedSigs)
+                if (detail::iequals(n, sig)) {
+                    users.push_back(user);
+                    return;
+                }
+            m.usedSigs.push_back({sig, {user}});
+        };
+        for (const ValueDef& v : m.file->values) {
+            m.defs[v.name] = ValueResolver::Def{v.type, v.expr};
+            for (const std::string& s : v.expr.signatures()) use(s, "value " + v.name);
+        }
+        for (const Cheat& c : m.file->cheats)
+            if (c.action == Action::Patch && !c.site.empty()) use(c.site, "cheat " + c.id);
+        m.targetPid = m.opt.pid;
+        m.started = true;
+        m.stopping = false;
+        if (!m.fileOk) {
+            const size_t n = static_cast<size_t>(std::count_if(m.fileProblems.begin(), m.fileProblems.end(),
+                                                               [](const Problem& p) { return p.isError(); }));
+            m.setState(EngineState::BadFile, format("The cheat file has %zu error%s", n, n == 1 ? "" : "s"));
+            m.addLog(m.message);
+            for (const Problem& p : m.fileProblems) m.addLog(p.str());
+            m.refreshAvailability();
+            return false;
+        }
+        m.setState(EngineState::Waiting, "Waiting for " + m.file->game.process);
+        m.addLog(format("loaded %s: %zu values, %zu cheats", m.file->game.name.c_str(), m.file->values.size(),
+                        m.file->cheats.size()));
+        m.refreshAvailability();
+    }
+    if (m.opt.hotkeys) {
+        m.hotkeys.start();
+        for (size_t i = 0; i < m.file->cheats.size(); ++i)
+            if (!m.file->cheats[i].hotkey.empty()) m.registerHotkey(i, m.file->cheats[i].hotkey);
+    }
+    m.thread = std::thread([&m] { m.threadMain(); });
+    return true;
+}
+
+void Engine::stop()
+{
+    Impl& m = *impl_;
+    {
+        std::lock_guard lk(m.mu);
+        if (!m.started) return;
+    }
+    m.hotkeys.stop();   // no hotkey callback can run after this
+    {
+        std::lock_guard lk(m.mu);
+        m.stopping = true;
+    }
+    m.cv.notify_all();
+    if (m.thread.joinable()) m.thread.join();
+    std::lock_guard lk(m.mu);
+    if (m.session) {
+        const bool alive = m.session->proc.isRunning();
+        m.dropSession(alive);
+        m.addLog("detached");
+    }
+    for (auto& r : m.rt) {
+        r.hotkeyId = 0;
+        if (r.hotkeyStatus != "off" && r.hotkeyStatus.rfind("invalid", 0) != 0) r.hotkeyStatus = "off";
+    }
+    m.setState(EngineState::Stopped, "Stopped");
+    m.started = false;
+}
+
+const CheatFile& Engine::file() const { return *impl_->file; }
+
+EngineStatus Engine::status() const
+{
+    const Impl& m = *impl_;
+    std::lock_guard lk(m.mu);
+    EngineStatus st;
+    st.revision = m.revision;
+    st.state = m.state;
+    st.message = m.message;
+    st.processFound = m.session != nullptr || m.state == EngineState::Refused;
+    if (m.session) {
+        st.pid = m.session->proc.pid();
+        st.exePath = m.session->exePath;
+        st.build = m.session->build;
+        st.buildLabel = m.session->buildLabel;
+        st.peTimestamp = m.session->timestamp;
+        st.sizeOfImage = m.session->sizeOfImage;
+    } else if (m.state == EngineState::Refused) {
+        st.pid = m.refusedPid;
+    }
+    st.attachCount = m.attachCount;
+    st.signatures = m.sigStates;
+    st.signaturesTotal = static_cast<int>(m.usedSigs.size());
+    st.signaturesOk = static_cast<int>(std::count_if(m.sigStates.begin(), m.sigStates.end(), [](const SignatureState& s) { return s.ok; }));
+    st.antiCheat = m.antiCheat;
+    st.multiplayer = m.file->trainer.multiplayer;
+    st.onlineSession = m.onlineSession;
+    st.cheatsBlocked = m.blocked();
+    for (size_t i = 0; i < m.file->cheats.size(); ++i) {
+        const Impl::CheatRt& r = m.rt[i];
+        CheatState cs;
+        cs.id = m.file->cheats[i].id;
+        cs.available = r.available;
+        cs.reason = r.reason;
+        cs.on = r.on;
+        cs.selected = r.selected;
+        cs.controlValue = r.controlValue;
+        cs.lastError = r.lastError;
+        cs.hotkey = r.hotkey;
+        cs.hotkeyStatus = r.hotkeyStatus;
+        st.cheats.push_back(std::move(cs));
+    }
+    st.fileProblems = m.fileProblems;
+    st.log.assign(m.log.begin(), m.log.end());
+    return st;
+}
+
+std::vector<ValueState> Engine::readValues()
+{
+    Impl& m = *impl_;
+    std::lock_guard lk(m.mu);
+    std::vector<ValueState> out;
+    const bool attached = m.state == EngineState::Attached && m.session;
+    ValueResolver res = m.resolver();
+    for (const ValueDef& v : m.file->values) {
+        ValueState vs;
+        vs.name = v.name;
+        vs.type = v.type;
+        if (!attached) {
+            vs.error = m.notAttachedReason();
+        } else {
+            try {
+                vs.address = res.address(v.name);
+                vs.value = res.read(v.name);
+                vs.ok = true;
+                vs.text = formatScalar(v.type, vs.value);
+            } catch (const ExprError& e) {
+                vs.error = e.what();
+            }
+        }
+        out.push_back(std::move(vs));
+    }
+    return out;
+}
+
+std::optional<ValueState> Engine::readValue(const std::string& valueName)
+{
+    for (ValueState& v : readValues())
+        if (v.name == valueName) return std::move(v);
+    return std::nullopt;
+}
+
+CommandResult Engine::toggle(const std::string& cheatId, bool on)
+{
+    Impl& m = *impl_;
+    std::lock_guard lk(m.mu);
+    CommandResult res;
+    if (!on) {
+        // turning off is always allowed while attached (it restores), even when the cheat became unavailable
+        const int idx = m.cheatIndex(cheatId);
+        if (idx < 0) return {false, "no cheat " + cheatId};
+        if (!m.session || m.state != EngineState::Attached) {
+            m.rt[static_cast<size_t>(idx)].on = false;
+            m.bump();
+            return {true, "off"};
+        }
+        return m.toggleLocked(idx, false);
+    }
+    const int idx = m.prepare(cheatId, res);
+    if (idx < 0) return res;
+    return m.toggleLocked(idx, true);
+}
+
+CommandResult Engine::setNumber(const std::string& cheatId, double value)
+{
+    Impl& m = *impl_;
+    std::lock_guard lk(m.mu);
+    CommandResult res;
+    const int idx = m.prepare(cheatId, res);
+    if (idx < 0) return res;
+    const Cheat& c = m.file->cheats[static_cast<size_t>(idx)];
+    Impl::CheatRt& r = m.rt[static_cast<size_t>(idx)];
+    if (c.control != Control::Number && c.control != Control::Slider)
+        return m.result(idx, false, c.id + " is not a number or slider");
+    const double lo = c.min.asDouble(), hi = c.max.asDouble();
+    const double v = clampD(value, lo, hi);
+    std::string err;
+    if (c.action == Action::Set) {
+        Scalar stored;
+        if (!m.writeScalar(c.value, Scalar::fromFloat(v), &stored, err)) return m.result(idx, false, err);
+        r.controlValue = v;
+        m.bump();
+        return m.result(idx, true, "wrote " + formatScalar(m.defs[c.value].type, stored));
+    }
+    if (c.action == Action::Multiply) {
+        Scalar cur;
+        ValueType t{};
+        uint64_t a = 0;
+        if (!m.readScalar(c.value, cur, t, a, err)) return m.result(idx, false, err);
+        Scalar next;
+        if (isFloatType(t)) next = Scalar::fromFloat(cur.toDouble() * v);
+        else next = Scalar::fromFloat(std::round(cur.toDouble() * v));
+        Scalar stored;
+        if (!m.writeScalar(c.value, next, &stored, err)) return m.result(idx, false, err);
+        r.controlValue = v;
+        m.bump();
+        return m.result(idx, true, format("multiplied by %g: ", v) + formatScalar(t, stored));
+    }
+    return m.result(idx, false, "action " + std::string(actionName(c.action)) + " does not take a number");
+}
+
+CommandResult Engine::setNumber(const std::string& cheatId, int64_t value)
+{
+    Impl& m = *impl_;
+    {
+        std::lock_guard lk(m.mu);
+        const int idx = m.cheatIndex(cheatId);
+        if (idx >= 0) {
+            const Cheat& c = m.file->cheats[static_cast<size_t>(idx)];
+            auto it = m.defs.find(c.value);
+            const bool exactInt = c.action == Action::Set && it != m.defs.end() && !isFloatType(it->second.type);
+            if (exactInt) {
+                CommandResult res;
+                if (m.prepare(cheatId, res) < 0) return res;
+                if (c.control != Control::Number && c.control != Control::Slider)
+                    return m.result(idx, false, c.id + " is not a number or slider");
+                Scalar v = Scalar::fromInt(value);
+                // clamp to min/max exactly where they are integers
+                const Scalar lo = jsonToScalar(c.min), hi = jsonToScalar(c.max);
+                if (static_cast<double>(value) < lo.toDouble() ||
+                    (lo.kind == Scalar::Kind::Int && value < lo.i)) v = lo;
+                else if (static_cast<double>(value) > hi.toDouble() ||
+                         (hi.kind == Scalar::Kind::Int && value > hi.i)) v = hi;
+                std::string err;
+                Scalar stored;
+                if (!m.writeScalar(c.value, v, &stored, err)) return m.result(idx, false, err);
+                m.rt[static_cast<size_t>(idx)].controlValue = stored.toDouble();
+                m.bump();
+                return m.result(idx, true, "wrote " + formatScalar(it->second.type, stored));
+            }
+        }
+    }
+    return setNumber(cheatId, static_cast<double>(value));
+}
+
+CommandResult Engine::setControlValue(const std::string& cheatId, double value)
+{
+    Impl& m = *impl_;
+    std::lock_guard lk(m.mu);
+    const int idx = m.cheatIndex(cheatId);
+    if (idx < 0) return {false, "no cheat " + cheatId};
+    const Cheat& c = m.file->cheats[static_cast<size_t>(idx)];
+    if (c.control != Control::Number && c.control != Control::Slider)
+        return {false, c.id + " is not a number or slider"};
+    m.rt[static_cast<size_t>(idx)].controlValue = clampD(value, c.min.asDouble(), c.max.asDouble());
+    m.bump();
+    return {true, "stored"};
+}
+
+CommandResult Engine::press(const std::string& cheatId)
+{
+    Impl& m = *impl_;
+    Control control;
+    std::optional<double> controlValue;
+    int selected = -1;
+    size_t optionCount = 0;
+    bool on = false;
+    {
+        std::lock_guard lk(m.mu);
+        const int idx = m.cheatIndex(cheatId);
+        if (idx < 0) return {false, "no cheat " + cheatId};
+        const Cheat& c = m.file->cheats[static_cast<size_t>(idx)];
+        control = c.control;
+        controlValue = m.rt[static_cast<size_t>(idx)].controlValue;
+        selected = m.rt[static_cast<size_t>(idx)].selected;
+        optionCount = c.options.size();
+        on = m.rt[static_cast<size_t>(idx)].on;
+        if (control == Control::Button) {
+            CommandResult res;
+            if (m.prepare(cheatId, res) < 0) return res;
+            std::string err;
+            if (c.action == Action::Set) {
+                Scalar stored;
+                if (!m.writeScalar(c.value, jsonToScalar(c.to), &stored, err)) return m.result(idx, false, err);
+                return m.result(idx, true, "wrote " + formatScalar(m.defs[c.value].type, stored));
+            }
+            if (c.action == Action::Add) {
+                Scalar cur;
+                ValueType t{};
+                uint64_t a = 0;
+                if (!m.readScalar(c.value, cur, t, a, err)) return m.result(idx, false, err);
+                Scalar next;
+                const Scalar amt = jsonToScalar(c.amount);
+                if (isFloatType(t) || amt.kind == Scalar::Kind::Float) {
+                    if (isFloatType(t)) next = Scalar::fromFloat(cur.toDouble() + amt.toDouble());
+                    else next = Scalar::fromFloat(std::round(cur.toDouble() + amt.toDouble()));
+                } else if (cur.kind == Scalar::Kind::Int) {
+                    const int64_t x = cur.i;
+                    if (amt.kind == Scalar::Kind::UInt) next = Scalar::fromUInt(x < 0 ? amt.u - static_cast<uint64_t>(-(x + 1)) - 1 : amt.u + static_cast<uint64_t>(x));
+                    else {
+                        const int64_t d = amt.i;
+                        if (d > 0 && x > INT64_MAX - d) next = Scalar::fromInt(INT64_MAX);
+                        else if (d < 0 && x < INT64_MIN - d) next = Scalar::fromInt(INT64_MIN);
+                        else next = Scalar::fromInt(x + d);
+                    }
+                } else {   // unsigned current value
+                    const uint64_t x = cur.u;
+                    if (amt.kind == Scalar::Kind::UInt) next = Scalar::fromUInt(x > UINT64_MAX - amt.u ? UINT64_MAX : x + amt.u);
+                    else if (amt.i >= 0) {
+                        const uint64_t d = static_cast<uint64_t>(amt.i);
+                        next = Scalar::fromUInt(x > UINT64_MAX - d ? UINT64_MAX : x + d);
+                    } else {
+                        const uint64_t d = static_cast<uint64_t>(-(amt.i + 1)) + 1;
+                        next = x < d ? Scalar::fromInt(0) : Scalar::fromUInt(x - d);
+                    }
+                }
+                Scalar stored;
+                if (!m.writeScalar(c.value, next, &stored, err)) return m.result(idx, false, err);
+                return m.result(idx, true, "now " + formatScalar(t, stored));
+            }
+            if (c.action == Action::Plugin) return m.result(idx, false, "plugin required (plugins come in a later version)");
+            return m.result(idx, false, "this button does nothing");
+        }
+    }
+    switch (control) {
+    case Control::Toggle: return toggle(cheatId, !on);
+    case Control::Number:
+    case Control::Slider:
+        if (!controlValue) return {false, "no value set for " + cheatId + " yet"};
+        return setNumber(cheatId, *controlValue);
+    case Control::Select:
+        if (optionCount == 0) return {false, "no options"};
+        return select(cheatId, static_cast<int>((selected + 1) % static_cast<int>(optionCount)));
+    default: return {false, "nothing to do"};
+    }
+}
+
+CommandResult Engine::select(const std::string& cheatId, int optionIndex)
+{
+    Impl& m = *impl_;
+    std::lock_guard lk(m.mu);
+    CommandResult res;
+    const int idx = m.prepare(cheatId, res);
+    if (idx < 0) return res;
+    const Cheat& c = m.file->cheats[static_cast<size_t>(idx)];
+    if (c.control != Control::Select) return m.result(idx, false, c.id + " is not a select");
+    if (c.action != Action::Set) return m.result(idx, false, "plugin required (plugins come in a later version)");
+    if (optionIndex < 0 || static_cast<size_t>(optionIndex) >= c.options.size())
+        return m.result(idx, false, format("option %d does not exist", optionIndex));
+    std::string err;
+    Scalar stored;
+    if (!m.writeScalar(c.value, jsonToScalar(c.options[static_cast<size_t>(optionIndex)].value), &stored, err))
+        return m.result(idx, false, err);
+    m.rt[static_cast<size_t>(idx)].selected = optionIndex;
+    m.bump();
+    return m.result(idx, true, c.options[static_cast<size_t>(optionIndex)].name);
+}
+
+CommandResult Engine::setHotkey(const std::string& cheatId, const std::string& hotkeyText)
+{
+    Impl& m = *impl_;
+    int idx;
+    {
+        std::lock_guard lk(m.mu);
+        idx = m.cheatIndex(cheatId);
+        if (idx < 0) return {false, "no cheat " + cheatId};
+        if (!hotkeyText.empty()) {
+            std::string err;
+            const auto hk = parseHotkey(hotkeyText, &err);
+            if (!hk) return {false, err};
+            for (size_t i = 0; i < m.rt.size(); ++i) {
+                if (static_cast<int>(i) == idx || m.rt[i].hotkey.empty()) continue;
+                const auto other = parseHotkey(m.rt[i].hotkey);
+                if (other && *other == *hk) return {false, "hotkey " + hotkeyText + " is also used by cheat " + m.file->cheats[i].id};
+            }
+        }
+    }
+    m.registerHotkey(static_cast<size_t>(idx), hotkeyText);
+    std::lock_guard lk(m.mu);
+    return {true, m.rt[static_cast<size_t>(idx)].hotkeyStatus};
+}
+
+void Engine::setOnlineSession(bool detected)
+{
+    Impl& m = *impl_;
+    std::lock_guard lk(m.mu);
+    if (m.onlineSession == detected) return;
+    m.onlineSession = detected;
+    m.bump();
+    if (detected && m.file->trainer.multiplayer == Multiplayer::Blocked) {
+        m.addLog("online session detected: every cheat is off (multiplayer: blocked)");
+        if (m.session) m.releaseAll(m.session->proc.isRunning(), true);
+    } else if (!detected) {
+        m.addLog("online session ended");
+    }
+    m.refreshAvailability();
+}
+
+void Engine::detach()
+{
+    Impl& m = *impl_;
+    std::lock_guard lk(m.mu);
+    m.wantAttach = false;
+    ++m.attachGeneration;
+    if (m.session) {
+        m.dropSession(m.session->proc.isRunning());
+        m.addLog("detached");
+    }
+    if (m.started && m.fileOk) m.setState(EngineState::Detached, "Detached");
+    m.refreshAvailability();
+}
+
+void Engine::attach()
+{
+    Impl& m = *impl_;
+    {
+        std::lock_guard lk(m.mu);
+        m.wantAttach = true;
+        m.lastSearch = {};
+        if (m.started && m.fileOk && m.state == EngineState::Detached) m.setState(EngineState::Waiting, "Waiting for " + m.file->game.process);
+    }
+    m.cv.notify_all();
+}
+
+void Engine::setTargetPid(uint32_t pid)
+{
+    Impl& m = *impl_;
+    std::lock_guard lk(m.mu);
+    if (m.targetPid == pid && m.session) return;
+    m.targetPid = pid;
+    ++m.attachGeneration;
+    m.refusedPid = 0;
+    m.antiCheat.clear();
+    if (m.session) {
+        m.dropSession(m.session->proc.isRunning());
+        m.addLog(format("switching to process %lu", static_cast<unsigned long>(pid)));
+    }
+    if (m.started && m.fileOk && m.wantAttach) m.setState(EngineState::Waiting, "Waiting for " + m.file->game.process);
+    m.lastSearch = {};
+    m.refreshAvailability();
+}
+
+}  // namespace paradox

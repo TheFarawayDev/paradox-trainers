@@ -28,12 +28,15 @@ Paradox RE builds automatically.
 ## Building
 
 - **Supreme Ruler 2030:** needs Visual Studio 2022 Build Tools (C++ desktop workload) and CMake. Run `build.ps1 -Config Release` in `supremeruler2030/`. See its README for details.
+- **Paradox platform (engine):** needs the same Build Tools. Run `.\build.ps1` at the repository root; `.\build.ps1 -Tests` also builds and runs the engine tests.
 - **Paradox RE:** needs Python 3.12+. Run `pip install -r requirements.txt` in `tools/paradox-re/`. Its optional native accelerator builds with `native/build.bat`; without it, the tool falls back to pure Python.
 
 ## Layout
 
 ```
 paradox-trainers/
+  engine/             Paradox platform engine (C++ library: cheat files, signatures, actions, hotkeys)
+  games/              per-game cheat files (supremeruler2030/ moves here later)
   supremeruler2030/   one folder per game
   tools/              shared tools (paradox-re)
 ```

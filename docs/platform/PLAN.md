@@ -270,8 +270,9 @@ Trainers write to other processes' memory, so antivirus products often flag them
 
 ## Order of work from here
 
-1. Paradox RE: cheat files and polish. In progress.
+1. Paradox RE: cheat files and polish. Done.
 2. M1 to M3: engine core and trainer window, tested on Paradox RE's test target.
+   Done: `engine/`, `app/` (Paradox.exe), `games/test-target/`; build with `.\build.ps1 -Tests`.
 3. M4: library.
 4. M5: Supreme Ruler 2030 moved onto the engine.
 5. M6: CI, release repo, signed manifest.

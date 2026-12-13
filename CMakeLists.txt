@@ -1,0 +1,67 @@
+# Paradox platform: the trainer engine (engine/), and later the app (app/) and overlay.
+# Build:  .\build.ps1            (or: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+#                                     cmake --build build --config Release)
+# Tests:  .\build.ps1 -Tests     (PARADOX_BUILD_TESTS=ON, then ctest)
+#
+# supremeruler2030/ is a separate CMake project with its own build.ps1 until milestone M5 moves it
+# to games/supremeruler2030; this file does not build it.
+cmake_minimum_required(VERSION 3.20)
+project(ParadoxPlatform VERSION 0.1.0 LANGUAGES C CXX)
+
+if(NOT MSVC)
+    message(FATAL_ERROR "Paradox builds with MSVC only (Visual Studio 2022 / Build Tools).")
+endif()
+if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+    message(FATAL_ERROR "Paradox is 64-bit only: configure with -A x64.")
+endif()
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+# Static CRT: the app must not depend on a VC++ redistributable.
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
+set(PARADOX_BIN_DIR "${CMAKE_BINARY_DIR}/bin/$<CONFIG>")
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${PARADOX_BIN_DIR}")
+set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${PARADOX_BIN_DIR}")
+set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib/$<CONFIG>")
+set(CMAKE_PDB_OUTPUT_DIRECTORY "${PARADOX_BIN_DIR}")
+
+option(PARADOX_BUILD_TESTS "Build the engine tests (engine/tests)" OFF)
+option(PARADOX_BUILD_IMGUI "Build the Dear ImGui library target (used by the app, milestone M3)" OFF)
+option(PARADOX_BUILD_APP "Build the Paradox app (app/: Paradox.exe, the trainer window); needs Dear ImGui" ON)
+if(PARADOX_BUILD_APP AND NOT EXISTS "${CMAKE_SOURCE_DIR}/app/CMakeLists.txt")
+    set(PARADOX_BUILD_APP OFF)
+endif()
+
+set(PARADOX_DEFINES WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE _CRT_SECURE_NO_WARNINGS)
+set(PARADOX_CXX_FLAGS /W4 /permissive- /utf-8 /EHsc /MP)
+
+# Dear ImGui is reused from supremeruler2030/third_party by path (not copied). Until M5 moves the
+# game folder, this is the single copy in the repository.
+set(PARADOX_IMGUI_DIR "${CMAKE_SOURCE_DIR}/supremeruler2030/third_party/imgui")
+if(PARADOX_BUILD_IMGUI OR PARADOX_BUILD_APP)
+    file(GLOB PARADOX_IMGUI_SOURCES CONFIGURE_DEPENDS "${PARADOX_IMGUI_DIR}/imgui*.cpp")
+    add_library(paradox_imgui STATIC
+        ${PARADOX_IMGUI_SOURCES}
+        "${PARADOX_IMGUI_DIR}/backends/imgui_impl_win32.cpp"
+        "${PARADOX_IMGUI_DIR}/backends/imgui_impl_dx11.cpp")
+    target_include_directories(paradox_imgui PUBLIC "${PARADOX_IMGUI_DIR}" "${PARADOX_IMGUI_DIR}/backends")
+    target_compile_definitions(paradox_imgui PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+    target_compile_options(paradox_imgui PRIVATE /W3 /utf-8 /MP)
+endif()
+
+add_subdirectory(engine)
+
+# The app (milestone M3): Paradox.exe, the trainer window.
+if(PARADOX_BUILD_APP)
+    add_subdirectory(app)
+endif()
+
+if(PARADOX_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(engine/tests)
+    if(PARADOX_BUILD_APP)
+        add_subdirectory(app/tests)
+    endif()
+endif()

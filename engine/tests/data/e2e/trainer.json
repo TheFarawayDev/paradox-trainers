@@ -1,0 +1,315 @@
+{
+  "format": 1,
+  "x_note": "Cheat file of the engine end-to-end test (engine/tests/test_e2e.cpp) for the Paradox RE test target (tools/paradox-re/tests/target). It covers every value type and every control/action combination. builds is empty because the target is rebuilt on every machine; the test writes a copy with the build of the target.exe it runs.",
+  "game": {
+    "id": "engine-e2e",
+    "name": "Engine end-to-end test target",
+    "process": "target.exe",
+    "module": "target.exe",
+    "builds": []
+  },
+  "trainer": {
+    "version": "0.1.0",
+    "author": "thefarawaydev",
+    "updated": "2026-12-13",
+    "multiplayer": "blocked",
+    "plugin": "e2eplugin"
+  },
+  "signatures": "sigs.ini",
+  "values": {
+    "player_index": {
+      "type": "i32",
+      "address": "[g_game] + game_off_player"
+    },
+    "treasury": {
+      "type": "f64",
+      "address": "[[[g_game] + game_off_world] + world_off_countries] + ${player_index} * country_size + country_off_treasury"
+    },
+    "approval": {
+      "type": "f32",
+      "address": "[[[g_game] + game_off_world] + world_off_countries] + ${player_index} * country_size + country_off_population - 4"
+    },
+    "population": {
+      "type": "i32",
+      "address": "[[[g_game] + game_off_world] + world_off_countries] + ${player_index} * country_size + country_off_population"
+    },
+    "tech": {
+      "type": "i16",
+      "address": "[[[g_game] + game_off_world] + world_off_countries] + ${player_index} * country_size + country_off_population + 4"
+    },
+    "flags": {
+      "type": "u8",
+      "address": "[[[g_game] + game_off_world] + world_off_countries] + ${player_index} * country_size + country_off_population + 6"
+    },
+    "god": {
+      "type": "bool",
+      "address": "[[[g_game] + game_off_world] + world_off_countries] + ${player_index} * country_size + country_off_population + 7",
+      "x_note": "Country.reserved[0], unused by the target"
+    },
+    "ticks": {
+      "type": "u64",
+      "address": "[[g_game] + game_off_world] + world_off_countries - 8"
+    },
+    "turn": {
+      "type": "u32",
+      "address": "[[g_game] + game_off_world] + world_off_countries + 8"
+    },
+    "gold": {
+      "type": "i32",
+      "address": "[[[g_session] + session_off_player] + player_off_inventory] + inventory_off_gold"
+    },
+    "health": {
+      "type": "f32",
+      "address": "[[[g_session] + session_off_player] + player_off_inventory] + inventory_off_gold + 4"
+    },
+    "score": {
+      "type": "i64",
+      "address": "[[[g_session] + session_off_player] + player_off_inventory] + inventory_off_score"
+    },
+    "ammo": {
+      "type": "u16",
+      "address": "[[[g_session] + session_off_player] + player_off_inventory] + inventory_off_score + 8"
+    },
+    "morale": {
+      "type": "i8",
+      "address": "[[[g_session] + session_off_player] + player_off_inventory] + inventory_off_score + 10"
+    }
+  },
+  "categories": [
+    {
+      "id": "economy",
+      "name": "Economy"
+    },
+    {
+      "id": "country",
+      "name": "Country"
+    },
+    {
+      "id": "player",
+      "name": "Player"
+    }
+  ],
+  "cheats": [
+    {
+      "id": "treasury",
+      "name": "Treasury",
+      "category": "economy",
+      "control": "number",
+      "action": "set",
+      "value": "treasury",
+      "min": 0,
+      "max": 1000000000000000,
+      "step": 1
+    },
+    {
+      "id": "freeze_treasury",
+      "name": "Freeze treasury",
+      "category": "economy",
+      "control": "toggle",
+      "action": "freeze",
+      "value": "treasury"
+    },
+    {
+      "id": "add_treasury",
+      "name": "Treasury +10,000",
+      "category": "economy",
+      "control": "button",
+      "action": "add",
+      "value": "treasury",
+      "amount": 10000
+    },
+    {
+      "id": "gold",
+      "name": "Gold",
+      "category": "economy",
+      "control": "number",
+      "action": "set",
+      "value": "gold",
+      "min": 0,
+      "max": 2147483647,
+      "step": 1
+    },
+    {
+      "id": "freeze_gold_100",
+      "name": "Gold stays 100",
+      "category": "economy",
+      "control": "toggle",
+      "action": "freeze",
+      "value": "gold",
+      "to": 100
+    },
+    {
+      "id": "add_gold",
+      "name": "Gold +100",
+      "category": "economy",
+      "control": "button",
+      "action": "add",
+      "value": "gold",
+      "amount": 100
+    },
+    {
+      "id": "take_gold",
+      "name": "Gold -1,000",
+      "category": "economy",
+      "control": "button",
+      "action": "add",
+      "value": "gold",
+      "amount": -1000
+    },
+    {
+      "id": "no_gold_tick",
+      "name": "Gold does not grow",
+      "category": "economy",
+      "control": "toggle",
+      "action": "patch",
+      "site": "gold_inc",
+      "bytes": "90 90 90",
+      "original": "FF 42 04"
+    },
+    {
+      "id": "population",
+      "name": "Population",
+      "category": "country",
+      "control": "slider",
+      "action": "set",
+      "value": "population",
+      "min": 0,
+      "max": 10000000,
+      "step": 1000
+    },
+    {
+      "id": "approval_factor",
+      "name": "Approval factor",
+      "category": "country",
+      "control": "slider",
+      "action": "multiply",
+      "value": "approval",
+      "min": 0.5,
+      "max": 4,
+      "step": 0.5
+    },
+    {
+      "id": "god",
+      "name": "God flag",
+      "category": "country",
+      "control": "toggle",
+      "action": "set",
+      "value": "god",
+      "on": 1,
+      "off": 0,
+      "hotkey": "Ctrl+Shift+Alt+F20",
+      "description": "Writes 1 to an unused byte of the country."
+    },
+    {
+      "id": "flag_bit",
+      "name": "Flag bit 7",
+      "category": "country",
+      "control": "toggle",
+      "action": "bits",
+      "value": "flags",
+      "mask": 128,
+      "requires": [
+        "god"
+      ]
+    },
+    {
+      "id": "tech_level",
+      "name": "Tech level",
+      "category": "country",
+      "control": "select",
+      "action": "set",
+      "value": "tech",
+      "options": [
+        {
+          "name": "Low",
+          "value": 1
+        },
+        {
+          "name": "High",
+          "value": 20
+        }
+      ]
+    },
+    {
+      "id": "set_score",
+      "name": "Score 123,456,789,012",
+      "category": "player",
+      "control": "button",
+      "action": "set",
+      "value": "score",
+      "to": 123456789012
+    },
+    {
+      "id": "score_factor",
+      "name": "Score factor",
+      "category": "player",
+      "control": "slider",
+      "action": "multiply",
+      "value": "score",
+      "min": 0.5,
+      "max": 3,
+      "step": 0.5
+    },
+    {
+      "id": "ammo",
+      "name": "Ammo",
+      "category": "player",
+      "control": "number",
+      "action": "set",
+      "value": "ammo",
+      "min": 0,
+      "max": 65535,
+      "step": 1
+    },
+    {
+      "id": "health",
+      "name": "Health",
+      "category": "player",
+      "control": "number",
+      "action": "set",
+      "value": "health",
+      "min": 0,
+      "max": 100,
+      "step": 0.5
+    },
+    {
+      "id": "morale_low",
+      "name": "Morale -100",
+      "category": "player",
+      "control": "button",
+      "action": "set",
+      "value": "morale",
+      "to": -100
+    },
+    {
+      "id": "ticks",
+      "name": "Ticks",
+      "category": "player",
+      "control": "number",
+      "action": "set",
+      "value": "ticks",
+      "min": 0,
+      "max": 18446744073709551615,
+      "step": 1
+    },
+    {
+      "id": "turn",
+      "name": "Turn",
+      "category": "player",
+      "control": "number",
+      "action": "set",
+      "value": "turn",
+      "min": 0,
+      "max": 4294967295,
+      "step": 1
+    },
+    {
+      "id": "resync",
+      "name": "Resync",
+      "category": "player",
+      "control": "button",
+      "action": "plugin",
+      "plugin_command": "resync"
+    }
+  ]
+}

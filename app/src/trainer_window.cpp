@@ -1,0 +1,1394 @@
+// The trainer window: layout follows docs/platform/mockup (game page, attached state) on the
+// Paradox UI kit's 4 px grid. Every row uses the same four columns inside its card:
+//
+//   | label (name, badges, description, error) | control | live value | hotkey chip |
+//
+// All positions are computed (no ImGui auto layout inside rows), so the columns line up across
+// cards and nothing overlaps at the minimum window size.
+#include "trainer_window.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+
+#include "core/keys.h"
+#include "imgui_internal.h"
+#include "kit/kit.h"
+
+#ifndef PARADOX_APP_VERSION
+#define PARADOX_APP_VERSION "0.1.0"
+#endif
+
+namespace paradox::app {
+namespace w = ui::w;
+namespace th = ui::theme;
+
+namespace {
+
+std::string u8(const std::filesystem::path& p)
+{
+    const std::u8string s = p.u8string();
+    return std::string(reinterpret_cast<const char*>(s.data()), s.size());
+}
+
+// "test-target/trainer.json": enough to recognise the file without showing a full local path.
+std::string shortFileLabel(const std::filesystem::path& p)
+{
+    const std::string parent = u8(p.parent_path().filename());
+    return parent.empty() ? u8(p.filename()) : parent + "/" + u8(p.filename());
+}
+
+float SmallPx() { return w::FontPx(th::F().smallText); }
+
+// Height of 'text' wrapped at 'width' in font f.
+float WrappedH(ImFont* f, const std::string& text, float width)
+{
+    if (text.empty()) return 0.0f;
+    return f->CalcTextSizeA(w::FontPx(f), FLT_MAX, width, text.c_str()).y;
+}
+
+void DrawWrapped(ImDrawList* dl, ImFont* f, ImVec2 pos, ImVec4 color, const std::string& text, float width)
+{
+    dl->AddText(f, w::FontPx(f), ImVec2(std::round(pos.x), std::round(pos.y)), w::Col(color), text.c_str(), nullptr, width);
+}
+
+std::string joinNames(const std::vector<std::string>& names)
+{
+    std::string s;
+    for (size_t i = 0; i < names.size(); ++i) {
+        if (i) s += (i + 1 == names.size()) ? " and " : ", ";
+        s += names[i];
+    }
+    return s;
+}
+
+std::string capitalized(std::string s)
+{
+    if (!s.empty() && s[0] >= 'a' && s[0] <= 'z') s[0] = static_cast<char>(s[0] - 'a' + 'A');
+    return s;
+}
+
+}  // namespace
+
+// ============================================================================ lifetime
+TrainerWindow::TrainerWindow(WindowOptions opt) : opt_(std::move(opt)) {}
+
+TrainerWindow::~TrainerWindow() { close(); }
+
+bool TrainerWindow::open(const std::filesystem::path& cheatFile)
+{
+    close();
+    EngineOptions eo;
+    eo.cheatFile = cheatFile;
+    eo.pid = opt_.pid;
+    eo.hotkeys = opt_.hotkeys;
+    auto eng = std::make_unique<Engine>(eo);
+    eng->start();   // false for a file with errors: the window then lists them
+    engine_ = std::move(eng);
+    file_ = cheatFile;
+    const CheatFile& cf = engine_->file();
+    menu_ = MenuModel::build(cf);
+    rows_.assign(cf.cheats.size(), RowUi{});
+    valueIndex_.clear();
+    for (size_t i = 0; i < cf.values.size(); ++i) valueIndex_[cf.values[i].name] = i;
+    lastStatus_ = lastValues_ = -1;
+    poll(true);
+    loadSettings();
+    poll(true);
+    return true;
+}
+
+void TrainerWindow::close()
+{
+    captureIndex_ = -1;
+    if (engine_) {
+        engine_->stop();   // unfreezes, restores patches, removes hotkeys
+        engine_.reset();
+    }
+    menu_ = MenuModel{};
+    status_ = EngineStatus{};
+    values_.clear();
+    rows_.clear();
+    settings_ = GameSettings{};
+    settingsFile_.clear();
+    settingsError_.clear();
+    pending_ = Pending{};
+}
+
+std::string TrainerWindow::windowTitle() const
+{
+    if (!engine_) return "Paradox";
+    const std::string& name = engine_->file().game.name;
+    return name.empty() ? "Paradox" : "Paradox - " + name;
+}
+
+bool TrainerWindow::takeOpenRequest()
+{
+    const bool r = openRequested_;
+    openRequested_ = false;
+    return r;
+}
+
+// ============================================================================ settings
+void TrainerWindow::loadSettings()
+{
+    settings_ = GameSettings{};
+    settingsFile_.clear();
+    settingsError_.clear();
+    const CheatFile& cf = engine_->file();
+    if (cf.game.id.empty()) return;
+    settingsFile_ = gameSettingsPath(opt_.settingsRoot, cf.game.id);
+    std::string err;
+    if (!loadGameSettings(settingsFile_, settings_, &err)) settingsError_ = err;
+    settings_.comment = "Paradox settings for " + (cf.game.name.empty() ? cf.game.id : cf.game.name);
+    std::map<std::string, std::string> fileKeys;
+    for (const Cheat& c : cf.cheats) fileKeys[c.id] = c.hotkey;
+    const HotkeyPlan plan = planHotkeys(fileKeys, settings_);
+    for (const std::string& id : plan.clear) engine_->setHotkey(id, "");
+    for (const auto& [id, key] : plan.set) {
+        const CommandResult r = engine_->setHotkey(id, key);
+        if (!r.ok)
+            for (size_t i = 0; i < cf.cheats.size(); ++i)
+                if (cf.cheats[i].id == id) setRowError(i, "Your saved hotkey " + key + " is not used: " + r.message, 12.0);
+    }
+}
+
+void TrainerWindow::saveSettings()
+{
+    if (settingsFile_.empty()) return;
+    std::string err;
+    if (!saveGameSettings(settingsFile_, settings_, &err)) settingsError_ = "Cannot save settings: " + err;
+    else settingsError_.clear();
+}
+
+// ============================================================================ state
+void TrainerWindow::poll(bool force)
+{
+    if (!engine_) return;
+    now_ = ImGui::GetTime();
+    if (force || now_ - lastStatus_ >= 0.1) {
+        status_ = engine_->status();
+        lastStatus_ = now_;
+    }
+    if (force || now_ - lastValues_ >= 0.25) {   // live values 4 times a second
+        values_ = engine_->readValues();
+        lastValues_ = now_;
+    }
+}
+
+void TrainerWindow::pollNow() { poll(true); }
+
+bool TrainerWindow::attached() const { return engine_ && status_.state == EngineState::Attached; }
+
+bool TrainerWindow::settled() const
+{
+    if (!engine_) return true;
+    return status_.state != EngineState::Waiting && status_.state != EngineState::Stopped;
+}
+
+const CheatState* TrainerWindow::cheatState(size_t i) const { return i < status_.cheats.size() ? &status_.cheats[i] : nullptr; }
+
+const ValueState* TrainerWindow::valueState(const std::string& name) const
+{
+    const auto it = valueIndex_.find(name);
+    if (it == valueIndex_.end() || it->second >= values_.size()) return nullptr;
+    return &values_[it->second];
+}
+
+const RowModel* TrainerWindow::rowByIndex(int cheatIndex) const
+{
+    if (!engine_ || cheatIndex < 0) return nullptr;
+    const auto& cheats = engine_->file().cheats;
+    if (static_cast<size_t>(cheatIndex) >= cheats.size()) return nullptr;
+    return menu_.findRow(cheats[static_cast<size_t>(cheatIndex)].id);
+}
+
+void TrainerWindow::setRowError(size_t cheatIndex, const std::string& msg, double seconds)
+{
+    if (cheatIndex >= rows_.size()) return;
+    rows_[cheatIndex].error = msg;
+    rows_[cheatIndex].errorUntil = ImGui::GetTime() + seconds;
+}
+
+std::string TrainerWindow::liveText(const RowModel& row, const CheatState* cs, bool* ok) const
+{
+    *ok = false;
+    if (row.action == Action::Patch) {
+        if (!cs || !cs->available) return "--";
+        *ok = true;
+        return cs->on ? "Patched" : "Original";
+    }
+    if (row.valueName.empty()) return "--";
+    const ValueState* vs = valueState(row.valueName);
+    if (!vs || !vs->ok) return "--";
+    *ok = true;
+    if (row.control == Control::Select) {
+        const double v = vs->value.toDouble();
+        for (size_t i = 0; i < row.optionValues.size(); ++i)
+            if (row.optionValues[i] == v) return row.optionNames[i];
+    }
+    return formatLiveValue(vs->type, vs->value);
+}
+
+// ============================================================================ commands
+void TrainerWindow::request(const RowModel& row, PendingKind kind, int option, double number, const std::string& text)
+{
+    Pending p;
+    p.kind = kind;
+    p.row = static_cast<int>(row.cheatIndex);
+    p.option = option;
+    p.number = number;
+    p.text = text;
+    const CheatState* cs = cheatState(row.cheatIndex);
+    const bool turningOff = kind == PendingKind::Toggle && cs && cs->on;
+    const auto acc = settings_.warningsAccepted.find(row.id);
+    const bool accepted = acc != settings_.warningsAccepted.end() && acc->second;
+    if (!row.warning.empty() && !turningOff && !accepted) {
+        pending_ = p;
+        openWarning_ = true;
+        return;
+    }
+    execute(p);
+}
+
+void TrainerWindow::execute(const Pending& p)
+{
+    const RowModel* row = rowByIndex(p.row);
+    if (!row || !engine_) return;
+    const CheatState* cs = cheatState(row->cheatIndex);
+    CommandResult r{true, {}};
+    switch (p.kind) {
+    case PendingKind::None: return;
+    case PendingKind::Toggle: r = engine_->toggle(row->id, !(cs && cs->on)); break;
+    case PendingKind::Press: r = engine_->press(row->id); break;
+    case PendingKind::Select: r = engine_->select(row->id, p.option); break;
+    case PendingKind::Number:
+        if (!p.text.empty()) {
+            applyNumberText(*row, p.text);
+            return;
+        }
+        r = engine_->setNumber(row->id, p.number);
+        break;
+    }
+    if (!r.ok) setRowError(row->cheatIndex, capitalized(r.message));
+    else if (row->cheatIndex < rows_.size()) rows_[row->cheatIndex].error.clear();
+    poll(true);
+}
+
+void TrainerWindow::applyNumberText(const RowModel& row, const std::string& text)
+{
+    RowUi& ui = rows_[row.cheatIndex];
+    double dv = 0;
+    int64_t iv = 0;
+    const bool isInt = row.integer && parseIntegerText(text, iv);
+    if (!isInt && !parseNumberText(text, dv)) {
+        setRowError(row.cheatIndex, "\"" + text + "\" is not a number");
+        return;
+    }
+    const double check = isInt ? static_cast<double>(iv) : dv;
+    if (row.integer && !isInt && check != std::floor(check)) {
+        setRowError(row.cheatIndex, "Enter a whole number");
+        return;
+    }
+    if (check < row.min || check > row.max) {
+        setRowError(row.cheatIndex, "Enter a value from " + formatControlValue(row, row.min) + " to " + formatControlValue(row, row.max));
+        return;
+    }
+    const CommandResult r = isInt ? engine_->setNumber(row.id, iv) : engine_->setNumber(row.id, dv);
+    if (!r.ok) {
+        setRowError(row.cheatIndex, capitalized(r.message));
+    } else {
+        ui.error.clear();
+        const std::string shown = isInt ? formatInteger(iv) : formatNumber(dv, row.decimals);
+        std::snprintf(ui.input, sizeof(ui.input), "%s", shown.c_str());
+        ui.inputInit = true;
+    }
+    poll(true);
+}
+
+std::string TrainerWindow::harnessToggle(const std::string& id)
+{
+    if (!engine_) return "no file";
+    const CheatState* cs = nullptr;
+    for (const CheatState& c : status_.cheats)
+        if (c.id == id) cs = &c;
+    const CommandResult r = engine_->toggle(id, !(cs && cs->on));
+    poll(true);
+    return r.ok ? std::string() : r.message;
+}
+
+std::string TrainerWindow::harnessPress(const std::string& id)
+{
+    if (!engine_) return "no file";
+    const CommandResult r = engine_->press(id);
+    poll(true);
+    return r.ok ? std::string() : r.message;
+}
+
+std::string TrainerWindow::harnessSet(const std::string& id, const std::string& number)
+{
+    const RowModel* row = menu_.findRow(id);
+    if (!row) return "no cheat " + id;
+    applyNumberText(*row, number);
+    return rows_[row->cheatIndex].error;
+}
+
+// ============================================================================ hotkey editor
+void TrainerWindow::beginCapture(int cheatIndex)
+{
+    captureIndex_ = cheatIndex;
+    captureMessage_.clear();
+    captureArmed_ = false;
+}
+
+void TrainerWindow::harnessCapture(const std::string& id)
+{
+    if (const RowModel* row = menu_.findRow(id)) beginCapture(static_cast<int>(row->cheatIndex));
+}
+
+void TrainerWindow::cancelCapture()
+{
+    captureIndex_ = -1;
+    captureMessage_.clear();
+}
+
+void TrainerWindow::captureKeyEvent(uint32_t vk, bool ctrl, bool shift, bool alt)
+{
+    if (captureIndex_ < 0) return;
+    const CaptureResult r = captureKey(vk, ctrl, shift, alt);
+    switch (r.kind) {
+    case CaptureResult::Kind::Ignore: break;
+    case CaptureResult::Kind::Cancel: cancelCapture(); break;
+    case CaptureResult::Kind::Clear: applyHotkey(captureIndex_, ""); break;
+    case CaptureResult::Kind::Set: applyHotkey(captureIndex_, r.text); break;
+    case CaptureResult::Kind::Unsupported: captureMessage_ = r.text; break;
+    }
+}
+
+void TrainerWindow::applyHotkey(int rowIndex, const std::string& text)
+{
+    const int idx = rowIndex;
+    captureIndex_ = -1;
+    captureMessage_.clear();
+    if (!engine_ || idx < 0 || static_cast<size_t>(idx) >= engine_->file().cheats.size()) return;
+    const Cheat& c = engine_->file().cheats[static_cast<size_t>(idx)];
+    const CommandResult r = engine_->setHotkey(c.id, text);
+    if (!r.ok) {
+        setRowError(static_cast<size_t>(idx), capitalized(r.message));
+    } else {
+        rows_[static_cast<size_t>(idx)].error.clear();
+        settings_.setHotkey(c.id, text, c.hotkey);
+        saveSettings();
+    }
+    poll(true);
+}
+
+// ============================================================================ frame
+void TrainerWindow::draw()
+{
+    now_ = ImGui::GetTime();
+    poll(false);
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(vp->Pos);
+    ImGui::SetNextWindowSize(vp->Size);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+    ImGui::Begin("##paradox", nullptr,
+                 ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+                     ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    ImGui::PopStyleVar(3);
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(w::GapSm(), 0.0f));
+
+    const float W = vp->Size.x, H = vp->Size.y;
+    const float titleH = w::Px(56), footerH = w::Px(32);
+    drawTitleBar(W);
+
+    const float padX = W >= w::Px(1000) ? w::Px(32) : w::Px(24);
+    ImGui::SetCursorPos(ImVec2(0, titleH));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(padX, w::Px(24)));
+    ImGui::BeginChild("##main", ImVec2(W, std::max(1.0f, H - titleH - footerH)), ImGuiChildFlags_AlwaysUseWindowPadding, 0);
+    ImGui::PopStyleVar();
+    const float cw = ImGui::GetContentRegionAvail().x;
+    if (!engine_) {
+        drawEmpty(cw);
+    } else {
+        drawHero(cw);
+        drawBanner(cw);
+        if (status_.state == EngineState::BadFile) drawProblems(cw);
+        else drawMenu(cw);
+    }
+    ImGui::EndChild();
+
+    ImGui::SetCursorPos(ImVec2(0, H - footerH));
+    drawFooter(W, footerH);
+    drawSignaturesPopup();
+    drawWarningDialog();
+
+    // A click anywhere but the chip being edited ends the capture.
+    if (captureIndex_ >= 0) {
+        if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) captureArmed_ = true;
+        else if (captureArmed_ && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) cancelCapture();
+    }
+    ImGui::PopStyleVar();
+    ImGui::End();
+}
+
+// ---------------------------------------------------------------- title strip
+void TrainerWindow::drawTitleBar(float width)
+{
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 o = ImGui::GetWindowPos();
+    const float h = w::Px(56);
+    dl->AddLine(ImVec2(o.x, o.y + h - 0.5f), ImVec2(o.x + width, o.y + h - 0.5f), w::Col(th::Border()));
+    const float mark = w::Px(28);
+    const float x = o.x + w::Px(16);
+    w::BrandMarkAt(dl, ImVec2(x, o.y + std::round((h - mark) * 0.5f)), mark);
+    ImFont* bf = th::F().brand;
+    const float bpx = w::FontPx(bf);
+    const float ty = std::floor(o.y + (h - bpx) * 0.5f);
+    const float tx = x + mark + w::Px(12);
+    dl->AddText(bf, bpx, ImVec2(tx, ty), w::Col(th::Text()), "Paradox");
+    const float bw = w::TextW(bf, "Paradox");
+    ImFont* sf = th::F().smallText;
+    const float baseline = ty + bf->Ascent * bpx / bf->FontSize;
+    dl->AddText(sf, SmallPx(), ImVec2(tx + bw + w::Px(8), std::round(baseline - sf->Ascent * SmallPx() / sf->FontSize)),
+                w::Col(th::TextMuted()), "trainer");
+
+    if (engine_) {
+        const char* label = "Open cheat file";
+        const float btnW = w::ButtonW(label);
+        ImGui::SetCursorPos(ImVec2(width - w::Px(16) - btnW, std::round((h - w::ControlH()) * 0.5f)));
+        if (w::Button(label, w::ButtonKind::Ghost)) openRequested_ = true;
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) w::Tooltip("Open another game's trainer.json. The current game is detached first.");
+    }
+}
+
+// ---------------------------------------------------------------- empty state
+void TrainerWindow::drawEmpty(float width)
+{
+    const float availH = ImGui::GetContentRegionAvail().y;
+    const float blockH = w::Px(48 + 16 + 24 + 6 + 60 + 24 + 32);
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + std::max(0.0f, std::round((availH - blockH) * 0.4f)));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(w::GapSm(), w::Px(4)));
+    w::EmptyState("No cheat file open",
+                  "Open a game's trainer.json to build its cheat menu. You can also drop the file on this window "
+                  "or start Paradox with the file as its argument.");
+    ImGui::PopStyleVar();
+    ImGui::Dummy(ImVec2(0, w::Px(24)));
+    const char* label = "Open cheat file";
+    const float bw = w::ButtonW(label);
+    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::round((width - bw) * 0.5f));
+    if (w::Button(label, w::ButtonKind::Primary)) openRequested_ = true;
+}
+
+// ---------------------------------------------------------------- game header with the status pills
+void TrainerWindow::drawHero(float width)
+{
+    const CheatFile& cf = engine_->file();
+    const EngineStatus& st = status_;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 o = ImGui::GetCursorScreenPos();
+    const ImVec2 start = ImGui::GetCursorPos();
+
+    // Right: attach / detach.
+    const bool detached = st.state == EngineState::Detached;
+    const bool canToggleAttach = st.state != EngineState::BadFile && st.state != EngineState::Stopped;
+    const char* btnLabel = detached ? "Attach" : "Detach";
+    const float btnW = canToggleAttach ? std::max(w::ButtonW(btnLabel), w::Px(96)) : 0.0f;
+    const float textW = width - (btnW > 0 ? btnW + w::Px(24) : 0.0f);
+
+    // Title and sub line.
+    ImFont* tf = th::F().title;
+    const std::string title = cf.game.name.empty() ? u8(file_.filename()) : cf.game.name;
+    bool clipped = w::DrawTextFit(dl, tf, ImVec2(o.x, o.y + std::floor((w::Px(32) - w::FontPx(tf)) * 0.5f)), th::Text(), title.c_str(), textW);
+    if (clipped && ImGui::IsMouseHoveringRect(o, ImVec2(o.x + textW, o.y + w::Px(32)))) w::Tooltip(title.c_str());
+    std::string sub;
+    if (!cf.game.process.empty()) sub = cf.game.process;
+    if (!cf.trainer.version.empty()) sub += (sub.empty() ? "" : "  -  ") + std::string("Trainer ") + cf.trainer.version;
+    if (!cf.trainer.author.empty()) sub += " by " + cf.trainer.author;
+    if (!cf.trainer.updated.empty()) sub += ", updated " + cf.trainer.updated;
+    if (sub.empty()) sub = shortFileLabel(file_);
+    ImFont* bf = th::F().body;
+    const float subY = o.y + w::Px(32);
+    if (w::DrawTextFit(dl, bf, ImVec2(o.x, subY), th::TextMuted(), sub.c_str(), textW) &&
+        ImGui::IsMouseHoveringRect(ImVec2(o.x, subY), ImVec2(o.x + textW, subY + w::Px(20))))
+        w::Tooltip(sub.c_str());
+
+    // Status pills (the status bar of the game page), wrapping to more lines when narrow.
+    struct Pill {
+        std::string id, label, value, tip;
+        ImVec4 dot;
+        bool clickable = false;
+    };
+    std::vector<Pill> pills;
+    {
+        Pill p;
+        p.id = "game";
+        p.label = "Game";
+        switch (st.state) {
+        case EngineState::Attached:
+            p.dot = th::Good();
+            p.value = "Attached, pid " + std::to_string(st.pid);
+            p.tip = st.message;
+            break;
+        case EngineState::Waiting:
+            p.dot = th::TextDim();
+            p.value = opt_.pid ? "Waiting for pid " + std::to_string(opt_.pid) : "Waiting for " + cf.game.process;
+            p.tip = st.message + ". Paradox attaches as soon as the game runs.";
+            break;
+        case EngineState::Refused:
+            p.dot = th::Bad();
+            p.value = st.pid ? "Refused, pid " + std::to_string(st.pid) : "Refused";
+            p.tip = st.message;
+            break;
+        case EngineState::Detached:
+            p.dot = th::TextDim();
+            p.value = "Detached";
+            p.tip = "Paradox is not attached. Click Attach to use the cheats again.";
+            break;
+        case EngineState::BadFile:
+            p.dot = th::Bad();
+            p.value = "Cheat file has errors";
+            p.tip = st.message;
+            break;
+        case EngineState::Stopped:
+            p.dot = th::TextDim();
+            p.value = "Stopped";
+            break;
+        }
+        pills.push_back(p);
+    }
+    if (st.state != EngineState::BadFile) {
+        Pill p;
+        p.id = "build";
+        p.label = "Version";
+        switch (st.build) {
+        case BuildCheck::Verified:
+            p.dot = th::Good();
+            p.value = st.buildLabel.empty() ? "Verified" : st.buildLabel + " verified";
+            p.tip = "This game build is listed in the cheat file as verified.";
+            break;
+        case BuildCheck::NotVerified:
+            p.dot = th::Warn();
+            p.value = "Not verified";
+            p.tip = "This game version is not among the builds the trainer was verified on. Cheats whose signatures "
+                    "resolve still work; the others are shown as unavailable.";
+            break;
+        case BuildCheck::Unknown:
+            p.dot = th::TextDim();
+            p.value = "Unknown until attached";
+            p.tip = "The game version is checked when Paradox attaches.";
+            break;
+        }
+        if (st.peTimestamp) {
+            char buf[96];
+            std::snprintf(buf, sizeof(buf), "\nBuild 0x%08X, image size 0x%X.", st.peTimestamp, st.sizeOfImage);
+            p.tip += buf;
+        }
+        pills.push_back(p);
+    }
+    if (st.state == EngineState::Attached && st.signaturesTotal > 0) {
+        Pill p;
+        p.id = "signatures";
+        p.label = "Signatures";
+        p.value = std::to_string(st.signaturesOk) + " / " + std::to_string(st.signaturesTotal) + " ok";
+        p.dot = st.signaturesOk == st.signaturesTotal ? th::Good() : (st.signaturesOk == 0 ? th::Bad() : th::Warn());
+        p.clickable = true;
+        int shown = 0;
+        for (const SignatureState& s : st.signatures) {
+            if (s.ok) continue;
+            if (shown++ < 8) p.tip += (p.tip.empty() ? "" : "\n") + s.name + ": " + s.status + (s.error.empty() ? "" : " (" + s.error + ")");
+        }
+        if (shown > 8) p.tip += "\n... and " + std::to_string(shown - 8) + " more";
+        if (p.tip.empty()) p.tip = "Every signature the cheat file uses was found in the game.";
+        p.tip += "\nClick for the full list.";
+        pills.push_back(p);
+    }
+    if (st.state != EngineState::BadFile) {
+        Pill p;
+        p.id = "multiplayer";
+        p.label = "Multiplayer";
+        if (st.cheatsBlocked) {
+            p.dot = th::Bad();
+            p.value = "Online, cheats off";
+            p.tip = "An online session was detected; this trainer is blocked online, so every cheat is off.";
+        } else {
+            p.dot = th::Info();
+            p.value = multiplayerLabel(st.multiplayer);
+            switch (st.multiplayer) {
+            case Multiplayer::Blocked: p.tip = "Cheats turn off while the game is in an online session."; break;
+            case Multiplayer::Local: p.tip = "Cheats change only this PC's game, for co-op sessions everyone agreed to."; break;
+            case Multiplayer::Plugin: p.tip = "The game plugin keeps every player in sync."; break;
+            }
+        }
+        pills.push_back(p);
+    }
+
+    ImFont* sf = th::F().smallText;
+    const float spx = SmallPx();
+    const float pillH = w::ControlH();
+    const float padX = w::Px(12), gapIn = w::Px(8);
+    float x = o.x, y = o.y + w::Px(32 + 20 + 12);
+    for (const Pill& p : pills) {
+        const float lw = w::TextW(sf, p.label.c_str()), vw = w::TextW(sf, p.value.c_str());
+        float pw = std::ceil(padX + w::Px(8) + gapIn + lw + w::Px(6) + vw + padX) + 1.0f;
+        if (x > o.x && x + pw > o.x + textW) {
+            x = o.x;
+            y += pillH + w::GapSm();
+        }
+        pw = std::min(pw, textW);
+        ImGui::SetCursorScreenPos(ImVec2(x, y));
+        ImGui::PushID(p.id.c_str());
+        ImGui::InvisibleButton("##pill", ImVec2(pw, pillH));
+        ImGui::PopID();
+        const bool hov = ImGui::IsItemHovered();
+        const bool clicked = p.clickable && ImGui::IsItemClicked();
+        const ImVec2 a(x, y), b(x + pw, y + pillH);
+        dl->AddRectFilled(a, b, w::Col(hov && p.clickable ? th::Surface2() : th::Surface()), w::Radius());
+        dl->AddRect(a, b, w::Col(hov ? w::Mix(th::Border(), ImVec4(1, 1, 1, 1), 0.08f) : th::Border()), w::Radius());
+        w::StatusDot(dl, ImVec2(x + padX + w::Px(4), y + pillH * 0.5f), p.dot);
+        const float ty2 = std::floor(y + (pillH - spx) * 0.5f);
+        const float lx = x + padX + w::Px(8) + gapIn;
+        dl->AddText(sf, spx, ImVec2(lx, ty2), w::Col(th::TextMuted()), p.label.c_str());
+        w::DrawTextFit(dl, sf, ImVec2(lx + lw + w::Px(6), ty2), th::Text(), p.value.c_str(), b.x - padX - (lx + lw + w::Px(6)));
+        if (hov) {
+            if (p.clickable) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            w::Tooltip(p.tip.c_str());
+        }
+        if (clicked) showSignaturesPopup_ = true;
+        x += pw + w::GapSm();
+    }
+    const float bottom = y + pillH;
+
+    if (canToggleAttach) {
+        ImGui::SetCursorScreenPos(ImVec2(o.x + width - btnW, bottom - w::ControlH()));
+        if (w::Button(btnLabel, detached ? w::ButtonKind::Primary : w::ButtonKind::Secondary, ImVec2(btnW, 0))) {
+            if (detached) engine_->attach();
+            else engine_->detach();
+            poll(true);
+        }
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+            w::Tooltip(detached ? "Attach to the game again." : "Turn every cheat off, restore the game's code and stop attaching.");
+    }
+
+    // Divider 24 px below the header, content 24 px below it.
+    const float lineY = std::round(bottom + w::Px(24));
+    dl->AddLine(ImVec2(o.x, lineY + 0.5f), ImVec2(o.x + width, lineY + 0.5f), w::Col(th::Border()));
+    ImGui::SetCursorPos(start);
+    ImGui::Dummy(ImVec2(width, lineY - o.y + 1.0f + w::Px(24)));
+}
+
+// ---------------------------------------------------------------- banner under the header
+void TrainerWindow::drawBanner(float width)
+{
+    const EngineStatus& st = status_;
+    const CheatFile& cf = engine_->file();
+    ImVec4 dot = th::TextDim();
+    std::string text, detail;
+    switch (st.state) {
+    case EngineState::Waiting:
+        dot = th::Warn();
+        text = opt_.pid ? "Waiting for process " + std::to_string(opt_.pid) + " (" + cf.game.process + ")."
+                        : "Start " + (cf.game.name.empty() ? cf.game.process : cf.game.name) + ". Paradox attaches as soon as " +
+                              cf.game.process + " is running.";
+        if (st.message.find(": ") != std::string::npos) detail = st.message;
+        break;
+    case EngineState::Refused:
+        dot = th::Bad();
+        text = st.antiCheat.empty() ? "Paradox will not attach to this process." : "Paradox will not attach: this game runs anti-cheat.";
+        detail = st.message;
+        break;
+    case EngineState::Detached:
+        text = "Detached. Every cheat is off and the game's code is restored. Click Attach to use the cheats again.";
+        break;
+    case EngineState::BadFile:
+        dot = th::Bad();
+        text = "This cheat file has errors, so no cheats can run. Fix them (paradox-re cheats check) and open it again.";
+        break;
+    case EngineState::Attached:
+        if (st.cheatsBlocked) {
+            dot = th::Bad();
+            text = "An online session is running: every cheat is off while the game is online.";
+        } else if (st.signaturesOk < st.signaturesTotal) {
+            dot = th::Warn();
+            const int failed = st.signaturesTotal - st.signaturesOk;
+            text = std::to_string(failed) + (failed == 1 ? " signature was" : " signatures were") +
+                   " not found in this game version, so some cheats are unavailable. Hover a greyed-out cheat to see why.";
+        }
+        break;
+    case EngineState::Stopped: text = "The engine is stopped."; break;
+    }
+    if (!settingsError_.empty()) {
+        if (text.empty()) {
+            dot = th::Warn();
+            text = settingsError_;
+        } else {
+            detail += (detail.empty() ? "" : "\n") + settingsError_;
+        }
+    }
+    if (text.empty()) return;
+
+    ImFont* bf = th::F().body;
+    ImFont* sf = th::F().smallText;
+    const float padX = w::Pad(), padY = w::Px(14);
+    const float textX = padX + w::Px(8) + w::Px(12);
+    const float tw = width - textX - padX;
+    const float h1 = WrappedH(bf, text, tw);
+    const float h2 = detail.empty() ? 0.0f : w::Px(4) + WrappedH(sf, detail, tw);
+    const float h = std::max(w::Px(48), std::round(h1 + h2 + padY * 2.0f));
+    const ImVec2 o = ImGui::GetCursorScreenPos();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(o, ImVec2(o.x + width, o.y + h), w::Col(th::Surface()), w::Radius());
+    dl->AddRect(o, ImVec2(o.x + width, o.y + h), w::Col(th::Border()), w::Radius());
+    const float ty = o.y + std::round((h - h1 - h2) * 0.5f);
+    const float lineH = w::FontPx(bf);
+    w::StatusDot(dl, ImVec2(o.x + padX + w::Px(4), ty + lineH * 0.5f + 1.0f), dot);
+    DrawWrapped(dl, bf, ImVec2(o.x + textX, ty), th::Text(), text, tw);
+    if (!detail.empty()) DrawWrapped(dl, sf, ImVec2(o.x + textX, ty + h1 + w::Px(4)), th::TextMuted(), detail, tw);
+    ImGui::Dummy(ImVec2(width, h + w::Gap()));
+}
+
+// ---------------------------------------------------------------- problems of a bad cheat file
+void TrainerWindow::drawProblems(float width)
+{
+    const EngineStatus& st = status_;
+    size_t errors = 0, warnings = 0;
+    for (const Problem& p : st.fileProblems) (p.isError() ? errors : warnings)++;
+    const std::string hint = std::to_string(errors) + (errors == 1 ? " error" : " errors") +
+                             (warnings ? ", " + std::to_string(warnings) + (warnings == 1 ? " warning" : " warnings") : "");
+    if (w::BeginCard("##problems", ImVec2(width, 0))) {
+        w::CardHeader("Cheat file problems", hint.c_str());
+        ImFont* f = th::F().body;
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const float iw = ImGui::GetContentRegionAvail().x;
+        const float textX = w::Px(20);
+        size_t shown = 0;
+        for (const Problem& p : st.fileProblems) {
+            if (++shown > 40) break;
+            const std::string text = (p.where.empty() ? "" : p.where + ": ") + p.message;
+            const float h = std::max(w::Px(20), WrappedH(f, text, iw - textX));
+            const ImVec2 o = ImGui::GetCursorScreenPos();
+            w::StatusDot(dl, ImVec2(o.x + w::Px(4), o.y + w::Px(10)), p.isError() ? th::Bad() : th::Warn());
+            DrawWrapped(dl, f, ImVec2(o.x + textX, o.y), th::Text(), text, iw - textX);
+            ImGui::Dummy(ImVec2(iw, h + w::Px(8)));
+        }
+        const ImVec2 o = ImGui::GetCursorScreenPos();
+        DrawWrapped(dl, th::F().smallText, o, th::TextMuted(), "File: " + shortFileLabel(file_), iw);
+        ImGui::Dummy(ImVec2(iw, w::Px(18)));
+    }
+    w::EndCard();
+    ImGui::Dummy(ImVec2(width, w::Gap()));
+    drawSideCards(width);
+}
+
+// ---------------------------------------------------------------- the cheat menu and side column
+void TrainerWindow::drawMenu(float width)
+{
+    const bool wide = width >= w::Px(940);
+    const float sideW = wide ? w::Px(280) : width;
+    const float leftW = wide ? width - sideW - w::Gap() : width;
+    const float x0 = ImGui::GetCursorPosX();
+    const float y0 = ImGui::GetCursorPosY();
+    float y = y0;
+    if (menu_.cards.empty()) {
+        if (w::BeginCard("##nocheats", ImVec2(leftW, 0))) {
+            w::CardHeader("No cheats", nullptr);
+            ImGui::PushStyleColor(ImGuiCol_Text, th::TextMuted());
+            ImGui::TextUnformatted("This cheat file has no cheats in any category.");
+            ImGui::PopStyleColor();
+        }
+        w::EndCard();
+        y = ImGui::GetCursorPosY() + w::Gap();
+    }
+    for (const CardModel& card : menu_.cards) {
+        ImGui::SetCursorPos(ImVec2(x0, y));
+        drawCard(card, leftW);
+        y = ImGui::GetCursorPosY() + w::Gap();
+    }
+    float sideY = y;
+    if (wide) sideY = y0;
+    ImGui::SetCursorPos(ImVec2(wide ? x0 + leftW + w::Gap() : x0, sideY));
+    drawSideCards(sideW);
+    const float end = std::max(y - w::Gap(), ImGui::GetCursorPosY() - w::Gap());
+    ImGui::SetCursorPos(ImVec2(x0, y0));
+    ImGui::Dummy(ImVec2(width, end - y0));
+}
+
+void TrainerWindow::drawCard(const CardModel& card, float width)
+{
+    if (w::BeginCard(card.id.c_str(), ImVec2(width, 0))) {
+        const std::string hint = std::to_string(card.rows.size()) + (card.rows.size() == 1 ? " cheat" : " cheats");
+        w::CardHeader(card.name.c_str(), hint.c_str());
+        const float iw = ImGui::GetContentRegionAvail().x;
+        bool first = true;
+        for (const RowModel& row : card.rows) {
+            drawRow(row, iw, first);
+            first = false;
+        }
+    }
+    w::EndCard();
+}
+
+void TrainerWindow::drawRow(const RowModel& row, float iw, bool first)
+{
+    const CheatState* cs = cheatState(row.cheatIndex);
+    RowUi& ui = rows_[row.cheatIndex];
+    const bool available = cs && cs->available;
+    const bool capturingThis = captureIndex_ == static_cast<int>(row.cheatIndex);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 o = ImGui::GetCursorScreenPos();
+
+    // Columns.
+    const float gap = w::Px(12);
+    const float keyW = w::Px(96);
+    const float valW = w::Px(120);
+    const float ctlW = std::clamp(std::round(iw * 0.34f / w::Px(4)) * w::Px(4), w::Px(200), w::Px(296));
+    const float labelW = std::max(w::Px(80), iw - keyW - valW - ctlW - gap * 3.0f);
+    const float xCtl = o.x + labelW + gap;
+    const float xVal = xCtl + ctlW + gap;
+    const float xKey = xVal + valW + gap;
+
+    // Errors shown under the label: a failed command (for a few seconds), a write error the
+    // engine keeps reporting (freeze), or the hotkey editor's prompt.
+    if (!ui.error.empty() && ui.errorUntil > 0 && now_ > ui.errorUntil) ui.error.clear();
+    std::string errorText = ui.error;
+    if (errorText.empty() && cs && !cs->lastError.empty()) errorText = capitalized(cs->lastError);
+    std::string promptText;
+    if (capturingThis) promptText = captureMessage_.empty() ? "Press the new keys. Esc cancels, Backspace removes the hotkey." : captureMessage_;
+
+    // Label block.
+    ImFont* bf = th::F().body;
+    ImFont* sf = th::F().smallText;
+    std::string detail = row.description;
+    if (!row.requiredNames.empty()) detail += (detail.empty() ? "" : " ") + std::string("Needs ") + joinNames(row.requiredNames) + " on.";
+    const float nameH = w::Px(20);
+    const float detailH = detail.empty() ? 0.0f : w::Px(2) + WrappedH(sf, detail, labelW);
+    const float errH = errorText.empty() ? 0.0f : w::Px(2) + WrappedH(sf, errorText, labelW);
+    const float promptH = promptText.empty() ? 0.0f : w::Px(2) + WrappedH(sf, promptText, labelW);
+    const float labelH = nameH + detailH + errH + promptH;
+    const float rowH = std::max(w::Px(48), std::round(std::max(w::ControlH(), labelH) + w::Px(16)));
+
+    ImGui::PushID(row.id.c_str());
+    ImGui::Dummy(ImVec2(iw, rowH));
+    const ImVec2 rowMin = o, rowMax(o.x + iw, o.y + rowH);
+    if (!first) dl->AddLine(ImVec2(o.x, o.y + 0.5f), ImVec2(o.x + iw, o.y + 0.5f), w::Col(th::RowLine()));
+
+    const float ly = o.y + std::round((rowH - labelH) * 0.5f);
+    const float cy = o.y + std::round((rowH - w::ControlH()) * 0.5f);
+    const ImVec4 nameColor = available ? th::Text() : w::Alpha(th::Text(), 0.5f);
+    const ImVec4 mutedColor = available ? th::TextMuted() : w::Alpha(th::TextMuted(), 0.6f);
+
+    // Name with badges (badges keep their size; the name is shortened if needed).
+    float badgesW = 0.0f;
+    std::vector<std::pair<const char*, ImVec4>> badges;
+    if (!row.warning.empty()) badges.push_back({"Caution", th::Warn()});
+    if (row.plugin) badges.push_back({"Plugin", th::Info()});
+    for (const auto& b : badges) badgesW += w::GapSm() + w::BadgeW(b.first);
+    const float namePx = w::FontPx(bf);
+    const float nameMaxW = std::max(w::Px(40), labelW - badgesW);
+    const bool nameClipped = w::DrawTextFit(dl, bf, ImVec2(o.x, ly + std::floor((nameH - namePx) * 0.5f)), nameColor, row.name.c_str(), nameMaxW);
+    float bx = o.x + std::min(w::TextW(bf, row.name.c_str()), nameMaxW);
+    for (const auto& b : badges) {
+        bx += w::GapSm();
+        bx += w::BadgeAt(dl, ImVec2(bx, ly), b.first, available ? b.second : w::Alpha(b.second, 0.6f));
+    }
+    float dy = ly + nameH;
+    if (!detail.empty()) {
+        DrawWrapped(dl, sf, ImVec2(o.x, dy + w::Px(2)), mutedColor, detail, labelW);
+        dy += detailH;
+    }
+    if (!errorText.empty()) {
+        DrawWrapped(dl, sf, ImVec2(o.x, dy + w::Px(2)), th::Bad(), errorText, labelW);
+        dy += errH;
+    }
+    if (!promptText.empty()) DrawWrapped(dl, sf, ImVec2(o.x, dy + w::Px(2)), th::Accent(), promptText, labelW);
+
+    // Control.
+    ImGui::BeginDisabled(!available);
+    const float ch = w::ControlH();
+    switch (row.control) {
+    case Control::Toggle: {
+        ImGui::SetCursorScreenPos(ImVec2(xCtl + ctlW - w::ToggleW(), cy));
+        if (w::Toggle("##toggle", cs && cs->on)) request(row, PendingKind::Toggle);
+        break;
+    }
+    case Control::Button: {
+        const char* label = "Apply";
+        const float bw = std::max(w::ButtonW(label), w::Px(80));
+        ImGui::SetCursorScreenPos(ImVec2(xCtl + ctlW - bw, cy));
+        if (w::Button(label, w::ButtonKind::Secondary, ImVec2(bw, 0))) request(row, PendingKind::Press);
+        break;
+    }
+    case Control::Number: {
+        if (!ui.inputInit && cs && cs->controlValue) {
+            const std::string t = formatNumber(*cs->controlValue, row.decimals);
+            std::snprintf(ui.input, sizeof(ui.input), "%s", t.c_str());
+            ui.inputInit = true;
+        }
+        const char* label = "Apply";
+        const float bw = std::max(w::ButtonW(label), w::Px(80));
+        const float inW = ctlW - bw - w::GapSm();
+        ImFont* mf = th::F().mono;
+        const float mpx = w::FontPx(mf);
+        ImGui::SetCursorScreenPos(ImVec2(xCtl, cy));
+        ImGui::PushFont(mf);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(w::Px(12), std::max(0.0f, (ch - mpx) * 0.5f)));
+        const ImGuiID inputId = ImGui::GetID("##number");
+        const bool active = ImGui::GetActiveID() == inputId;
+        if (!active) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0, 0, 0, 0));
+        ImGui::SetNextItemWidth(inW);
+        const bool enter = ImGui::InputText("##number", ui.input, sizeof(ui.input),
+                                            ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
+        if (!active) ImGui::PopStyleColor();
+        const bool deactivatedEdit = ImGui::IsItemDeactivatedAfterEdit();
+        const bool hovered = ImGui::IsItemHovered();
+        ImGui::PopStyleVar();
+        ImGui::PopFont();
+        const ImVec2 a(xCtl, cy), b(xCtl + inW, cy + ch);
+        if (active) {
+            dl->AddRect(a, b, w::Col(th::Accent()), w::Radius());
+        } else {
+            // Right-aligned like every number in the kit (ImGui edits left-aligned).
+            const bool empty = ui.input[0] == '\0';
+            const char* shown = empty ? "New value" : ui.input;
+            ImFont* f = empty ? bf : mf;
+            const float fpx = w::FontPx(f);
+            const float tw = w::TextW(f, shown);
+            const float tx = std::max(a.x + w::Px(12), b.x - w::Px(12) - tw);
+            dl->PushClipRect(ImVec2(a.x + 1, a.y), ImVec2(b.x - 1, b.y), true);
+            dl->AddText(f, fpx, ImVec2(tx, std::floor(a.y + (ch - fpx) * 0.5f)), w::Col(empty ? th::TextDim() : th::Text()), shown);
+            dl->PopClipRect();
+            if (hovered && available)
+                w::Tooltip(("From " + formatControlValue(row, row.min) + " to " + formatControlValue(row, row.max) +
+                            ". Enter or Apply writes it; the hotkey applies the last value. Accepts 12,000, 1.5K, 2M.")
+                               .c_str());
+        }
+        if (enter && ui.input[0]) request(row, PendingKind::Number, 0, 0, ui.input);
+        else if (deactivatedEdit && ui.input[0]) {
+            double v = 0;
+            if (parseNumberText(ui.input, v) && v >= row.min && v <= row.max) engine_->setControlValue(row.id, v);
+        }
+        ImGui::SetCursorScreenPos(ImVec2(xCtl + inW + w::GapSm(), cy));
+        if (w::Button(label, w::ButtonKind::Secondary, ImVec2(bw, 0))) {
+            if (ui.input[0]) request(row, PendingKind::Number, 0, 0, ui.input);
+            else setRowError(row.cheatIndex, "Type a value first");
+        }
+        break;
+    }
+    case Control::Slider: {
+        if (!ui.sliderInit) {
+            if (cs && cs->controlValue) {
+                ui.slider = *cs->controlValue;
+                ui.sliderInit = true;
+            } else if (!row.factor) {
+                const ValueState* vs = valueState(row.valueName);
+                if (vs && vs->ok) {
+                    ui.slider = std::clamp(vs->value.toDouble(), row.min, row.max);
+                    ui.sliderInit = true;
+                } else {
+                    ui.slider = row.defaultControl;
+                }
+            } else {
+                ui.slider = row.defaultControl;
+                ui.sliderInit = true;
+            }
+        }
+        ImFont* mf = th::F().mono;
+        const float textW = std::clamp(std::max(w::TextW(mf, formatControlValue(row, row.min).c_str()), w::TextW(mf, formatControlValue(row, row.max).c_str())),
+                                       w::Px(40), w::Px(100));
+        const char* label = "Apply";
+        const float bw = row.factor ? std::max(w::ButtonW(label), w::Px(80)) : 0.0f;
+        const float trackW = ctlW - textW - w::GapSm() - (row.factor ? bw + w::GapSm() : 0.0f);
+        ImGui::SetCursorScreenPos(ImVec2(xCtl, cy));
+        bool released = false;
+        w::SliderTrack("##slider", &ui.slider, row.min, row.max, row.step, trackW, &released);
+        if (ImGui::IsItemActive()) ui.sliderInit = true;
+        const std::string vt = (ui.sliderInit || available) ? formatControlValue(row, ui.slider) : std::string("--");
+        const float mpx = w::FontPx(mf);
+        const float tx = xCtl + trackW + w::GapSm() + textW - w::TextW(mf, vt.c_str());
+        dl->AddText(mf, mpx, ImVec2(std::round(tx), std::floor(cy + (ch - mpx) * 0.5f)), w::Col(available ? th::Text() : th::TextDim()), vt.c_str());
+        if (released) {
+            if (row.factor) engine_->setControlValue(row.id, ui.slider);
+            else request(row, PendingKind::Number, 0, ui.slider);
+        }
+        if (row.factor) {
+            ImGui::SetCursorScreenPos(ImVec2(xCtl + ctlW - bw, cy));
+            if (w::Button(label, w::ButtonKind::Secondary, ImVec2(bw, 0))) request(row, PendingKind::Number, 0, ui.slider);
+        }
+        break;
+    }
+    case Control::Select: {
+        const int sel = cs ? cs->selected : -1;
+        const bool has = sel >= 0 && static_cast<size_t>(sel) < row.optionNames.size();
+        ImGui::SetCursorScreenPos(ImVec2(xCtl, cy));
+        ImGui::SetNextItemWidth(ctlW);
+        if (w::BeginCombo("##select", has ? row.optionNames[static_cast<size_t>(sel)].c_str() : "Choose", !has)) {
+            for (size_t i = 0; i < row.optionNames.size(); ++i) {
+                ImGui::PushID(static_cast<int>(i));
+                if (w::ComboItem(row.optionNames[i].c_str(), static_cast<int>(i) == sel)) request(row, PendingKind::Select, static_cast<int>(i));
+                ImGui::PopID();
+            }
+            w::EndCombo();
+        }
+        break;
+    }
+    }
+    ImGui::EndDisabled();
+
+    // Live value.
+    bool ok = false;
+    const std::string live = liveText(row, cs, &ok);
+    {
+        const bool word = (ok && row.action == Action::Patch) || (row.control == Control::Select && ok && !live.empty() && !std::isdigit(static_cast<unsigned char>(live[0])) && live[0] != '-');
+        ImFont* f = word ? bf : th::F().mono;
+        if (!word && w::TextW(f, live.c_str()) > valW) f = th::F().monoSmall;
+        const float fpx = w::FontPx(f);
+        bool clipped = false;
+        const std::string t = w::EndEllipsis(f, live.c_str(), valW, &clipped);
+        const float tx = xVal + valW - w::TextW(f, t.c_str());
+        const ImVec4 color = !ok ? th::TextDim() : (row.action == Action::Patch ? (cs && cs->on ? th::Accent() : th::TextMuted()) : th::Text());
+        dl->AddText(f, fpx, ImVec2(std::round(tx), std::floor(cy + (ch - fpx) * 0.5f)), w::Col(color), t.c_str());
+        if (ImGui::IsMouseHoveringRect(ImVec2(xVal, cy), ImVec2(xVal + valW, cy + ch)) && ImGui::IsWindowHovered()) {
+            std::string tip;
+            if (row.action == Action::Patch) {
+                tip = "Code patch. " + std::string(ok ? (cs && cs->on ? "The game's code is patched." : "The game's code is original.") : "Not attached.");
+            } else if (!row.valueName.empty()) {
+                const ValueState* vs = valueState(row.valueName);
+                tip = "Value " + row.valueName + (row.valueType ? std::string(" (") + typeName(*row.valueType) + ")" : std::string()) + ": " +
+                      (vs && vs->ok ? live : (vs && !vs->error.empty() ? vs->error : std::string("not read yet")));
+                if (vs && vs->ok && word) tip += " (" + vs->text + ")";
+                tip += "\nRead from the game 4 times a second.";
+            } else {
+                tip = "This cheat has no value to show.";
+            }
+            w::Tooltip(tip.c_str());
+        }
+    }
+
+    // Hotkey chip.
+    const float chipH = w::Px(24);
+    drawHotkeyChip(row, cs, ImVec2(xKey, o.y + std::round((rowH - chipH) * 0.5f)), keyW, chipH);
+
+    // Why a cheat is unavailable, anywhere on the row but the chip.
+    if (!available && ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(rowMin, ImVec2(xKey - gap * 0.5f, rowMax.y))) {
+        const std::string reason = cs && !cs->reason.empty() ? cs->reason : std::string("not available");
+        w::Tooltip(("Unavailable: " + reason + ".").c_str());
+    } else if (available && nameClipped && ImGui::IsMouseHoveringRect(o, ImVec2(o.x + nameMaxW, o.y + rowH)) && ImGui::IsWindowHovered()) {
+        w::Tooltip(row.name.c_str());
+    }
+    ImGui::PopID();
+    ImGui::SetCursorScreenPos(ImVec2(o.x, o.y + rowH));
+}
+
+void TrainerWindow::drawHotkeyChip(const RowModel& row, const CheatState* cs, ImVec2 pos, float width, float height)
+{
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const bool capturingThis = captureIndex_ == static_cast<int>(row.cheatIndex);
+    const std::string key = cs ? cs->hotkey : row.fileHotkey;
+    const std::string status = cs ? cs->hotkeyStatus : std::string();
+    const bool invalid = status.rfind("invalid", 0) == 0;
+    const bool hook = status == "keyboard hook";
+
+    ImGui::SetCursorScreenPos(pos);
+    ImGui::InvisibleButton("##hotkey", ImVec2(width, height));
+    const bool hov = ImGui::IsItemHovered();
+    if (ImGui::IsItemClicked()) {
+        if (capturingThis) cancelCapture();
+        else beginCapture(static_cast<int>(row.cheatIndex));
+    }
+    if (hov) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+
+    const ImVec2 a = pos, b(pos.x + width, pos.y + height);
+    ImVec4 border = th::Border();
+    ImVec4 bg = th::Bg();
+    if (capturingThis) {
+        border = th::Accent();
+        bg = w::Alpha(th::Accent(), 0.10f);
+    } else if (invalid) {
+        border = w::Alpha(th::Bad(), 0.7f);
+    } else if (hov) {
+        border = w::Mix(th::Border(), ImVec4(1, 1, 1, 1), 0.12f);
+    }
+    dl->AddRectFilled(a, b, w::Col(bg), w::RadiusSm());
+    dl->AddRect(a, b, w::Col(border), w::RadiusSm(), 0, capturingThis ? std::max(1.0f, w::Px(1.5f)) : 1.0f);
+
+    std::string text;
+    ImFont* f = th::F().monoSmall;
+    ImVec4 color = th::TextMuted();
+    if (capturingThis) {
+        text = "Press keys";
+        f = th::F().smallText;
+        color = th::Accent();
+    } else if (key.empty()) {
+        text = "Set key";
+        color = th::TextDim();
+    } else {
+        text = key;
+        if (invalid) color = th::Bad();
+        else if (hov) color = th::Text();
+    }
+    const float px = w::FontPx(f);
+    const float inner = width - w::Px(8) * 2.0f - (hook ? w::Px(8) : 0.0f);
+    bool clipped = false;
+    const std::string t = w::EndEllipsis(f, text.c_str(), inner, &clipped);
+    const float tw = w::TextW(f, t.c_str());
+    const float cx = a.x + (width - (hook ? w::Px(8) : 0.0f) - tw) * 0.5f;
+    dl->AddText(f, px, ImVec2(std::round(cx), std::floor(a.y + (height - px) * 0.5f)), w::Col(color), t.c_str());
+    if (hook && !capturingThis) w::StatusDot(dl, ImVec2(b.x - w::Px(10), a.y + height * 0.5f), th::Warn(), 3.0f);
+
+    if (hov && !capturingThis) {
+        std::string tip;
+        if (key.empty()) {
+            tip = "No hotkey. Click, then press the keys you want.";
+        } else {
+            tip = "Hotkey " + key + ". ";
+            if (status == "registered") tip += "Works everywhere, also while the game has focus.";
+            else if (hook) tip += "Another program already registered this key, so Paradox listens with a keyboard hook. It works, but the other program also reacts to it.";
+            else if (invalid) tip += "Not usable: " + status.substr(std::min<size_t>(status.size(), 9)) + ".";
+            else if (!opt_.hotkeys) tip += "Global hotkeys are turned off (--no-hotkeys).";
+            else tip += "Not active right now.";
+            tip += "\nClick to change it. Esc cancels, Backspace removes the key.";
+        }
+        if (key != row.fileHotkey) tip += "\nThe cheat file's key is " + (row.fileHotkey.empty() ? std::string("none") : row.fileHotkey) + "; yours is saved for this game.";
+        w::Tooltip(tip.c_str());
+    }
+}
+
+// ---------------------------------------------------------------- side cards
+void TrainerWindow::drawSideCards(float width)
+{
+    const CheatFile& cf = engine_->file();
+    const EngineStatus& st = status_;
+    const float x0 = ImGui::GetCursorPosX();
+    ImFont* sf = th::F().smallText;
+    const float spx = SmallPx();
+
+    int items = 0;   // items in the current card: GapSm() goes between them, not after the last
+    auto spacing = [&]() {
+        if (items++ > 0) ImGui::Dummy(ImVec2(0, w::GapSm()));
+    };
+    auto kv = [&](const char* key, const std::string& value, const std::string& tip = {}) {
+        spacing();
+        const float iw = ImGui::GetContentRegionAvail().x;
+        const ImVec2 o = ImGui::GetCursorScreenPos();
+        const float rowH = w::Px(20);
+        ImGui::Dummy(ImVec2(iw, rowH));
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const float ty = std::floor(o.y + (rowH - spx) * 0.5f);
+        dl->AddText(sf, spx, ImVec2(o.x, ty), w::Col(th::TextMuted()), key);
+        const float kw = w::TextW(sf, key) + w::Px(16);
+        bool clipped = false;
+        const std::string t = w::EndEllipsis(sf, value.c_str(), iw - kw, &clipped);
+        dl->AddText(sf, spx, ImVec2(std::round(o.x + iw - w::TextW(sf, t.c_str())), ty), w::Col(th::Text()), t.c_str());
+        if ((clipped || !tip.empty()) && ImGui::IsMouseHoveringRect(o, ImVec2(o.x + iw, o.y + rowH)) && ImGui::IsWindowHovered())
+            w::Tooltip((tip.empty() ? value : tip).c_str());
+    };
+    auto caption = [&](const std::string& text, ImVec4 color) {
+        spacing();
+        const float iw = ImGui::GetContentRegionAvail().x;
+        const float h = WrappedH(sf, text, iw);
+        DrawWrapped(ImGui::GetWindowDrawList(), sf, ImGui::GetCursorScreenPos(), color, text, iw);
+        ImGui::Dummy(ImVec2(iw, h));
+    };
+
+    // About this trainer.
+    ImGui::SetCursorPosX(x0);
+    if (w::BeginCard("##about", ImVec2(width, 0))) {
+        w::CardHeader("About this trainer", nullptr);
+        kv("Version", cf.trainer.version.empty() ? "-" : cf.trainer.version);
+        if (!cf.trainer.updated.empty()) kv("Updated", cf.trainer.updated);
+        kv("Author", cf.trainer.author.empty() ? "-" : cf.trainer.author);
+        kv("Multiplayer", multiplayerLabel(cf.trainer.multiplayer));
+        std::string builds;
+        for (const GameBuild& b : cf.game.builds) builds += (builds.empty() ? "" : ", ") + (b.label.empty() ? std::string("unnamed build") : b.label);
+        kv("Verified on", builds.empty() ? "No builds listed" : builds);
+        kv("Cheats", std::to_string(menu_.cheatCount) + " in " + std::to_string(menu_.cards.size()) + (menu_.cards.size() == 1 ? " category" : " categories"));
+        if (!cf.trainer.plugin.empty()) kv("Plugin", cf.trainer.plugin);
+    }
+    w::EndCard();
+    ImGui::Dummy(ImVec2(0, w::Gap()));
+
+    // Hotkeys.
+    items = 0;
+    int withKey = 0, registered = 0, hooked = 0, invalid = 0, custom = 0;
+    for (const CheatState& c : st.cheats) {
+        if (c.hotkey.empty()) continue;
+        ++withKey;
+        if (c.hotkeyStatus == "registered") ++registered;
+        else if (c.hotkeyStatus == "keyboard hook") ++hooked;
+        else if (c.hotkeyStatus.rfind("invalid", 0) == 0) ++invalid;
+    }
+    for (const Cheat& c : cf.cheats)
+        if (settings_.hotkeys.count(c.id)) ++custom;
+    ImGui::SetCursorPosX(x0);
+    if (w::BeginCard("##hotkeys", ImVec2(width, 0))) {
+        const std::string hint = std::to_string(withKey) + (withKey == 1 ? " key" : " keys");
+        w::CardHeader("Hotkeys", hint.c_str());
+        caption("Click a key on a cheat's row, then press the new keys. Esc cancels, Backspace removes the key.", th::TextMuted());
+        if (!opt_.hotkeys) kv("Global hotkeys", "Off", "Paradox was started with --no-hotkeys (the screenshot harness always is): keys are shown but not registered.");
+        else if (st.state != EngineState::BadFile) kv("Global hotkeys", std::to_string(registered) + " registered" + (hooked ? ", " + std::to_string(hooked) + " hooked" : ""));
+        if (custom) kv("Your changes", std::to_string(custom) + (custom == 1 ? " key, saved for this game" : " keys, saved for this game"));
+        if (hooked) caption(std::to_string(hooked) + (hooked == 1 ? " key is" : " keys are") + " also used by another program; Paradox listens with a keyboard hook.", th::Warn());
+        if (invalid) caption(std::to_string(invalid) + (invalid == 1 ? " key is" : " keys are") + " not valid; hover the key for details.", th::Bad());
+    }
+    w::EndCard();
+    ImGui::Dummy(ImVec2(0, w::Gap()));
+
+    // Cheat file.
+    items = 0;
+    ImGui::SetCursorPosX(x0);
+    if (w::BeginCard("##file", ImVec2(width, 0))) {
+        w::CardHeader("Cheat file", u8(file_.filename()).c_str());
+        kv("Folder", u8(file_.parent_path().filename()), "The cheat file's folder. Hover the title bar's Open button to pick another file.");
+        if (!cf.game.id.empty()) kv("Game id", cf.game.id);
+        kv("Signatures", cf.signatures.empty() ? "-" : cf.signatures);
+        kv("Values", std::to_string(cf.values.size()));
+        ImGui::Dummy(ImVec2(0, w::Px(12)));
+        const float iw = ImGui::GetContentRegionAvail().x;
+        const float bw = std::floor((iw - w::GapSm()) * 0.5f);
+        if (w::Button("Reload", w::ButtonKind::Secondary, ImVec2(bw, 0))) {
+            const std::filesystem::path f = file_;
+            open(f);
+        }
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) w::Tooltip("Read the cheat file again (after editing it). Cheats that are on are turned off first.");
+        ImGui::SameLine(0.0f, w::GapSm());
+        if (w::Button("Open other", w::ButtonKind::Secondary, ImVec2(iw - bw - w::GapSm(), 0))) openRequested_ = true;
+    }
+    w::EndCard();
+}
+
+// ---------------------------------------------------------------- footer
+void TrainerWindow::drawFooter(float width, float height)
+{
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 o = ImGui::GetCursorScreenPos();
+    dl->AddRectFilled(o, ImVec2(o.x + width, o.y + height), w::Col(th::Bg()));
+    dl->AddLine(ImVec2(o.x, o.y + 0.5f), ImVec2(o.x + width, o.y + 0.5f), w::Col(th::Border()));
+    ImFont* sf = th::F().smallText;
+    const float spx = SmallPx();
+    const float ty = std::floor(o.y + (height - spx) * 0.5f);
+    const std::string version = "Paradox " PARADOX_APP_VERSION;
+    const float vw = w::TextW(sf, version.c_str());
+    dl->AddText(sf, spx, ImVec2(o.x + width - w::Px(16) - vw, ty), w::Col(th::TextDim()), version.c_str());
+    if (!engine_) {
+        dl->AddText(sf, spx, ImVec2(o.x + w::Px(16), ty), w::Col(th::TextMuted()), "No cheat file open");
+        return;
+    }
+    ImVec4 dot = th::TextDim();
+    switch (status_.state) {
+    case EngineState::Attached: dot = status_.cheatsBlocked ? th::Bad() : th::Good(); break;
+    case EngineState::Waiting: dot = th::Warn(); break;
+    case EngineState::Refused:
+    case EngineState::BadFile: dot = th::Bad(); break;
+    default: break;
+    }
+    w::StatusDot(dl, ImVec2(o.x + w::Px(20), o.y + height * 0.5f), dot);
+    std::string msg = status_.message;
+    if (!status_.log.empty()) {
+        const std::string& last = status_.log.back();
+        // Log lines start with a time stamp; skip the line when it only repeats the state message.
+        const bool repeats = !msg.empty() && last.size() >= msg.size() && last.compare(last.size() - msg.size(), msg.size(), msg) == 0;
+        if (!last.empty() && !repeats) msg += "   |   " + last;
+    }
+    const float maxW = width - w::Px(32) - w::Px(16) - vw - w::Px(24);
+    if (w::DrawTextFit(dl, sf, ImVec2(o.x + w::Px(32), ty), th::TextMuted(), msg.c_str(), maxW) &&
+        ImGui::IsMouseHoveringRect(o, ImVec2(o.x + maxW, o.y + height)))
+        w::Tooltip(msg.c_str());
+}
+
+// ---------------------------------------------------------------- popups
+void TrainerWindow::drawSignaturesPopup()
+{
+    if (showSignaturesPopup_) {
+        ImGui::OpenPopup("##signatures");
+        showSignaturesPopup_ = false;
+    }
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSizeConstraints(ImVec2(std::min(w::Px(520), vp->Size.x - w::Px(48)), 0),
+                                        ImVec2(std::min(w::Px(520), vp->Size.x - w::Px(48)), vp->Size.y - w::Px(96)));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(w::Px(20), w::Px(16)));
+    ImGui::PushStyleColor(ImGuiCol_PopupBg, th::Surface());
+    const bool open = ImGui::BeginPopup("##signatures");
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar();
+    if (!open) return;
+    const EngineStatus& st = status_;
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(w::GapSm(), 0.0f));
+    ImGui::PushFont(th::F().heading);
+    ImGui::TextUnformatted("Signatures");
+    ImGui::PopFont();
+    ImGui::PushStyleColor(ImGuiCol_Text, th::TextMuted());
+    const std::string sub = std::to_string(st.signaturesOk) + " of " + std::to_string(st.signaturesTotal) +
+                            " found in this game version. Failed ones come first.";
+    ImGui::TextUnformatted(sub.c_str());
+    ImGui::PopStyleColor();
+    ImGui::Dummy(ImVec2(0, w::Px(12)));
+    std::vector<const SignatureState*> list;
+    for (const SignatureState& s : st.signatures)
+        if (!s.ok) list.push_back(&s);
+    for (const SignatureState& s : st.signatures)
+        if (s.ok) list.push_back(&s);
+    ImFont* mf = th::F().mono;
+    ImFont* sf = th::F().smallText;
+    const float iw = ImGui::GetContentRegionAvail().x;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    bool first = true;
+    for (const SignatureState* s : list) {
+        std::string detail;
+        if (!s->ok && !s->error.empty()) detail = s->error;
+        std::string used;
+        for (const std::string& u : s->usedBy) used += (used.empty() ? "Used by " : ", ") + u;
+        if (!used.empty()) detail += (detail.empty() ? "" : "\n") + used;
+        const float textX = w::Px(20);
+        const float dh = detail.empty() ? 0.0f : w::Px(2) + WrappedH(sf, detail, iw - textX);
+        const float h = w::Px(20) + dh + w::Px(16);
+        const ImVec2 o = ImGui::GetCursorScreenPos();
+        if (!first) dl->AddLine(ImVec2(o.x, o.y + 0.5f), ImVec2(o.x + iw, o.y + 0.5f), w::Col(th::RowLine()));
+        first = false;
+        const float y = o.y + w::Px(8);
+        w::StatusDot(dl, ImVec2(o.x + w::Px(4), y + w::Px(10)), s->ok ? th::Good() : (s->required ? th::Bad() : th::Warn()));
+        const float mpx = w::FontPx(mf);
+        const float statusW = w::TextW(th::F().smallText, s->status.c_str());
+        w::DrawTextFit(dl, mf, ImVec2(o.x + textX, y + std::floor((w::Px(20) - mpx) * 0.5f)), th::Text(), s->name.c_str(), iw - textX - statusW - w::Px(16));
+        dl->AddText(sf, SmallPx(), ImVec2(o.x + iw - statusW, y + std::floor((w::Px(20) - SmallPx()) * 0.5f)),
+                    w::Col(s->ok ? th::TextMuted() : th::Bad()), s->status.c_str());
+        if (!detail.empty()) DrawWrapped(dl, sf, ImVec2(o.x + textX, y + w::Px(22)), th::TextMuted(), detail, iw - textX);
+        ImGui::Dummy(ImVec2(iw, h));
+    }
+    ImGui::PopStyleVar();
+    ImGui::EndPopup();
+}
+
+void TrainerWindow::drawWarningDialog()
+{
+    if (openWarning_) {
+        ImGui::OpenPopup("##warning");
+        openWarning_ = false;
+    }
+    const RowModel* row = rowByIndex(pending_.row);
+    std::string title = row ? "Use " + row->name + "?" : "Continue?";
+    if (w::BeginDialog("##warning", title.c_str())) {
+        ImGui::Dummy(ImVec2(0, w::Px(8)));
+        w::DialogText(row ? row->warning.c_str() : "");
+        ImGui::Dummy(ImVec2(0, w::Px(8)));
+        w::DialogText("Paradox asks once for this game.");
+        ImGui::Dummy(ImVec2(0, w::Px(16)));
+        const w::DialogResult r = w::DialogActions("Use it");
+        if (r == w::DialogResult::Confirm && row) {
+            settings_.warningsAccepted[row->id] = true;
+            saveSettings();
+            const Pending p = pending_;
+            pending_ = Pending{};
+            execute(p);
+        } else if (r == w::DialogResult::Cancel) {
+            pending_ = Pending{};
+        }
+        w::EndDialog();
+    }
+}
+
+}  // namespace paradox::app

@@ -1,0 +1,31 @@
+# Paradox.exe: the trainer window (milestone M3 of docs/platform/PLAN.md).
+#   paradox_app_core  window-independent logic: menu model, settings (hotkey ini), command line,
+#                     hotkey capture; unit-tested by app/tests without a window
+#   Paradox           Win32 + D3D11 + Dear ImGui exe (static CRT), with an offscreen render harness
+#                     (--screenshot) used by app/tools/screenshots.ps1 and the app_render test
+if(NOT TARGET paradox_imgui)
+    message(FATAL_ERROR "app/ needs the paradox_imgui target (PARADOX_BUILD_APP or PARADOX_BUILD_IMGUI).")
+endif()
+
+set(PARADOX_APP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src")
+
+add_library(paradox_app_core STATIC
+    src/core/args.cpp src/core/args.h
+    src/core/keys.cpp src/core/keys.h
+    src/core/model.cpp src/core/model.h
+    src/core/settings.cpp src/core/settings.h)
+target_include_directories(paradox_app_core PUBLIC "${PARADOX_APP_DIR}")
+target_compile_definitions(paradox_app_core PRIVATE ${PARADOX_DEFINES})
+target_compile_options(paradox_app_core PRIVATE ${PARADOX_CXX_FLAGS} /WX)
+target_link_libraries(paradox_app_core PUBLIC paradox_engine shell32 ole32)
+
+add_executable(Paradox WIN32
+    src/main.cpp
+    src/trainer_window.cpp src/trainer_window.h
+    src/kit/kit.h src/kit/theme.cpp src/kit/widgets.cpp
+    src/Paradox.manifest)
+set_target_properties(Paradox PROPERTIES OUTPUT_NAME "Paradox")
+target_compile_definitions(Paradox PRIVATE ${PARADOX_DEFINES} PARADOX_APP_VERSION="${PROJECT_VERSION}")
+target_compile_options(Paradox PRIVATE ${PARADOX_CXX_FLAGS} /WX)
+target_link_libraries(Paradox PRIVATE paradox_app_core paradox_imgui
+    d3d11 dxgi d3dcompiler dwmapi windowscodecs uuid ole32 shell32 user32 gdi32)
