@@ -43,6 +43,8 @@ struct HeroChrome {
     std::function<void(ImDrawList*, ImVec2, ImVec2)> drawBackdrop;   // empty: none
     std::vector<Action> actions;
     std::string waitingHint;   // banner text while waiting for the game ("" = the default text)
+    // Drawn below the status banner, above the cheat menu (the quick-start guide). Gets the width.
+    std::function<void(float)> drawAfterBanner;
 };
 
 class TrainerWindow {
@@ -68,6 +70,8 @@ public:
     std::string takeHeroAction();          // id of a chrome action clicked ("" = none)
     const EngineStatus& engineStatus() const { return status_; }
     const std::filesystem::path& file() const { return file_; }
+    const CheatFile* cheatFile() const;    // the open file's contents (nullptr = none)
+    void attachNow();                      // resume attaching after Detach (the helper's Attach button)
 
     std::string windowTitle() const;       // "Paradox - <game>"
     bool takeOpenRequest();                // the user asked for the file dialog (consumes it)

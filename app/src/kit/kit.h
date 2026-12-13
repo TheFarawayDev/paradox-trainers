@@ -137,11 +137,14 @@ void StatusDot(ImDrawList* dl, ImVec2 center, ImVec4 color, float radius = 4.0f)
 float BadgeAt(ImDrawList* dl, ImVec2 pos, const char* text, ImVec4 color);
 float BadgeW(const char* text);
 void BrandMarkAt(ImDrawList* dl, ImVec2 p, float size);
+// A keyboard key: mono label on a raised cap, 24 px tall. Returns its width.
+float KeycapW(const char* text);
+float KeycapAt(ImDrawList* dl, ImVec2 pos, const char* text);
 void EmptyState(const char* title, const char* body);
 
 // ---------------------------------------------------------------- icons
 enum class Icon : uint8_t { ChevronDown, ChevronUp, Close, Check, Plus, Info, Alert, Folder, ChevronLeft, ChevronRight, Grid, Download,
-                            Gear, Search, Play };
+                            Gear, Search, Play, Help, Pulse, Send };
 void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 center, ImU32 color, float size = 0.0f);
 
 // ---------------------------------------------------------------- buttons and inputs

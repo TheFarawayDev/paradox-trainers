@@ -6,8 +6,10 @@
 //               [--catalog <catalog.json>] [--dev] [--no-detect] [--steam-root <dir>]
 //               [--epic-file <LauncherInstalled.dat>] [--gog-file <fixture.json>]
 //   In --screenshot mode store detection is OFF unless a root is given (fixtures only, never the
-//   machine's real libraries); --page library|updates|settings|credits|game:<id> and --search <text>
-//   pick what is rendered.
+//   machine's real libraries); --page library|updates|help|settings|credits|game:<id> and --search <text>
+//   pick what is rendered. --processes <a.exe,b.exe> is the list of running programs the harness
+//   pretends to see (it never looks at the real ones), --ask <question> asks the Help page, and
+//   --splash <seconds> draws the startup animation at that moment over the page.
 //   Render harness (offscreen, WARP, no window; writes a PNG and exits):
 //               --screenshot <out.png> [--size WxH] [--scale <dpi scale>] [--frames <n>]
 //               [--delay <ms>] [--mouse X,Y] [--toggle <cheat id>]... [--press <cheat id>]...
@@ -33,6 +35,11 @@ struct AppArgs {
     std::wstring steamRoot, epicFile, gogFile;   // detection roots (fixtures)
     std::string page;             // harness: library, updates, settings, credits, game:<id>
     std::string search;           // harness: text in the search box
+    std::string processes;        // harness: running processes ("A.exe,B.exe"); never the real list
+    bool processesGiven = false;
+    std::string ask;              // harness: a question for the Help page
+    double splashAt = -1;         // harness: draw the startup animation at this time (seconds)
+    bool noSplash = false;        // window: skip the startup animation
     // render harness
     std::wstring screenshot;      // output PNG; empty = normal window
     int width = 1280, height = 800;   // logical size (multiplied by scale)

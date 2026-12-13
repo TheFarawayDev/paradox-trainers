@@ -206,6 +206,16 @@ try {
                 '--toggle', 'freeze_gold', '--set', 'treasury=25000000')
     Shot 'game-attached-1280x800' (@('--size', '1280x800') + $ttArgs)
     Shot 'game-attached-800x560' (@('--size', '800x560') + $ttArgs)
+    # Running games (a made-up process list; the harness never reads the real one), the Help page
+    # about the attached test target, and the startup animation at three moments.
+    Shot 'library-running-1280x800' (@('--size', '1280x800', '--delay', '0', '--processes', 'StarfallColony.exe,QuietOrbit.exe') + $LibArgs) $LibSettings
+    Shot 'help-1280x800' (@('--size', '1280x800', '--delay', '0', '--page', 'help') + $LibArgs) $LibSettings
+    Shot 'help-800x560' (@('--size', '800x560', '--delay', '0', '--page', 'help', '--ask', (& $q 'is it safe')) + $LibArgs) $LibSettings
+    Shot 'help-game-1280x800' (@('--size', '1280x800', '--ask', (& $q 'how do I change a hotkey')) + $ttArgs)
+    Shot 'help-game-problem-1280x800' (@('--size', '1280x800', '--ask', (& $q 'it does not work')) + $ttArgs)
+    foreach ($t in @('0.4', '1.0', '1.5')) {
+        Shot "splash-$t" (@('--size', '1280x800', '--delay', '0', '--splash', $t) + $LibArgs) $LibSettings
+    }
 
     # The trainer window on its own (a cheat file argument).
     Shot 'attached-1280x800' (@('--size', '1280x800') + $attachedArgs)
@@ -261,5 +271,9 @@ if ($Docs) {
     Write-Host "  + docs\platform\screenshots\trainer-window.png"
     Copy-Item (Join-Path $OutDir 'library-1280x800.png') (Join-Path $docsDir 'library.png') -Force
     Write-Host "  + docs\platform\screenshots\library.png (fixture data)"
+    Copy-Item (Join-Path $OutDir 'help-game-1280x800.png') (Join-Path $docsDir 'help.png') -Force
+    Write-Host "  + docs\platform\screenshots\help.png"
+    Copy-Item (Join-Path $OutDir 'splash-1.5.png') (Join-Path $docsDir 'startup.png') -Force
+    Write-Host "  + docs\platform\screenshots\startup.png"
 }
 if ($failures) { exit 1 }

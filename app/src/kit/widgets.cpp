@@ -342,6 +342,25 @@ void BrandMarkAt(ImDrawList* dl, ImVec2 p, float size)
     dl->AddCircle(ImVec2(c.x + d, c.y), rr, ink, 24, th);
 }
 
+float KeycapW(const char* text)
+{
+    return std::max(Px(28), std::round(TextW(theme::F().monoSmall, text) + Px(16)));
+}
+
+float KeycapAt(ImDrawList* dl, ImVec2 pos, const char* text)
+{
+    const float kw = KeycapW(text), kh = Px(24);
+    const float r = RadiusSm();
+    // The key's side (2 px below) and its top.
+    dl->AddRectFilled(ImVec2(pos.x, pos.y + Px(2)), ImVec2(pos.x + kw, pos.y + kh), Col(theme::Bg()), r);
+    dl->AddRectFilled(pos, ImVec2(pos.x + kw, pos.y + kh - Px(2)), Col(theme::Surface2()), r);
+    dl->AddRect(pos, ImVec2(pos.x + kw, pos.y + kh - Px(2)), Col(Alpha(ImVec4(1, 1, 1, 1), 0.10f)), r);
+    ImFont* f = theme::F().monoSmall;
+    const float px = FontPx(f);
+    dl->AddText(f, px, ImVec2(std::round(pos.x + (kw - TextW(f, text)) * 0.5f), std::round(pos.y + (kh - Px(2) - px) * 0.5f)), Col(theme::Text()), text);
+    return kw;
+}
+
 void EmptyState(const char* title, const char* body)
 {
     const float availW = ImGui::GetContentRegionAvail().x;
@@ -457,6 +476,26 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 c, ImU32 color, float size)
         dl->AddTriangleFilled(p1, p2, p3, color);
         break;
     }
+    case Icon::Help: {
+        // A question mark in a circle.
+        dl->AddCircle(c, 0.38f * s, color, 24, th);
+        dl->PathArcTo(ImVec2(c.x, c.y - 0.08f * s), 0.12f * s, 3.14159265f * 1.05f, 3.14159265f * 2.35f, 12);
+        dl->PathLineTo(ImVec2(c.x, c.y + 0.1f * s));
+        dl->PathStroke(color, ImDrawFlags_None, th);
+        dl->AddCircleFilled(ImVec2(c.x, c.y + 0.22f * s), th * 0.75f, color);
+        break;
+    }
+    case Icon::Pulse: {
+        // A value line with one spike: "running".
+        const ImVec2 pts[6] = {ImVec2(c.x - 0.38f * s, c.y), ImVec2(c.x - 0.16f * s, c.y), ImVec2(c.x - 0.06f * s, c.y - 0.28f * s),
+                               ImVec2(c.x + 0.08f * s, c.y + 0.28f * s), ImVec2(c.x + 0.18f * s, c.y), ImVec2(c.x + 0.38f * s, c.y)};
+        dl->AddPolyline(pts, 6, color, ImDrawFlags_None, th);
+        break;
+    }
+    case Icon::Send:
+        line(-0.3f, 0.0f, 0.28f, 0.0f);
+        poly3(0.06f, -0.22f, 0.28f, 0.0f, 0.06f, 0.22f);
+        break;
     }
 }
 

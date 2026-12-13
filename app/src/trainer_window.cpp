@@ -436,6 +436,15 @@ void TrainerWindow::drawEmbedded(float width, float height)
     ImGui::PopStyleVar();
 }
 
+const CheatFile* TrainerWindow::cheatFile() const { return engine_ ? &engine_->file() : nullptr; }
+
+void TrainerWindow::attachNow()
+{
+    if (!engine_) return;
+    engine_->attach();
+    poll(true);
+}
+
 std::string TrainerWindow::takeHeroAction()
 {
     std::string a;
@@ -451,6 +460,7 @@ void TrainerWindow::drawBody(float cw)
     }
     drawHero(cw);
     drawBanner(cw);
+    if (chrome_.drawAfterBanner) chrome_.drawAfterBanner(cw);
     if (status_.state == EngineState::BadFile) drawProblems(cw);
     else drawMenu(cw);
 }

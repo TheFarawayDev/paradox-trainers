@@ -5,6 +5,9 @@
 #                      games; no window (uses the engine tests' framework, paradox_testlib)
 #   app_render_library the library page from the fixture catalog and fixture Steam/Epic/GOG roots
 #   app_render_legacy  the Supreme Ruler 2030 info page (legacy launcher) from the same fixtures
+#   app_render_running the library with made-up running programs (--processes, never the real list)
+#   app_render_help    the Help page answering a question, with the setup check
+#   app_render_splash  one frame of the startup animation over the library
 #   catalog_check      games/catalog.json is current (tools/catalog/build_catalog.py --check)
 #   catalog_python     tools/catalog unit tests (Python, stdlib unittest)
 #   app_render_empty   Paradox.exe renders its empty state offscreen (WARP) to a PNG in the build
@@ -12,7 +15,7 @@
 #   app_render_badfile the same with a cheat file that has errors (problems card), no game needed
 set(PARADOX_APP_TEST_WORK "${CMAKE_CURRENT_BINARY_DIR}/work")
 
-add_executable(paradox_app_tests test_app.cpp test_library.cpp)
+add_executable(paradox_app_tests test_app.cpp test_library.cpp test_helper.cpp)
 target_compile_definitions(paradox_app_tests PRIVATE ${PARADOX_DEFINES}
     PARADOX_REPO_ROOT="${CMAKE_SOURCE_DIR}" PARADOX_TEST_WORK="${PARADOX_APP_TEST_WORK}")
 target_include_directories(paradox_app_tests PRIVATE "${CMAKE_SOURCE_DIR}/engine/tests")
@@ -44,7 +47,16 @@ add_test(NAME app_render_library
 add_test(NAME app_render_legacy
     COMMAND Paradox --screenshot "${PARADOX_APP_TEST_WORK}/render/legacy.png" --size 800x560 --frames 4 --delay 0
             --page game:supremeruler2030 ${PARADOX_LIB_FIXTURE_ARGS})
-set_tests_properties(app_render_library app_render_legacy PROPERTIES TIMEOUT 60)
+add_test(NAME app_render_running
+    COMMAND Paradox --screenshot "${PARADOX_APP_TEST_WORK}/render/running.png" --size 800x560 --frames 4 --delay 0
+            --processes "Moonwake.exe,QuietOrbit.exe" ${PARADOX_LIB_FIXTURE_ARGS})
+add_test(NAME app_render_help
+    COMMAND Paradox --screenshot "${PARADOX_APP_TEST_WORK}/render/help.png" --size 800x560 --frames 4 --delay 0
+            --page help --ask "how do I change a hotkey" ${PARADOX_LIB_FIXTURE_ARGS})
+add_test(NAME app_render_splash
+    COMMAND Paradox --screenshot "${PARADOX_APP_TEST_WORK}/render/splash.png" --size 800x560 --frames 4 --delay 0
+            --splash 1.3 ${PARADOX_LIB_FIXTURE_ARGS})
+set_tests_properties(app_render_library app_render_legacy app_render_running app_render_help app_render_splash PROPERTIES TIMEOUT 60)
 
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)

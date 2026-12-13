@@ -10,12 +10,15 @@
 #include <filesystem>
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
 
 #include "core/catalog.h"
+#include "core/helper.h"
 #include "core/library.h"
+#include "core/running.h"
 #include "imgui.h"
 #include "trainer_window.h"
 
@@ -41,6 +44,11 @@ struct LibraryOptions {
     DetectSources sources;
     bool devArg = false;                   // --dev
     bool harness = false;                  // render harness: launching only reports
+    // Running games: the process list provider and how often to ask it (0 = once). The window
+    // passes listProcesses every 2 s; the harness a fixed list (--processes), never the machine's.
+    ProcessWatcher::Provider processes;
+    unsigned processPollMs = 2000;
+    bool elevated = false;                 // Paradox runs as administrator (for the setup check)
 };
 
 class LibraryWindow {
@@ -54,8 +62,15 @@ public:
     // Pages.
     bool openGame(const std::string& id);  // false when the id is not in the library
     void openCheatFile(const std::filesystem::path& file);   // dropped or picked trainer.json
-    void showPage(const std::string& page);   // "library", "updates", "settings"
+    void showPage(const std::string& page);   // "library", "updates", "help", "settings", "credits"
     void setSearch(const std::string& text);
+    // Help page: ask a question (harness --ask), or open it about a game ("" = the open trainer's).
+    void ask(const std::string& question);
+    void openHelp(const std::string& gameId, const std::string& topic = {});
+
+    // Startup animation: whether the user wants it, and the line it shows under the trace.
+    bool startupAnimation() const { return settings_.startupAnimation; }
+    std::string splashStatus() const;
 
     // "Add game": main.cpp shows the exe picker after the frame and calls addGame.
     bool takeAddGameRequest();
@@ -66,7 +81,7 @@ public:
     const std::vector<LibraryGame>& games() const { return games_; }
 
 private:
-    enum class Page : uint8_t { Library, Updates, Settings, Credits, Game };
+    enum class Page : uint8_t { Library, Updates, Help, Settings, Credits, Game };
 
     void drawTitleBar(float w, float h, float sideW);
     void drawSidebar(float x, float y, float w, float h);
@@ -78,6 +93,12 @@ private:
     void drawUpdates(float w, float h);
     void drawSettings(float w, float h);
     void drawCredits(float w, float h);
+    void drawHelp(float w, float h);
+    void drawAnswer(const Answer& a, size_t index, float width);
+    void drawFindings(const std::vector<Finding>& findings, float width);
+    void drawRunningBand(float width);
+    void drawQuickStart(float width);
+    void drawSettingToggle(const char* id, const char* title, const std::string& desc, bool on, bool disabled, const std::function<void()>& flip);
     void drawPageTitle(const char* title, const std::string& sub);
 
     void drawCover(ImDrawList* dl, const LibraryGame& g, ImVec2 a, ImVec2 b, float rounding, ImDrawFlags corners);
@@ -88,6 +109,12 @@ private:
     void rebuild();                        // library list from catalog + detection
     const LibraryGame* current() const;
     void syncChrome();
+    void updateRunning();
+    HelpContext helpContext(const std::string& gameId) const;
+    const LibraryGame* gameById(const std::string& id) const;
+    void runAction(const std::string& action, const std::string& gameId);
+    void saveSettings();
+    void toast(const std::string& text, double seconds = 6.0);
 
     LibraryOptions opt_;
     TrainerWindow& trainer_;
@@ -107,6 +134,16 @@ private:
     double toastUntil_ = 0;
     std::map<std::pair<std::wstring, bool>, std::optional<Texture>> textures_;
     std::optional<std::string> imguiLicense_;   // <exe dir>\licenses\imgui.txt, read on first view
+    // Running games.
+    std::unique_ptr<ProcessWatcher> watcher_;
+    uint64_t processRevision_ = 0;
+    bool runningKnown_ = false;            // the first list was matched (no "started" toasts for it)
+    std::vector<RunningGame> running_;
+    // Help page.
+    std::string helpGameId_;               // the game the help is about ("" = Paradox in general)
+    char ask_[256] = {};
+    bool asked_ = false;
+    std::vector<Answer> answers_;
 };
 
 }  // namespace paradox::app

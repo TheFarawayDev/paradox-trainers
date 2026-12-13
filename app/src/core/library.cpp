@@ -311,6 +311,11 @@ bool addManualGame(std::vector<ManualGame>& list, const ManualGame& g)
 // ============================================================================ app settings
 std::filesystem::path appSettingsPath(const std::filesystem::path& settingsRoot) { return settingsRoot / L"paradox.ini"; }
 
+bool AppSettings::tipSeen(const std::string& gameId) const
+{
+    return std::find(tipsSeen.begin(), tipsSeen.end(), gameId) != tipsSeen.end();
+}
+
 bool loadAppSettings(const std::filesystem::path& file, AppSettings& out, std::string* err)
 {
     out = AppSettings{};
@@ -334,8 +339,20 @@ bool loadAppSettings(const std::filesystem::path& file, AppSettings& out, std::s
         const std::string key = lower(trim(t.substr(0, eq)));
         std::string value = trim(t.substr(eq + 1));
         if (const size_t sc = value.find(';'); sc != std::string::npos) value = trim(value.substr(0, sc));
-        if (key == "dev") out.dev = value == "1" || lower(value) == "true" || lower(value) == "yes";
-        else if (!key.empty()) out.other.push_back({key, value});
+        const bool on = value == "1" || lower(value) == "true" || lower(value) == "yes" || lower(value) == "on";
+        if (key == "dev") out.dev = on;
+        else if (key == "auto_open_trainer") out.autoOpenTrainer = on;
+        else if (key == "startup_animation") out.startupAnimation = on;
+        else if (key == "tips_seen") {
+            size_t start = 0;
+            while (start <= value.size()) {
+                size_t end = value.find(',', start);
+                if (end == std::string::npos) end = value.size();
+                const std::string id = trim(value.substr(start, end - start));
+                if (!id.empty() && !out.tipSeen(id)) out.tipsSeen.push_back(id);
+                start = end + 1;
+            }
+        } else if (!key.empty()) out.other.push_back({key, value});
     }
     return true;
 }
@@ -346,6 +363,11 @@ bool saveAppSettings(const std::filesystem::path& file, const AppSettings& s, st
     std::filesystem::create_directories(file.parent_path(), ec);
     std::string text = "; Paradox app settings (written by Paradox)\r\n[app]\r\n";
     text += std::string("dev = ") + (s.dev ? "1" : "0") + "\r\n";
+    text += std::string("auto_open_trainer = ") + (s.autoOpenTrainer ? "1" : "0") + "\r\n";
+    text += std::string("startup_animation = ") + (s.startupAnimation ? "1" : "0") + "\r\n";
+    std::string tips;
+    for (const std::string& id : s.tipsSeen) tips += (tips.empty() ? "" : ", ") + id;
+    text += "tips_seen = " + tips + "\r\n";
     for (const auto& [k, v] : s.other) text += k + " = " + v + "\r\n";
     std::filesystem::path tmp = file;
     tmp += L".tmp";

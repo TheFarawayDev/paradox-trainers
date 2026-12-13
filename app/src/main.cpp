@@ -35,8 +35,10 @@
 #include "imgui_impl_dx11.h"
 #include "imgui_impl_win32.h"
 #include "kit/kit.h"
+#include "core/running.h"
 #include "library_window.h"
 #include "paradox/hotkeys.h"
+#include "splash.h"
 #include "trainer_window.h"
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
@@ -250,6 +252,25 @@ paradox::app::DetectSources SourcesFrom(const AppArgs& a, bool harness)
     return s;
 }
 
+bool IsElevated()
+{
+    HANDLE token = nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) return false;
+    TOKEN_ELEVATION e{};
+    DWORD n = 0;
+    const bool r = GetTokenInformation(token, TokenElevation, &e, sizeof(e), &n) && e.TokenIsElevated;
+    CloseHandle(token);
+    return r;
+}
+
+// Windows' "Animation effects" setting (Accessibility > Visual effects).
+bool WindowsAnimationsOn()
+{
+    BOOL on = TRUE;
+    if (!SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &on, 0)) return true;
+    return on != FALSE;
+}
+
 paradox::app::LibraryOptions LibraryOptionsFrom(const AppArgs& a, const std::filesystem::path& settings, bool harness)
 {
     paradox::app::LibraryOptions lo;
@@ -258,6 +279,18 @@ paradox::app::LibraryOptions LibraryOptionsFrom(const AppArgs& a, const std::fil
     lo.sources = SourcesFrom(a, harness);
     lo.devArg = a.dev;
     lo.harness = harness;
+    if (harness) {
+        // The harness never lists the machine's processes: only the names it is given.
+        if (a.processesGiven) {
+            const std::vector<paradox::app::ProcessEntry> list = paradox::app::parseProcessList(a.processes);
+            lo.processes = [list] { return list; };
+            lo.processPollMs = 0;
+        }
+    } else {
+        lo.processes = [] { return paradox::app::listProcesses(); };
+        lo.processPollMs = 2000;
+        lo.elevated = IsElevated();
+    }
     return lo;
 }
 
@@ -492,6 +525,8 @@ int RunWindow(const AppArgs& args, const std::filesystem::path& settings)
             lib.emplace(LibraryOptionsFrom(args, settings, false), app, std::move(pf));
         }
         std::wstring title;
+        paradox::app::Splash splash;
+        bool wantSplash = lib && lib->startupAnimation() && !args.noSplash && WindowsAnimationsOn();
 
         bool done = false;
         while (!done) {
@@ -528,8 +563,15 @@ int RunWindow(const AppArgs& args, const std::filesystem::path& settings)
             ImGui_ImplDX11_NewFrame();
             ImGui_ImplWin32_NewFrame();
             ImGui::NewFrame();
+            // The startup animation starts on the first frame (after fonts are built), so its first
+            // second is not lost to start-up work.
+            if (wantSplash) {
+                splash.start(ImGui::GetTime());
+                wantSplash = false;
+            }
             if (lib) lib->draw();
             else app.draw();
+            if (splash.active() && lib) splash.draw(ImGui::GetTime(), lib->splashStatus());
             ImGui::Render();
             const float clear[4] = {0x0E / 255.0f, 0x1A / 255.0f, 0x2B / 255.0f, 1.0f};
             gfx.context->OMSetRenderTargets(1, &gfx.rtv, nullptr);
@@ -612,7 +654,9 @@ int RunScreenshot(const AppArgs& args, const std::filesystem::path& settings)
             } else if (!args.page.empty()) {
                 lib->showPage(args.page);
             }
+            if (!args.ask.empty()) lib->ask(args.ask);
         }
+        paradox::app::Splash splash;
 
         using Clock = std::chrono::steady_clock;
         const auto start = Clock::now();
@@ -625,6 +669,7 @@ int RunScreenshot(const AppArgs& args, const std::filesystem::path& settings)
             ImGui::NewFrame();
             if (lib) lib->draw();
             else app.draw();
+            if (args.splashAt >= 0 && lib) splash.drawAt(args.splashAt, lib->splashStatus());
             ImGui::Render();
             const float clear[4] = {0x0E / 255.0f, 0x1A / 255.0f, 0x2B / 255.0f, 1.0f};
             gfx.context->OMSetRenderTargets(1, &gfx.rtv, nullptr);

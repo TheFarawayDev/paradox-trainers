@@ -27,6 +27,12 @@ Paradox RE builds automatically.
 - [Cheat file format](docs/platform/CHEAT_FILE.md): the `trainer.json` that drives each menu.
 - [App mockup](docs/platform/mockup/index.html): open it in a browser. Screenshots are in the same folder.
 
+The app (`app/`, Paradox.exe) already has the game library, trainer pages, running-game detection
+(it reads only process names), a Help page that answers questions using the trainer's live state
+and checks your setup, and a short startup animation. Screenshots:
+[library](docs/platform/screenshots/library.png), [trainer](docs/platform/screenshots/trainer-window.png),
+[help](docs/platform/screenshots/help.png), [startup](docs/platform/screenshots/startup.png).
+
 ## Building
 
 - **Supreme Ruler 2030:** needs Visual Studio 2022 Build Tools (C++ desktop workload) and CMake. Run `build.ps1 -Config Release` in `supremeruler2030/`. See its README for details.

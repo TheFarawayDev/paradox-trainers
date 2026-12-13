@@ -27,6 +27,14 @@ bool parseInt(const std::wstring& s, long long lo, long long hi, long long& out)
     return true;
 }
 
+bool parseNumber(const std::wstring& s, double& out)
+{
+    if (s.empty()) return false;
+    wchar_t* end = nullptr;
+    out = std::wcstod(s.c_str(), &end);
+    return end && *end == L'\0';
+}
+
 bool parsePair(const std::wstring& s, wchar_t sep, double& a, double& b)
 {
     const size_t p = s.find(sep);
@@ -50,7 +58,9 @@ const char* usageText()
            "Render harness: --screenshot <out.png> [--size WxH] [--scale <s>] [--frames <n>]\n"
            "                [--delay <ms>] [--mouse X,Y] [--toggle <id>] [--press <id>]\n"
            "                [--set <id>=<number>] [--show signatures] [--capture <id> [--key <keys>]]\n"
-           "                [--hotkeys] [--page library|updates|settings|credits|game:<id>] [--search <text>]\n";
+           "                [--hotkeys] [--page library|updates|help|settings|credits|game:<id>] [--search <text>]\n"
+           "                [--processes <a.exe,b.exe>] [--ask <question>] [--splash <seconds>]\n"
+           "Window: [--no-splash] skips the startup animation once.\n";
 }
 
 AppArgs parseArgs(const std::vector<std::wstring>& args)
@@ -102,11 +112,27 @@ AppArgs parseArgs(const std::vector<std::wstring>& args)
         } else if (arg == L"--page") {
             if (next(v)) {
                 a.page = narrow(v);
-                if (a.page != "library" && a.page != "updates" && a.page != "settings" && a.page != "credits" && a.page.rfind("game:", 0) != 0)
-                    fail("--page knows: library, updates, settings, credits, game:<id>");
+                if (a.page != "library" && a.page != "updates" && a.page != "help" && a.page != "settings" && a.page != "credits" &&
+                    a.page.rfind("game:", 0) != 0)
+                    fail("--page knows: library, updates, help, settings, credits, game:<id>");
             }
         } else if (arg == L"--search") {
             if (next(v)) a.search = narrow(v);
+        } else if (arg == L"--processes") {
+            if (next(v)) {
+                a.processes = narrow(v);
+                a.processesGiven = true;
+            }
+        } else if (arg == L"--ask") {
+            if (next(v)) a.ask = narrow(v);
+        } else if (arg == L"--splash") {
+            if (next(v)) {
+                double t = 0;
+                if (!parseNumber(v, t) || t < 0 || t > 10) fail("--splash needs a time in seconds (0 to 10)");
+                a.splashAt = t;
+            }
+        } else if (arg == L"--no-splash") {
+            a.noSplash = true;
         } else if (arg == L"--screenshot") {
             if (next(v)) a.screenshot = v;
         } else if (arg == L"--size") {

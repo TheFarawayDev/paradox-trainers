@@ -98,10 +98,17 @@ bool addManualGame(std::vector<ManualGame>& list, const ManualGame& g);
 // game.builds of a cheat file (read without full validation; empty when unreadable).
 std::vector<TrainerBuild> readTrainerBuilds(const std::filesystem::path& cheatFile);
 
-// App-wide settings: <settings root>\paradox.ini, section [app]; dev = 1 shows hidden catalog
-// entries. Unknown keys are kept.
+// App-wide settings: <settings root>\paradox.ini, section [app]. Unknown keys are kept.
+//   dev = 1                  show hidden catalog entries
+//   auto_open_trainer = 1    open a game's page when it starts and has a trainer (default on)
+//   startup_animation = 1    play the short animation when Paradox opens (default on)
+//   tips_seen = a, b         games whose quick-start guide was dismissed
 struct AppSettings {
     bool dev = false;
+    bool autoOpenTrainer = true;
+    bool startupAnimation = true;
+    std::vector<std::string> tipsSeen;
+    bool tipSeen(const std::string& gameId) const;
     std::vector<std::pair<std::string, std::string>> other;   // other [app] keys, verbatim
 };
 std::filesystem::path appSettingsPath(const std::filesystem::path& settingsRoot);
