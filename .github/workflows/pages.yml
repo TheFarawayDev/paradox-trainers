@@ -1,5 +1,6 @@
 # Publishes the website in site/ to GitHub Pages: https://thefarawaydev.github.io/paradox-trainers/
-# Repository setting needed once: Settings > Pages > Build and deployment > Source: "GitHub Actions".
+# Pages source is set to "GitHub Actions" (Settings > Pages > Build and deployment); every push to
+# site/, games/catalog.json or this file redeploys the site.
 name: Pages
 
 on:
