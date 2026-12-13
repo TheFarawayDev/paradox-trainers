@@ -8,6 +8,7 @@ running normally after the tracer detached.
 """
 import contextlib
 import ctypes
+import io
 import ctypes.wintypes as wt
 import os
 import threading
@@ -335,6 +336,73 @@ class TraceTests(unittest.TestCase):
                     os.environ["PARADOX_RE_DENY"] = old
             self.assertFalse(_debugger_present(t.pid))
             self.assertEqual(t.command("ping"), "pong")
+
+
+class ClearTests(unittest.TestCase):
+    """'access clear': leftover hardware breakpoints (a trace that was killed) are removed."""
+
+    @staticmethod
+    def _debug_regs(tid):
+        h = access.OpenThread(access.THREAD_ACCESS, False, tid)
+        if not h:
+            return None
+        try:
+            ctx = access._Context(access.CONTEXT_DEBUG_REGISTERS)
+            if not ctx.get(h):
+                return None
+            c = ctx.c
+            return (c.Dr0, c.Dr1, c.Dr2, c.Dr3, c.Dr7)
+        finally:
+            access.CloseHandle(h)
+
+    @staticmethod
+    def _plant(tid, addr, dr7):
+        """Leave a breakpoint behind the way a killed trace does (no debugger attached)."""
+        h = access.OpenThread(access.THREAD_ACCESS, False, tid)
+        if not h:
+            return False
+        try:
+            access.SuspendThread(h)
+            try:
+                ctx = access._Context(access.CONTEXT_DEBUG_REGISTERS)
+                if not ctx.get(h):
+                    return False
+                ctx.c.Dr0, ctx.c.Dr7 = addr, dr7
+                return ctx.set(h, access.CONTEXT_DEBUG_REGISTERS)
+            finally:
+                access.ResumeThread(h)
+        finally:
+            access.CloseHandle(h)
+
+    def test_clear_leftover_breakpoints(self):
+        with helpers.TargetProcess() as t:
+            # a write breakpoint on the target's PE header: armed, but never hit
+            addr = t.module_base
+            dr7 = dr7_value(plan_slots(addr, 1, "write"), "write")
+            with Process.open(t.pid) as p:
+                tids = p.threads()
+            planted = [tid for tid in tids if self._plant(tid, addr, dr7)]
+            self.assertTrue(planted)
+            for tid in planted:                          # DR7 bit 10 is reserved and may read as 1
+                self.assertEqual(self._debug_regs(tid)[4] & ~0x400, dr7)
+            out = io.StringIO()
+            from paradox_re import cli
+            with contextlib.redirect_stdout(out):
+                rc = cli.main(["access", "-p", str(t.pid), "clear"])
+            self.assertEqual(rc, 0, out.getvalue())
+            self.assertIn("%d cleared" % len(planted), out.getvalue())
+            for tid in planted:
+                regs = self._debug_regs(tid)
+                if regs is not None:                     # (a thread may have ended meanwhile)
+                    self.assertEqual(regs[:4] + (regs[4] & ~0x400,), (0, 0, 0, 0, 0))
+            # nothing left: a second run finds no breakpoints
+            res = access.clear_debug_registers(t.pid)
+            self.assertEqual((res.cleared, res.failed), ([], []))
+            self.assertFalse(_debugger_present(t.pid))
+            t.tick(3)
+            self.assertEqual(t.command("ping"), "pong")
+        with self.assertRaises(ParadoxError):
+            access.clear_debug_registers(os.getpid())
 
 
 if __name__ == "__main__":

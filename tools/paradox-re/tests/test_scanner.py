@@ -488,6 +488,38 @@ class TargetScanTests(_TargetCase):
             self.assertNotIn(old, s.addresses())
 
 
+class ThreadStackTests(_TargetCase):
+    def test_heap_scans_skip_thread_stacks(self):
+        """--memory heap leaves the threads' stacks out (they hold transient copies of values);
+        include_stacks / --include-stacks and 'private' keep them."""
+        with helpers.TargetProcess() as t:
+            with Process.open(t.pid) as p:
+                stacks = scan.thread_stacks(p)
+                self.assertTrue(stacks)
+                for lo, hi in stacks:
+                    self.assertLess(lo, hi)
+                    self.assertTrue(any(r.is_private and r.base < hi and r.end > lo for r in p.regions(lo, hi)))
+
+                def overlaps(regions):
+                    return [r for r in regions for lo, hi in stacks if r.base < hi and r.end > lo]
+                heap = scan.scan_regions(p, region_kind="heap")
+                with_stacks = scan.scan_regions(p, region_kind="heap", include_stacks=True)
+                private = scan.scan_regions(p, region_kind="private")
+                self.assertEqual(overlaps(heap), [])
+                self.assertTrue(overlaps(with_stacks))
+                self.assertEqual([(r.base, r.size) for r in with_stacks], [(r.base, r.size) for r in private])
+                self.assertLess(sum(r.size for r in heap), sum(r.size for r in with_stacks))
+                # every heap byte outside the stacks is still scanned
+                in_stacks = sum(max(0, min(r.end, hi) - max(r.base, lo)) for r in with_stacks for lo, hi in stacks)
+                self.assertEqual(sum(r.size for r in heap) + in_stacks, sum(r.size for r in with_stacks))
+                # the value itself (heap data) is still found, and the session records the choice
+                s = scan.first_scan(p, ValueType.F64, "exact", "12345.5", region_kind="heap",
+                                    session_dir=self.sdir("stacks"))
+                self.assertIn(t.address("treasury"), s.addresses())
+                self.assertFalse(s.filters["include_stacks"])
+                self.assertFalse(any(lo <= a < hi for a in s.addresses() for lo, hi in stacks))
+
+
 class WriteFreezeWatchTests(_TargetCase):
     def test_write_results_and_freeze(self):
         with helpers.TargetProcess(unique_name=True) as t, Process.open(t.pid, write=True) as p:

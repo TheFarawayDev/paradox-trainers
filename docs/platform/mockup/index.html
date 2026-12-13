@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paradox - app mockup</title>
+<style>
+  :root {
+    --bg: #14171B; --surface: #1B1F24; --surface2: #232830; --border: #2E343D;
+    --text: #E7E9EC; --muted: #8B94A1; --dim: #5E6672;
+    --accent: #E3A33B; --accent-ink: #1A1206; --good: #58B97A; --warn: #E2B04A; --bad: #E0605A; --info: #5B9BD8;
+    --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s6: 24px; --s8: 32px;
+    --ctl: 32px; --r: 6px; --rs: 4px;
+    --font: "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif;
+    --mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #0D0F12; color: var(--text); font: 14px/20px var(--font); }
+  button, input { font: inherit; color: inherit; }
+  .page { min-height: 100%; display: flex; flex-direction: column; align-items: center; gap: var(--s4); padding: var(--s6) var(--s4); }
+
+  /* screen switcher above the window */
+  .switch { display: flex; gap: var(--s1); padding: var(--s1); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); }
+  .switch button { height: var(--ctl); padding: 0 var(--s4); border: 0; border-radius: var(--rs); background: transparent; color: var(--muted); cursor: pointer; }
+  .switch button[aria-pressed="true"] { background: var(--surface2); color: var(--text); }
+  .note { color: var(--muted); font-size: 13px; max-width: 1280px; text-align: center; }
+
+  /* app window */
+  .win { width: min(1280px, 100%); height: 800px; display: grid; grid-template-rows: 56px 1fr; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; box-shadow: 0 24px 64px rgba(0,0,0,.5); }
+  .titlebar { display: flex; align-items: center; gap: var(--s3); padding: 0 var(--s4); border-bottom: 1px solid var(--border); }
+  .logo { width: 28px; height: 28px; border-radius: var(--r); background: var(--accent); display: grid; place-items: center; }
+  .brand { font-weight: 600; font-size: 16px; }
+  .byline { color: var(--muted); font-size: 12px; }
+  .spacer { flex: 1; }
+  .pill { height: var(--ctl); display: inline-flex; align-items: center; gap: var(--s2); padding: 0 var(--s3); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .pill b { color: var(--text); font-weight: 500; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); flex: none; }
+  .dot.good { background: var(--good); } .dot.warn { background: var(--warn); } .dot.info { background: var(--info); }
+
+  .body { display: grid; grid-template-columns: 232px 1fr; min-height: 0; }
+  .side { border-right: 1px solid var(--border); padding: var(--s4); display: flex; flex-direction: column; gap: var(--s1); }
+  .nav { height: 36px; display: flex; align-items: center; gap: var(--s3); padding: 0 var(--s3); border-radius: var(--r); color: var(--muted); cursor: pointer; border: 0; background: transparent; text-align: left; width: 100%; position: relative; }
+  .nav:hover { background: var(--surface); color: var(--text); }
+  .nav.on { background: var(--surface2); color: var(--text); }
+  .nav.on::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 2px; background: var(--accent); }
+  .nav .count { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font-size: 12px; font-weight: 600; display: grid; place-items: center; }
+  .side .foot { margin-top: auto; border-top: 1px solid var(--border); padding-top: var(--s3); color: var(--muted); font-size: 12px; line-height: 18px; }
+  .ico { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+  .main { overflow: auto; padding: var(--s6) var(--s8) var(--s8); }
+  h1 { margin: 0; font-size: 22px; line-height: 28px; font-weight: 600; }
+  .sub { color: var(--muted); margin-top: var(--s1); }
+
+  /* library */
+  .toolbar { display: flex; gap: var(--s3); margin: var(--s6) 0 var(--s4); align-items: center; }
+  .search { height: var(--ctl); flex: 0 1 360px; display: flex; align-items: center; gap: var(--s2); padding: 0 var(--s3); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); color: var(--muted); }
+  .search input { border: 0; outline: 0; background: transparent; flex: 1; min-width: 0; }
+  .seg { display: flex; height: var(--ctl); padding: 2px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); }
+  .seg button { border: 0; background: transparent; color: var(--muted); padding: 0 var(--s3); border-radius: var(--rs); cursor: pointer; }
+  .seg button.on { background: var(--surface2); color: var(--text); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: var(--s4); }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); overflow: hidden; cursor: pointer; display: flex; flex-direction: column; }
+  .card:hover { border-color: #3A414C; }
+  .card:focus-visible, .btn:focus-visible, .nav:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .cover { aspect-ratio: 3 / 4; display: grid; place-items: center; font-size: 40px; font-weight: 700; letter-spacing: 1px; color: rgba(255,255,255,.85); position: relative; }
+  .cover .tag { position: absolute; left: var(--s2); top: var(--s2); }
+  .meta { padding: var(--s3); display: grid; gap: var(--s1); }
+  .meta .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .meta .line { color: var(--muted); font-size: 12px; display: flex; justify-content: space-between; }
+  .badge { height: 22px; display: inline-flex; align-items: center; padding: 0 var(--s2); border-radius: var(--rs); font-size: 12px; font-weight: 500; background: rgba(20,23,27,.85); border: 1px solid var(--border); color: var(--muted); }
+  .badge.good { color: var(--good); border-color: rgba(88,185,122,.4); }
+  .badge.warn { color: var(--warn); border-color: rgba(226,176,74,.4); }
+  .badge.info { color: var(--info); border-color: rgba(91,155,216,.4); background: rgba(91,155,216,.10); }
+  .badge.muted { color: var(--dim); }
+
+  /* game page */
+  .hero { display: grid; grid-template-columns: 120px 1fr auto; gap: var(--s6); align-items: end; padding-bottom: var(--s6); border-bottom: 1px solid var(--border); }
+  .hero .cover { width: 120px; aspect-ratio: 2 / 3; border-radius: var(--r); font-size: 28px; }
+  .hero .facts { display: flex; gap: var(--s2); margin-top: var(--s3); flex-wrap: wrap; }
+  .btn { height: var(--ctl); padding: 0 var(--s4); border-radius: var(--r); border: 1px solid var(--border); background: var(--surface2); cursor: pointer; display: inline-flex; align-items: center; gap: var(--s2); white-space: nowrap; }
+  .btn:hover { background: #2C323B; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  .btn.primary:hover { background: #F0B65A; }
+  .btn.sm { height: 28px; padding: 0 var(--s3); font-size: 13px; }
+  .cols { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: var(--s4); margin-top: var(--s6); align-items: start; }
+  .stack { display: grid; gap: var(--s4); min-width: 0; }
+  .stack > * { min-width: 0; }
+  .box { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: var(--s4); }
+  .box h2 { margin: 0 0 var(--s3); font-size: 14px; font-weight: 600; display: flex; gap: var(--s2); align-items: baseline; }
+  .box h2 small { color: var(--muted); font-weight: 400; font-size: 12px; }
+  .row { display: grid; grid-template-columns: minmax(0, 1fr) auto 72px; gap: var(--s3); align-items: center; min-height: 48px; padding: var(--s2) 0; border-top: 1px solid #262B33; }
+  .row:first-of-type { border-top: 0; }
+  .row .lbl { min-width: 0; }
+  .row .lbl .t { display: flex; gap: var(--s2); align-items: center; }
+  .row .lbl .d { color: var(--muted); font-size: 12px; line-height: 16px; margin-top: 2px; }
+  .row.off { opacity: .5; }
+  .key { height: 24px; min-width: 72px; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; padding: 0 var(--s2); border-radius: var(--rs); background: var(--bg); border: 1px solid var(--border); font: 12px var(--mono); color: var(--muted); justify-self: end; }
+  .key.none { color: var(--dim); }
+  .tgl { width: 40px; height: 22px; border-radius: 11px; background: #3A414C; border: 0; position: relative; cursor: pointer; padding: 0; }
+  .tgl::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #C9CED6; transition: left .12s; }
+  .tgl[aria-checked="true"] { background: var(--accent); }
+  .tgl[aria-checked="true"]::after { left: 21px; background: #fff; }
+  .num { display: flex; gap: var(--s2); align-items: center; }
+  .num input { width: 160px; height: var(--ctl); padding: 0 var(--s3); background: var(--bg); border: 1px solid var(--border); border-radius: var(--r); text-align: right; font-family: var(--mono); outline: 0; }
+  .num input:focus { border-color: var(--accent); }
+  .sld { display: flex; gap: var(--s3); align-items: center; }
+  .sld input[type=range] { width: 160px; accent-color: var(--accent); }
+  .sld output { width: 56px; text-align: right; font-family: var(--mono); color: var(--text); }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: var(--s2) var(--s4); font-size: 13px; }
+  .kv dt { color: var(--muted); } .kv dd { margin: 0; text-align: right; white-space: nowrap; }
+  pre.json { margin: 0; max-height: 240px; overflow: auto; background: var(--bg); border: 1px solid var(--border); border-radius: var(--r); padding: var(--s3); font: 12px/18px var(--mono); color: var(--muted); }
+
+  /* overlay */
+  .gamebg { position: relative; height: 100%; background: radial-gradient(1200px 600px at 70% 30%, #2B3A4A 0%, #16202A 45%, #0E1318 100%); }
+  .gamebg .hud { position: absolute; right: var(--s6); top: var(--s6); color: rgba(255,255,255,.7); font: 13px var(--mono); text-align: right; }
+  .ovl { position: absolute; left: var(--s6); top: var(--s6); width: 392px; background: rgba(20,23,27,.94); border: 1px solid var(--border); border-radius: var(--r); box-shadow: 0 12px 32px rgba(0,0,0,.45); }
+  .ovl header { display: flex; align-items: center; gap: var(--s2); height: 44px; padding: 0 var(--s3); border-bottom: 1px solid var(--border); }
+  .ovl .rows { padding: 0 var(--s3); }
+  .ovl .row { grid-template-columns: minmax(0, 1fr) auto 64px; min-height: 40px; padding: var(--s1) 0; }
+  .ovl .key { min-width: 64px; }
+  .row > :nth-child(2) { justify-self: end; }
+  .ovl footer { padding: var(--s2) var(--s3); border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; display: flex; justify-content: space-between; }
+  .toast { position: absolute; right: var(--s6); bottom: var(--s6); height: 40px; display: flex; align-items: center; gap: var(--s2); padding: 0 var(--s4); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); font-size: 13px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="switch" role="group" aria-label="Screens">
+    <button data-screen="library" aria-pressed="true">1. Library</button>
+    <button data-screen="game" aria-pressed="false">2. Game page</button>
+    <button data-screen="overlay" aria-pressed="false">3. In-game overlay</button>
+  </div>
+  <p class="note">Mockup of the Paradox app. The cheat menu on screens 2 and 3 is built at runtime from the sample cheat file shown on screen 2, the same way the engine will build it from trainer.json. Covers are placeholders.</p>
+
+  <div class="win">
+    <div class="titlebar">
+      <div class="logo"><svg class="ico" viewBox="0 0 16 16" style="stroke:#1A1206;stroke-width:1.8"><circle cx="6" cy="8" r="3.5"/><circle cx="10" cy="8" r="3.5"/></svg></div>
+      <span class="brand">Paradox</span><span class="byline">by thefarawaydev</span>
+      <span class="spacer"></span>
+      <span class="pill" id="pill-game"><span class="dot"></span>Game <b>Not running</b></span>
+      <span class="pill"><span class="dot good"></span>Trainers <b>Up to date</b></span>
+    </div>
+
+    <div class="body" id="appbody">
+      <nav class="side" aria-label="Main">
+        <button class="nav on" data-nav="library"><svg class="ico" viewBox="0 0 16 16"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>Library</button>
+        <button class="nav" data-nav="library"><svg class="ico" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>Discover</button>
+        <button class="nav" data-nav="library"><svg class="ico" viewBox="0 0 16 16"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M3 13h10"/></svg>Updates<span class="count">2</span></button>
+        <button class="nav" data-nav="library"><svg class="ico" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"/></svg>Settings</button>
+        <div class="foot">Paradox 0.1.0 preview<br>Catalog checked 2 min ago</div>
+      </nav>
+
+      <main class="main" id="main"></main>
+    </div>
+
+    <div id="overlaybody" hidden></div>
+  </div>
+</div>
+
+<script>
+/* Sample cheat file (format 1). The menu below is generated from this object. */
+const TRAINER = {
+  format: 1,
+  game: { id: "supremeruler2030", name: "Supreme Ruler 2030", process: "SupremeRuler2030.exe",
+          module: "SupremeRuler2030.exe", steam_appid: 2093410,
+          builds: [{ label: "v12.1.1376", pe_timestamp: "0x6B09C8BC" }] },
+  trainer: { version: "1.1.0", author: "thefarawaydev", updated: "2026-12-13", multiplayer: "plugin", plugin: "paradox_sr2030" },
+  signatures: "sigs.ini",
+  values: {
+    treasury: { type: "f64", address: "[[[g_game]+game_off_world]+world_off_countries]+${player_index}*country_size+country_off_treasury" },
+    approval: { type: "f32", address: "...+country_off_approval" },
+    research_rate: { type: "f32", address: "...+country_off_research_mult" }
+  },
+  categories: [
+    { id: "economy", name: "Economy" }, { id: "military", name: "Military" },
+    { id: "research", name: "Research" }, { id: "world", name: "World" }
+  ],
+  cheats: [
+    { id: "treasury", name: "Treasury", category: "economy", control: "number", action: "set", value: "treasury", min: 0, max: 1e15, step: 1e6, description: "Your country's cash, in dollars." },
+    { id: "freeze_treasury", name: "Freeze treasury", category: "economy", control: "toggle", action: "freeze", value: "treasury", hotkey: "F1" },
+    { id: "add_billion", name: "Add $1B", category: "economy", control: "button", action: "add", value: "treasury", amount: 1e9, hotkey: "F2" },
+    { id: "approval", name: "Domestic approval", category: "economy", control: "slider", action: "set", value: "approval", min: 0, max: 100, step: 1 },
+    { id: "invincible", name: "Invincible units", category: "military", control: "toggle", action: "plugin", plugin_command: "units.invincible", hotkey: "F3", description: "Your units take no losses. Synced to every player." },
+    { id: "no_resupply", name: "No resupply needed", category: "military", control: "toggle", action: "plugin", plugin_command: "units.no_resupply", hotkey: "F4" },
+    { id: "one_day_build", name: "One-day construction", category: "military", control: "toggle", action: "plugin", plugin_command: "cheats.one_day_build" },
+    { id: "research_rate", name: "Research speed", category: "research", control: "slider", action: "set", value: "research_rate", min: 1, max: 10, step: 0.5, hotkey: "F5" },
+    { id: "all_tech", name: "Grant all technology", category: "research", control: "button", action: "plugin", plugin_command: "tech.grant_all", warning: "Cannot be undone in this save." },
+    { id: "reveal_map", name: "Reveal the map", category: "world", control: "toggle", action: "plugin", plugin_command: "map.reveal", description: "Only on this PC. Not available in multiplayer." }
+  ]
+};
+
+const LIBRARY = [
+  { name: "Supreme Ruler 2030", ini: "SR", hue: 32, status: "ready", cheats: 10, installed: true, open: true },
+  { name: "Stardew Valley", ini: "SV", hue: 140, status: "update", cheats: 18, installed: true },
+  { name: "Subnautica", ini: "SN", hue: 196, status: "ready", cheats: 22, installed: true },
+  { name: "Terraria", ini: "TE", hue: 100, status: "unverified", cheats: 15, installed: true },
+  { name: "Cities: Skylines", ini: "CS", hue: 210, status: "ready", cheats: 9, installed: false },
+  { name: "Hades", ini: "HA", hue: 352, status: "soon", cheats: 0, installed: false },
+  { name: "Hollow Knight", ini: "HK", hue: 250, status: "ready", cheats: 12, installed: false },
+  { name: "Factorio", ini: "FA", hue: 24, status: "soon", cheats: 0, installed: true }
+];
+const STATUS = {
+  ready: ["good", "Trainer ready"], update: ["info", "Update available"],
+  unverified: ["warn", "Not verified on your version"], soon: ["muted", "Requested"]
+};
+
+const state = { screen: "library", filter: "all", query: "", attached: false,
+  values: { treasury: 10812345678, approval: 62, research_rate: 1 }, on: {} };
+
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const cover = (g, cls = "") => `<div class="cover ${cls}" style="background:linear-gradient(160deg,hsl(${g.hue} 45% 32%),hsl(${g.hue} 35% 14%))">${esc(g.ini)}</div>`;
+const money = v => "$" + Math.round(v).toLocaleString("en-US");
+
+function renderLibrary() {
+  const list = LIBRARY.filter(g =>
+    (state.filter === "all" || (state.filter === "installed" && g.installed) || (state.filter === "ready" && g.status === "ready")) &&
+    g.name.toLowerCase().includes(state.query.toLowerCase()));
+  $("#main").innerHTML = `
+    <h1>Library</h1>
+    <div class="sub">${LIBRARY.filter(g => g.installed).length} installed games found in Steam, Epic and GOG</div>
+    <div class="toolbar">
+      <label class="search"><svg class="ico" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>
+        <input id="q" placeholder="Search games" value="${esc(state.query)}" aria-label="Search games"></label>
+      <div class="seg" role="group" aria-label="Filter">
+        ${[["all", "All"], ["installed", "Installed"], ["ready", "Trainer ready"]].map(([k, t]) =>
+          `<button data-filter="${k}" class="${state.filter === k ? "on" : ""}">${t}</button>`).join("")}
+      </div>
+      <span class="spacer"></span>
+      <button class="btn"><svg class="ico" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>Add game</button>
+    </div>
+    <div class="grid">
+      ${list.map((g, i) => `
+        <div class="card" tabindex="0" data-open="${g.open ? 1 : 0}" role="button" aria-label="${esc(g.name)}">
+          <div style="position:relative">${cover(g)}<span class="badge tag ${STATUS[g.status][0]}">${STATUS[g.status][1]}</span></div>
+          <div class="meta"><div class="name">${esc(g.name)}</div>
+            <div class="line"><span>${g.installed ? "Installed" : "Not installed"}</span><span>${g.cheats ? g.cheats + " cheats" : "No trainer yet"}</span></div></div>
+        </div>`).join("") || `<div class="sub">No games match.</div>`}
+    </div>`;
+  $("#q").addEventListener("input", e => { state.query = e.target.value; renderLibrary(); $("#q").focus(); $("#q").setSelectionRange(99, 99); });
+  document.querySelectorAll("[data-filter]").forEach(b => b.onclick = () => { state.filter = b.dataset.filter; renderLibrary(); });
+  document.querySelectorAll(".card").forEach(c => {
+    const go = () => { if (c.dataset.open === "1") show("game"); };
+    c.onclick = go; c.onkeydown = e => { if (e.key === "Enter") go(); };
+  });
+}
+
+function control(c, compact) {
+  const v = state.values[c.value];
+  switch (c.control) {
+    case "toggle": return `<button class="tgl" role="switch" aria-checked="${!!state.on[c.id]}" data-tgl="${c.id}" aria-label="${esc(c.name)}"></button>`;
+    case "button": return `<button class="btn sm" data-btn="${c.id}">${compact ? "Apply" : "Apply"}</button>`;
+    case "number": return compact ? `<span style="font-family:var(--mono)">${money(v)}</span>`
+      : `<div class="num"><input data-num="${c.id}" value="${Math.round(v)}" aria-label="${esc(c.name)}"><button class="btn sm" data-set="${c.id}">Set</button></div>`;
+    case "slider": return `<div class="sld"><input type="range" min="${c.min}" max="${c.max}" step="${c.step}" value="${v}" data-sld="${c.id}" aria-label="${esc(c.name)}" ${compact ? 'style="width:96px"' : ""}><output>${c.value === "research_rate" ? "x" + v : v + "%"}</output></div>`;
+  }
+  return "";
+}
+
+function rowHtml(c, compact) {
+  const needsGame = !state.attached;
+  const tags = c.action === "plugin" ? `<span class="badge info">Synced</span>` : "";
+  return `<div class="row ${needsGame && !compact ? "off" : ""}">
+    <div class="lbl"><div class="t">${esc(c.name)} ${compact ? "" : tags}</div>
+      ${!compact && (c.description || c.warning) ? `<div class="d">${esc(c.warning || c.description)}</div>` : ""}</div>
+    ${control(c, compact)}
+    <span class="key ${c.hotkey ? "" : "none"}">${c.hotkey || "Set key"}</span>
+  </div>`;
+}
+
+function renderGame() {
+  const T = TRAINER, g = LIBRARY[0];
+  $("#main").innerHTML = `
+    <div class="hero">
+      ${cover(g)}
+      <div><h1>${esc(T.game.name)}</h1>
+        <div class="sub">Steam, ${esc(T.game.process)}</div>
+        <div class="facts">
+          <span class="pill"><span class="dot ${state.attached ? "good" : ""}"></span>Game <b>${state.attached ? "Attached, pid 31840" : "Waiting for the game"}</b></span>
+          <span class="pill"><span class="dot ${state.attached ? "good" : ""}"></span>Version <b>${state.attached ? T.game.builds[0].label + " verified" : "Unknown until attached"}</b></span>
+          ${state.attached ? `<span class="pill"><span class="dot good"></span>Signatures <b>316 / 316 ok</b></span>` : ""}
+        </div></div>
+      <div style="display:flex;gap:var(--s2)">
+        <button class="btn" id="attach">${state.attached ? "Detach" : "Attach to running game"}</button>
+        <button class="btn primary" id="play"><svg class="ico" viewBox="0 0 16 16" style="fill:currentColor;stroke:none"><path d="M5 3.5v9l7.5-4.5z"/></svg>Play</button>
+      </div>
+    </div>
+    <div class="cols">
+      <div class="stack">
+        ${!state.attached ? `<div class="box" style="display:flex;align-items:center;gap:var(--s3)"><span class="dot warn"></span><span>Start the game with Play, or attach if it is already running. Cheats become available once a save is loaded.</span></div>` : ""}
+        ${T.categories.map(cat => `
+          <section class="box"><h2>${esc(cat.name)} <small>${T.cheats.filter(c => c.category === cat.id).length} cheats</small></h2>
+            ${T.cheats.filter(c => c.category === cat.id).map(c => rowHtml(c, false)).join("")}
+          </section>`).join("")}
+      </div>
+      <div class="stack">
+        <section class="box"><h2>About this trainer</h2>
+          <dl class="kv">
+            <dt>Version</dt><dd>${esc(T.trainer.version)}</dd>
+            <dt>Updated</dt><dd>${esc(T.trainer.updated)}</dd>
+            <dt>Author</dt><dd>${esc(T.trainer.author)}</dd>
+            <dt>Multiplayer</dt><dd>Synced by plugin</dd>
+            <dt>Verified on</dt><dd>${esc(T.game.builds[0].label)}</dd>
+          </dl></section>
+        <section class="box"><h2>Overlay and hotkeys</h2>
+          <div class="row" style="grid-template-columns:1fr auto"><div class="lbl"><div class="t">In-game overlay</div><div class="d">Show this menu over the game</div></div><button class="tgl" role="switch" aria-checked="true" aria-label="In-game overlay"></button></div>
+          <div class="row" style="grid-template-columns:1fr auto"><div class="lbl"><div class="t">Overlay key</div></div><span class="key">Insert</span></div>
+        </section>
+        <section class="box"><h2>Cheat file <small>trainer.json</small></h2>
+          <pre class="json">${esc(JSON.stringify({ format: T.format, game: { id: T.game.id, process: T.game.process }, cheats: T.cheats.slice(0, 3) }, null, 2))}</pre>
+        </section>
+      </div>
+    </div>`;
+  $("#attach").onclick = () => { state.attached = !state.attached; syncPill(); renderGame(); };
+  $("#play").onclick = () => { state.attached = true; syncPill(); renderGame(); };
+  wireControls();
+}
+
+function renderOverlay() {
+  const T = TRAINER;
+  const quick = T.cheats.filter(c => c.hotkey);
+  $("#overlaybody").innerHTML = `
+    <div class="gamebg">
+      <div class="hud">Treasury ${money(state.values.treasury)}<br>Approval ${state.values.approval}%<br>Jan 14, 1914</div>
+      <div class="ovl" role="dialog" aria-label="Paradox overlay">
+        <header><div class="logo" style="width:22px;height:22px"><svg class="ico" viewBox="0 0 16 16" style="stroke:#1A1206;stroke-width:1.8;width:14px;height:14px"><circle cx="6" cy="8" r="3.5"/><circle cx="10" cy="8" r="3.5"/></svg></div>
+          <b>Paradox</b><span class="byline">Supreme Ruler 2030</span><span class="spacer"></span><span class="key" style="min-width:0">Insert</span></header>
+        <div class="rows">${quick.map(c => rowHtml(c, true)).join("")}</div>
+        <footer><span>${quick.length} of ${T.cheats.length} cheats with hotkeys</span><span>Open the app for all</span></footer>
+      </div>
+      <div class="toast" id="toast" hidden><span class="dot good"></span><span id="toastmsg"></span></div>
+    </div>`;
+  wireControls();
+}
+
+function toast(msg) {
+  const t = $("#toast"); if (!t) return;
+  $("#toastmsg").textContent = msg; t.hidden = false;
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.hidden = true, 1600);
+}
+
+function wireControls() {
+  const byId = id => TRAINER.cheats.find(c => c.id === id);
+  document.querySelectorAll("[data-tgl]").forEach(b => b.onclick = () => {
+    const c = byId(b.dataset.tgl); state.on[c.id] = !state.on[c.id];
+    b.setAttribute("aria-checked", state.on[c.id]); toast(`${c.name} ${state.on[c.id] ? "on" : "off"}`);
+  });
+  document.querySelectorAll("[data-btn]").forEach(b => b.onclick = () => {
+    const c = byId(b.dataset.btn);
+    if (c.action === "add") state.values[c.value] += c.amount;
+    toast(`${c.name} applied`); redraw();
+  });
+  document.querySelectorAll("[data-set]").forEach(b => b.onclick = () => {
+    const c = byId(b.dataset.set), inp = $(`[data-num="${c.id}"]`), v = Number(inp.value.replace(/[^0-9.]/g, ""));
+    if (Number.isFinite(v)) state.values[c.value] = Math.min(c.max, Math.max(c.min, v)); redraw();
+  });
+  document.querySelectorAll("[data-sld]").forEach(s => s.oninput = () => {
+    const c = byId(s.dataset.sld); state.values[c.value] = Number(s.value);
+    s.nextElementSibling.textContent = c.value === "research_rate" ? "x" + s.value : s.value + "%";
+  });
+}
+
+function syncPill() {
+  $("#pill-game").innerHTML = `<span class="dot ${state.attached ? "good" : ""}"></span>Game <b>${state.attached ? "Supreme Ruler 2030" : "Not running"}</b>`;
+}
+function redraw() { state.screen === "game" ? renderGame() : state.screen === "overlay" ? renderOverlay() : renderLibrary(); }
+function show(screen) {
+  state.screen = screen;
+  if (screen === "overlay") state.attached = true;
+  document.querySelectorAll("[data-screen]").forEach(b => b.setAttribute("aria-pressed", b.dataset.screen === screen));
+  $("#appbody").hidden = screen === "overlay";
+  $("#overlaybody").hidden = screen !== "overlay";
+  $(".titlebar").hidden = screen === "overlay";
+  $(".win").style.gridTemplateRows = screen === "overlay" ? "1fr" : "56px 1fr";
+  syncPill(); redraw();
+}
+document.querySelectorAll("[data-screen]").forEach(b => b.onclick = () => show(b.dataset.screen));
+document.querySelectorAll("[data-nav]").forEach(b => b.onclick = () => show("library"));
+/* #library, #game, #game-attached or #overlay open a screen directly */
+const start = (location.hash || "#library").slice(1);
+if (start === "game-attached") state.attached = true;
+show(["library", "game", "overlay"].includes(start.split("-")[0]) ? start.split("-")[0] : "library");
+</script>
+</body>
+</html>

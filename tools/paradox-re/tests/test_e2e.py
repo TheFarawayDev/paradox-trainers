@@ -303,6 +303,87 @@ class PointerFallbackE2E(unittest.TestCase):
                 os.remove(path)
 
 
+# ====================================================================== wizard -> cheat file -> live check
+class CheatFileE2E(unittest.TestCase):
+    """The find wizard adds the value it found to the test target's cheat file (tests/data/target),
+    with the suggested cheats; 'cheats check -p' then evaluates every value in the running target
+    (read only) and must print the target's own values."""
+
+    def test_wizard_adds_value_and_live_check(self):
+        d = os.path.join(WORK, "cheats-" + uuid.uuid4().hex[:6])
+        os.makedirs(d)
+        for n in ("trainer.json", "sigs.ini"):
+            shutil.copyfile(os.path.join(helpers.TESTS_DIR, "data", "target", n), os.path.join(d, n))
+        cheats, sigs = os.path.join(d, "trainer.json"), os.path.join(d, "sigs.ini")
+        with open(cheats, "rb") as f:
+            original = f.read()
+        with helpers.TargetProcess() as t:
+            def hook(event, info):
+                if event == "change":
+                    t.tick()
+                elif event == "use":
+                    t.auto(20)
+                elif event == "used":
+                    t.auto(0)
+            def answers(**extra):
+                a = {"process": t.pid, "name": "approval", "object": "country", "type": "f32",
+                     "value": repr(t.get("approval")), "rounds": ["increased", "increased"], "confirm": False,
+                     "trace": {"duration": 10, "max_hits": 30}, "names": NAMES, "sigs": sigs}
+                a.update(extra)
+                return a
+            # dry run: nothing is written, the cheat file stays byte for byte
+            out = io.StringIO()
+            r = run_wizard(answers(dry_run=True, cheats=True), hook=hook, out=out)
+            self.assertTrue(r.ok, out.getvalue())
+            self.assertEqual(r.cheat_value, "dry-run")
+            with open(cheats, "rb") as f:
+                self.assertEqual(f.read(), original)
+            # real run: trainer.json next to the sigs.ini is found and extended
+            out = io.StringIO()
+            r = run_wizard(answers(cheats=True), hook=hook, out=out)
+            text = out.getvalue()
+            self.assertTrue(r.ok, text)
+            self.assertEqual(os.path.normcase(r.cheat_file), os.path.normcase(cheats))
+            self.assertEqual(r.cheat_value, "added")
+            self.assertEqual(r.cheats_added, ["approval", "freeze_approval"])
+            self.assertIn("Suggested cheats", text)
+            from paradox_re.cheatfile import CheatFile
+            cf = CheatFile.load(cheats)
+            v = cf.values["approval"]
+            self.assertEqual((v["type"], v["address"]), ("f32", r.expression))
+            self.assertEqual(v["x_found"]["by"], "paradox-re find")
+            self.assertEqual(v["x_found"]["path"], r.pointer_path.text())
+            self.assertEqual(list(cf.values)[:5], ["player_index", "treasury", "population", "gold", "score"])
+            # 'suggest': the value stays, the cheats are only printed
+            out = io.StringIO()
+            r2 = run_wizard(answers(cheats="suggest"), hook=hook, out=out)
+            self.assertEqual((r2.cheat_value, r2.cheats_added), ("unchanged", []))
+            # the live check reads every value through the signatures
+            t.tick(2)
+            rc, text, _ = run_cli("cheats", "check", "-f", cheats, "-p", str(t.pid))
+            self.assertEqual(rc, 0, text)
+            self.assertIn("0 errors", text)
+            rows = {}
+            for line in text.splitlines():
+                parts = line.split()
+                if len(parts) >= 4 and parts[0] in ("player_index", "treasury", "population", "gold", "score",
+                                                    "approval") and parts[2].startswith("0x"):
+                    rows[parts[0]] = (int(parts[2], 16), parts[-1])
+            t.reload_truth()
+            self.assertEqual(rows["player_index"][1], str(t.truth["player_index"]))
+            for name in ("treasury", "population", "gold", "score", "approval"):
+                self.assertEqual(rows[name][0], t.address(name), name)
+                want = t.get(name)
+                self.assertAlmostEqual(float(rows[name][1]), float(want), places=3, msg=name)
+            # a wrong expression is an error that names the value
+            cf.values["gold"]["address"] = "[[g_session] + 0x7FFFFFF0] + inventory_off_gold"
+            cf.save()
+            rc, text, _ = run_cli("cheats", "check", "-f", cheats, "-p", str(t.pid))
+            self.assertEqual(rc, 1, text)
+            self.assertRegex(text, r"(?m)^error: value gold: cannot evaluate in target.exe: cannot read the pointer")
+            self.assertRegex(text, r"(?m)^gold\s+i32\s+-\s+unavailable")
+
+
 # ====================================================================== interactive prompts
 class InteractiveWizardE2E(unittest.TestCase):
     def test_prompts(self):
@@ -397,7 +478,13 @@ class CliIntegrationTests(unittest.TestCase):
                      ["scan", "load", "other"], ["sig", "make", "0x10"], ["sig", "global", "0x10"],
                      ["sig", "function", "0x10"], ["sig", "string", "abc"], ["sig", "verify", "a.ini"],
                      ["update", "old.exe"], ["find", "--answers", "a.json"], ["access", "-p", "1", "0x10"],
-                     ["ps"], ["profiles"]):
+                     ["ps"], ["profiles"], ["profiles", "new", "x", "--process", "x.exe"],
+                     ["access", "-p", "1", "clear"], ["scan", "first", "-p", "1", "--include-stacks", "i32", "5"],
+                     ["find", "--cheats", "suggest", "--cheat-file", "t.json"], ["cheats", "init", "-p", "x.exe"],
+                     ["cheats", "add-value", "v", "-t", "i32", "-a", "0x10"],
+                     ["cheats", "add", "c", "-c", "g", "--control", "toggle", "--action", "freeze"],
+                     ["cheats", "remove", "c"], ["cheats", "list"], ["cheats", "check", "-p", "1"],
+                     ["cheats", "suggest", "v", "--apply"], ["cheats", "schema"]):
             args = ap.parse_args(argv)
             self.assertTrue(callable(args.func), argv)
 

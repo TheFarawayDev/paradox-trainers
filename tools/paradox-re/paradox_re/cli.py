@@ -9,13 +9,16 @@ Commands (paradox-re <command> --help documents each one):
   access     find the code that writes / reads / executes an address (hardware breakpoints)
   sig        signatures: make/global/function/string/verify against an exe on disk
   update     after a game patch: re-find broken signatures (old exe, new exe, sigs.ini)
-  read / write / pe / sigs / doctor / profiles   utilities
+  cheats     cheat files (trainer.json): init/add-value/add/remove/list/check/suggest/schema
+  profiles   list / show game profiles; 'profiles new' scaffolds a game
+  read / write / pe / sigs / doctor   utilities
 
 Low-level equivalents kept for scripts: 'sigmake' (sig) and 'refind' (update).
 
 --profile NAME (anywhere on the command line, or PARADOX_RE_PROFILE) loads paradox_re/profiles/
-NAME.toml: its process becomes the default -p target and its exe / sigs paths the defaults of
-find, sig and update.
+NAME.toml: its process becomes the default -p target and its exe / sigs / cheats paths the
+defaults of find, sig, update and cheats ('cheats check' and 'cheats suggest' still need an explicit
+-p to read a running game).
 """
 from __future__ import annotations
 
@@ -25,11 +28,11 @@ import os
 import sys
 
 from . import __version__
-from .util import (ParadoxError, fmt_addr, fmt_hex, fmt_size, hexdump, parse_int, print_kv, print_table,
+from .util import (ExamplesFormatter, ParadoxError, fmt_addr, fmt_hex, fmt_size, hexdump, parse_int, print_kv, print_table,
                    run_main, warn)
 
 # Feature modules that plug in their own commands (register_commands(subparsers)), in help order.
-FEATURE_MODULES = ("wizard", "scan", "pointers", "access", "sigmaker", "updater")
+FEATURE_MODULES = ("wizard", "scan", "pointers", "access", "sigmaker", "updater", "cheatfile")
 
 
 # ================================================================== profile handling
@@ -241,8 +244,133 @@ def cmd_doctor(args) -> int:
     return 0
 
 
+_PROFILE_TEMPLATE = """\
+# Paradox RE game profile: {title}
+# Created by 'paradox-re profiles new' on {date}. Use it with --profile on any command, e.g.
+#     paradox-re.cmd find --profile {name}
+#     paradox-re.cmd cheats check --profile {name}
+#
+# Relative paths are resolved against tools/paradox-re (the folder holding paradox-re.cmd).
+
+name    = {name_q}
+title   = {title_q}
+aliases = []
+
+# Running game: process name used for -p, and the module whose .text the signatures scan.
+process = {process_q}
+module  = {module_q}
+
+# Executable on disk: signatures are made and verified against this file (read only).
+{exe_line}
+
+# The game's signature file and cheat file (docs/platform/CHEAT_FILE.md).
+sigs   = {sigs_q}
+cheats = {cheats_q}
+
+# Group of the entries the find wizard writes.
+group = "Wizard"
+
+notes = \"\"\"
+Single-player only. Pause the game while scanning; unpause it when the wizard asks you to make the
+game use the value.
+\"\"\"
+
+[scan]
+# Value types tried when the wizard is told the type is "auto".
+types = ["i32", "f32", "f64"]
+
+[pointers]
+max_depth  = 5
+max_offset = 0x2000
+
+[trace]
+# Seconds the wizard traces while you make the game use the value.
+duration = 15
+max_hits = 1000
+"""
+
+
+def _profile_rel(path: str) -> str:
+    """Path as written into a profile: relative to tools/paradox-re when inside the repository."""
+    from .util import TOOL_ROOT
+    repo = os.path.dirname(os.path.dirname(TOOL_ROOT))
+    ap = os.path.abspath(path)
+    try:
+        inside = os.path.commonpath([os.path.normcase(ap), os.path.normcase(repo)]) == os.path.normcase(repo)
+    except ValueError:
+        inside = False
+    return (os.path.relpath(ap, TOOL_ROOT) if inside else ap).replace("\\", "/")
+
+
+def cmd_profiles_new(args) -> int:
+    """profiles new NAME --process X.exe: profile TOML, empty sigs.ini and trainer.json."""
+    import json
+    import re
+    import time
+    from . import cheatfile, profiles
+    from .sigsfile import DEFAULT_PREAMBLE, SigsFile
+    from .util import TOOL_ROOT
+    if len(args.names) != 2:
+        raise ParadoxError("usage: profiles new NAME --process GAME.exe [--exe PATH] [--sigs PATH]")
+    name = args.names[1]
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", name):
+        raise ParadoxError("bad profile name %r (lowercase letters, digits, _ and -)" % name)
+    if not args.process or not args.process.lower().endswith(".exe"):
+        raise ParadoxError("profiles new needs --process GAME.exe (the exe name of the running game)")
+    toml_path = os.path.abspath(args.output or os.path.join(profiles.PROFILES_DIR, name + ".toml"))
+    if os.path.exists(toml_path) and not args.force:
+        raise ParadoxError("%s already exists (use --force to overwrite it)" % toml_path)
+    repo = os.path.dirname(os.path.dirname(TOOL_ROOT))
+    sigs = os.path.abspath(args.sigs) if args.sigs else os.path.join(repo, name, "sigs.ini")
+    cheats = os.path.abspath(args.cheats) if args.cheats else os.path.join(os.path.dirname(sigs), "trainer.json")
+    title = args.title or cheatfile.humanize(os.path.splitext(args.process)[0])
+    module = args.module or args.process
+    if args.exe and not os.path.isfile(args.exe):
+        warn("exe not found: %s (fix the path in the profile later)" % args.exe)
+    done = []
+    os.makedirs(os.path.dirname(sigs), exist_ok=True)
+    if os.path.exists(sigs):
+        done.append(("sigs.ini", "%s (exists, kept)" % sigs))
+    else:
+        head = ["; Signatures of %s (%s), made with Paradox RE." % (title, args.process),
+                "; Add entries with: paradox-re find --profile %s" % name, ";"]
+        SigsFile.create(head + list(DEFAULT_PREAMBLE)).save(sigs)
+        done.append(("sigs.ini", "%s (created)" % sigs))
+    if os.path.exists(cheats):
+        done.append(("trainer.json", "%s (exists, kept)" % cheats))
+    else:
+        cheatfile.init_file(cheats, process=args.process, sigs=sigs, module=module, exe=args.exe, game_id=name,
+                            name=title)
+        done.append(("trainer.json", "%s (created)" % cheats))
+    q = json.dumps
+    exe_line = ("exe  = %s" % q(_profile_rel(args.exe)) if args.exe else
+                '# exe  = "C:/Program Files (x86)/Steam/steamapps/common/<Game>/%s"' % args.process)
+    text = _PROFILE_TEMPLATE.format(title=title, date=time.strftime("%Y-%m-%d"), name=name, name_q=q(name),
+                                    title_q=q(title), process_q=q(args.process), module_q=q(module),
+                                    exe_line=exe_line, sigs_q=q(_profile_rel(sigs)), cheats_q=q(_profile_rel(cheats)))
+    os.makedirs(os.path.dirname(toml_path), exist_ok=True)
+    with open(toml_path, "w", encoding="ascii", newline="\n") as f:
+        f.write(text)
+    profiles.load_profile_file(toml_path)          # must parse
+    done.insert(0, ("profile", "%s (created)" % toml_path))
+    print_kv(done)
+    print()
+    print("next: paradox-re.cmd find --profile %s%s" % (
+        name if os.path.dirname(toml_path) == profiles.PROFILES_DIR else toml_path,
+        "" if args.exe else "   (set exe in the profile first)"))
+    return 0
+
+
 def cmd_profiles(args) -> int:
     from . import profiles
+    if args.names and args.names[0] == "new":
+        return cmd_profiles_new(args)
+    if len(args.names) > 1:
+        raise ParadoxError("profiles takes one NAME (or: profiles new NAME --process GAME.exe)")
+    extra = [o for o in ("process", "exe", "sigs", "cheats", "title", "module", "output") if getattr(args, o)]
+    if extra:
+        raise ParadoxError("--%s only works with 'profiles new NAME'" % extra[0])
+    args.name = args.names[0] if args.names else None
     if args.name:
         prof = profiles.load_profile(args.name)
         print_kv(prof.summary())
@@ -447,7 +575,7 @@ def build_parser() -> argparse.ArgumentParser:
         if reg.get(name):
             reg[name](sub)
     _add_sig_commands(sub)
-    for name in ("sigmaker", "updater"):
+    for name in ("sigmaker", "updater", "cheatfile"):
         if reg.get(name):
             reg[name](sub)
 
@@ -476,8 +604,24 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--name", help="only signatures whose name contains this text")
     p.set_defaults(func=cmd_sigs)
 
-    p = sub.add_parser("profiles", help="list game profiles, or show one")
-    p.add_argument("name", nargs="?", help="profile to show")
+    p = sub.add_parser("profiles", help="list game profiles, show one, or create one ('profiles new')",
+                       description="'profiles' lists the game profiles, 'profiles NAME' shows one, 'profiles new "
+                                   "NAME --process GAME.exe' creates paradox_re/profiles/NAME.toml with an empty "
+                                   "sigs.ini and a trainer.json (default: <repo>/NAME/).",
+                       epilog="examples:\n"
+                              "  profiles\n"
+                              "  profiles sr2030\n"
+                              "  profiles new mygame --process MyGame.exe --exe \"C:\\Games\\My Game\\MyGame.exe\"\n",
+                       formatter_class=ExamplesFormatter)
+    p.add_argument("names", nargs="*", metavar="NAME", help="profile to show, or: new NAME")
+    p.add_argument("--process", metavar="GAME.exe", help="(new) process name of the game")
+    p.add_argument("--exe", help="(new) the game's exe on disk")
+    p.add_argument("--sigs", help="(new) sigs.ini to create (default: <repo>/NAME/sigs.ini)")
+    p.add_argument("--cheats", help="(new) cheat file to create (default: trainer.json next to the sigs.ini)")
+    p.add_argument("--title", help="(new) display name (default: from the process name)")
+    p.add_argument("--module", help="(new) module the signatures scan (default: the process)")
+    p.add_argument("-o", "--output", help="(new) profile file (default: paradox_re/profiles/NAME.toml)")
+    p.add_argument("--force", action="store_true", help="(new) overwrite an existing profile file")
     p.set_defaults(func=cmd_profiles)
 
     p = sub.add_parser("doctor", help="show environment and module status")

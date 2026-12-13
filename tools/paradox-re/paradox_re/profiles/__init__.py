@@ -15,6 +15,7 @@ Keys (all optional except name):
     module    = "Game.exe"                 module the trainer scans (default: the main module)
     exe       = "C:/.../Game.exe"          executable on disk (static analysis, verification)
     sigs      = "../../game/data/sigs.ini" trainer signature file
+    cheats    = "../../game/trainer.json"  cheat file (default: trainer.json next to sigs, if present)
     group     = "Wizard"                   group of entries the find wizard writes
     build     = "v1348"                    build label for desc tags (default: PE timestamp)
     notes     = "..."                      free text shown by 'profiles show' and the wizard
@@ -50,6 +51,7 @@ class Profile:
     module: str | None = None
     exe: str | None = None
     sigs: str | None = None
+    cheats: str | None = None
     group: str = ""
     build: str | None = None
     notes: str = ""
@@ -74,6 +76,7 @@ class Profile:
             rows.append(("aliases", ", ".join(self.aliases)))
         rows += [("process", self.process or "-"), ("module", self.module or "(main module)"),
                  ("exe", _with_state(self.exe)), ("sigs", _with_state(self.sigs)),
+                 ("cheats", _with_state(self.cheats)),
                  ("group", self.group or "-"), ("build", self.build or "(PE timestamp)")]
         for section in ("scan", "pointers", "trace"):
             for k, v in sorted((getattr(self, section) or {}).items()):
@@ -117,7 +120,8 @@ def load_profile_file(path: str) -> Profile:
         name=name, path=os.path.abspath(path), title=str(data.get("title", "")),
         aliases=[str(a) for a in aliases], process=data.get("process") or None,
         module=data.get("module") or None, exe=resolve_path(data.get("exe")),
-        sigs=resolve_path(data.get("sigs")), group=str(data.get("group", "")),
+        sigs=resolve_path(data.get("sigs")), cheats=resolve_path(data.get("cheats")),
+        group=str(data.get("group", "")),
         build=data.get("build") or None, notes=str(data.get("notes", "")).strip(),
         scan=dict(data.get("scan", {})), pointers=dict(data.get("pointers", {})),
         trace=dict(data.get("trace", {})), raw=data)

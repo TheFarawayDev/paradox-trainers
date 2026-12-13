@@ -1,0 +1,279 @@
+# Paradox platform plan
+
+Goal: a free trainer platform in the spirit of WeMod and Cheat Happens. One app holds a library of
+games. Each game's trainer is a data file that Paradox RE builds automatically, and the app keeps
+itself and the trainers up to date.
+
+This document covers the five agreed steps:
+
+1. Step 1: a generic, data-driven trainer engine.
+2. The UI mockup.
+3. Cheat files built automatically.
+4. Auto-update and keeping the repo private.
+5. Signing.
+
+The cheat file format is in [CHEAT_FILE.md](CHEAT_FILE.md).
+
+## Ground rules
+
+These hold for every game and every release:
+
+- **Single player only.** Plus co-op sessions where every player agrees, and games whose plugin
+  syncs edits the way the Supreme Ruler 2030 plugin does.
+- **No online games and no anti-cheat.** The engine refuses to attach when a known anti-cheat
+  module is loaded (EasyAntiCheat, BattlEye, Vanguard, nProtect, XIGNCODE, PunkBuster, Ricochet).
+  It also refuses when a cheat file marks the game `multiplayer: blocked` and the game reports an
+  online session.
+- **No DRM bypass and no game files shipped.** Trainers only change memory of a game the user owns
+  and has already started.
+- **Our own brand.** Paradox's own name, look and text; nothing copied from other products.
+- **Plain ASCII text, no emoji.**
+
+## Architecture
+
+```
+Paradox app (library + trainer UI)  -- one exe, C++ / Dear ImGui / D3D11, the Paradox UI kit
+  |-- Library: finds installed games (Steam, Epic, GOG, manual), shows covers and trainer status
+  |-- Engine (in-process library): attaches to the game from outside, resolves signatures,
+  |   evaluates values and runs cheat actions (set, freeze, add, bits, patch), plus global hotkeys
+  |-- Updater: downloads the app, cheat files and plugins, verifies their signatures
+  `-- Optional in-game overlay: a small injected DLL that draws the same menu (D3D11 first)
+
+Per-game content (data, no code):    <game>/trainer.json + <game>/sigs.ini
+Per-game plugin (only when needed):  <game>/<plugin>.dll, injected, for logic that is more than
+                                     memory edits (the Supreme Ruler 2030 lockstep sync)
+Paradox RE (developer tool):         finds values, writes sigs.ini and trainer.json, re-finds
+                                     signatures after game patches
+```
+
+### Why the engine works from outside the game
+
+The engine works externally, with ReadProcessMemory and WriteProcessMemory from the app, the way
+WeMod does:
+
+- **Compatibility.** It works with any graphics API (D3D9/11/12, Vulkan, OpenGL), any engine and
+  any window mode, with no hooks to break.
+- **Stability.** A bug in a trainer cannot crash the game through a broken hook, and turning a
+  cheat off restores the original bytes.
+- **Fewer antivirus false positives.** No injector is needed for data-only trainers.
+
+Injection stays available:
+
+- for plugins, such as Supreme Ruler 2030's lockstep commands;
+- for the optional overlay, for players who want the menu inside the game.
+
+### Reuse from Supreme Ruler 2030
+
+These pieces move into a shared `engine/` tree:
+
+- the UI kit (`ui.h`, `theme.cpp`, `widgets.cpp`) with its 4px grid, cards and form rows;
+- the signature DSL and resolver (`sigs.cpp`, `core.h`);
+- the logging, config and hotkey code;
+- the injector from `ParadoxLauncher`.
+
+## Step 1: the engine (detailed)
+
+Target: about 2 to 3 weeks of focused work, in six milestones.
+
+### M1. Repository layout (1 day)
+
+```
+paradox-trainers/
+  engine/            shared C++: ui kit, sigs, expression evaluator, actions, hotkeys
+  app/               Paradox app (library + trainer window)
+  overlay/           optional injected overlay DLL
+  games/
+    supremeruler2030/   trainer.json, sigs.ini, plugin source (today's supremeruler2030/)
+    <next game>/
+  tools/paradox-re/
+  docs/platform/
+```
+
+`supremeruler2030/` keeps building exactly as now until M5 moves it. Nothing is broken in between.
+
+### M2. Engine core (4 to 5 days)
+
+- **Cheat file loader:** parses and validates format 1, with the same rules as `paradox-re cheats
+  check`, implemented once in C++. It uses a single-header JSON parser (nlohmann/json or yyjson),
+  vendored in third_party.
+- **Signatures:** the existing sigs.cpp resolver runs on a remote module image. The engine reads
+  the module once and scans it locally.
+- **Expression evaluator:** a C++ port of the Paradox RE evaluator (numbers, signature names,
+  `module+off`, `[deref]`, `${value}`, `+ - *`). Both implementations share a test file of
+  expressions and expected results.
+- **Actions:**
+  - **set, add, multiply:** typed writes.
+  - **freeze:** one engine thread at 10 Hz for all frozen values.
+  - **bits:** read, modify and write.
+  - **patch:** VirtualProtectEx, check the original bytes, write; restore when turned off.
+- **Process lifecycle:**
+  - waits for the process and attaches with the least access rights it needs;
+  - detects a game restart or update (PE timestamp) and re-resolves;
+  - on detach, unfreezes everything and restores all patches.
+- **Safety:** the anti-cheat module deny list and the online policy (see Ground rules).
+- **Hotkeys:** RegisterHotKey for global hotkeys, with a low-level keyboard hook as fallback, and
+  key names parsed per the spec.
+- **Tests:** a test target exe with known values (ported from Paradox RE's target), unit tests for
+  the loader, evaluator and actions, and an end-to-end test that runs every action type.
+
+### M3. Trainer window (3 days)
+
+- **Menu built from the file:** the categories become cards, and each cheat becomes a form row
+  using its control: toggle, number, slider, button or select.
+- **Live values:** read 4 times a second and shown next to each control.
+- **Status bar:** game found or not, build verified or not, signatures `n/m ok`, and multiplayer
+  policy.
+- **Unavailable cheats:** shown disabled, with the reason on hover.
+- **Hotkey editor:** per cheat, saved in `%APPDATA%\Paradox\games\<id>.ini`.
+
+### M4. Library (3 days)
+
+- **Game detection:**
+  - Steam: libraryfolders.vdf, app manifests, and covers from the Steam library cache;
+  - Epic: LauncherInstalled.dat;
+  - GOG: registry;
+  - Manual: "Add game" with an exe picker.
+- **Catalog:** an index file (`catalog.json`) lists every trainer: id, name, store ids, trainer
+  version, cheat count and last update.
+- **Library grid:** shows installed games first. Badges: "Trainer ready", "Update available", "Not
+  verified on your game version".
+- **Launch:** Play starts the game through its store and attaches when it appears.
+
+### M5. Supreme Ruler 2030 on the engine (2 days)
+
+- `games/supremeruler2030/trainer.json` covers the simple values directly. It sets
+  `plugin = "paradox_sr2030"` and `multiplayer = "plugin"`.
+- Today's DLL becomes that plugin. It keeps the lockstep sync, the custom pages and the commands.
+  The plugin API is a small C interface:
+  - `plugin_init(api)`
+  - `plugin_command(name, args)`
+  - `plugin_page_count()` and `plugin_draw_page(i)`, used for the overlay
+- The app injects the plugin only for games that declare one.
+
+### M6. Release plumbing (2 days)
+
+- GitHub Actions on Windows:
+  - build;
+  - run all tests (engine, Paradox RE, SR2030 sync tests);
+  - check every `trainer.json` with `paradox-re cheats check`;
+  - package.
+- Release artifacts:
+  - `Paradox-Setup.exe` (or a portable zip);
+  - `catalog.json`;
+  - one content pack per game (`<id>-<version>.zip` with trainer.json, sigs.ini and plugin);
+  - all of them signed (see Signing).
+
+Done means: a new single-player game gets a working menu in the app, with no C++ written for it,
+in under an hour of Paradox RE work.
+
+## Step 2: the UI mockup
+
+The interactive mockup (`docs/platform/mockup/index.html`) shows three screens with the real
+theme tokens (colours, 4px spacing grid, 32px controls, 6px radius):
+
+1. **Library:**
+   - sidebar: Library, Discover, Updates, Settings;
+   - game grid with covers, trainer status badges and search.
+2. **Game page:**
+   - header with cover art, Play, the attach state and build verification;
+   - the cheat menu generated from `trainer.json`, with categories, toggles, numbers, buttons and
+     hotkey chips.
+3. **In-game overlay:** a compact version of the same menu.
+
+The mockup reads a sample cheat file, so it also shows that the menu comes from the data.
+
+## Step 3: cheat files built automatically
+
+The path from "I can see this number" to a menu entry:
+
+1. `paradox-re find --profile <game>` finds the value, the code that writes it and the object it
+   belongs to. It writes signatures to `sigs.ini`.
+2. The wizard adds the value to `trainer.json`, with the full address expression, and offers
+   suggested cheats from the name and type. For example, money gives an editable number, Freeze
+   and "Add" buttons, and health gives "Infinite health".
+3. `paradox-re cheats check -p <game>` validates the file and reads every value live.
+4. After a game patch, `paradox-re update` re-finds the signatures. `cheats check` then proves
+   every cheat still resolves. CI runs the same check, so a broken trainer cannot ship.
+
+Later steps make discovery more automatic:
+
+- **Unity:** a dumper for Mono and IL2CPP games reads class and field metadata, so values like
+  `PlayerStats.health` become cheat file entries without any scanning.
+- **Unreal:** an Unreal dumper (GObjects and GNames) does the same for Unreal Engine games.
+- **Custom engines:** screen reading (OCR of the HUD) drives the scan rounds automatically.
+
+## Step 4: auto-update and keeping the repo private
+
+The repo stays public for now. When it goes private, keep these facts in mind:
+
+- **Never ship a GitHub token in the app.** Anything inside a client exe can be extracted in
+  minutes. A leaked token gives read access to the whole private repo, and write access too if
+  it has write scope.
+- **Recommended setup:**
+  - **Source repo** (`paradox-trainers`): private. It holds code, Paradox RE and research.
+  - **Release repo** (`paradox-releases`): public, containing only build outputs. GitHub Actions
+    in the source repo publish releases there with a token stored as a repository secret on
+    GitHub's side, never in the app.
+  - **The app** reads only public URLs: the release repo's latest release and `catalog.json`. No
+    token, no rate-limit problems for normal use (60 unauthenticated API calls an hour per IP;
+    downloads from release assets do not count against it).
+- **Alternative,** if even the release files must stay private: a small Cloudflare Worker (free
+  tier) holds the token and serves only the release files. The app talks to the Worker, never to
+  GitHub. The token stays on the server, and the Worker can rate-limit or require a free account.
+- **Update integrity, at no cost:**
+  - every release ships `manifest.json` with the SHA-256 of each file, signed with an Ed25519 key
+    (minisign format);
+  - the public key is built into the app, and the app refuses any update whose signature does not
+    verify;
+  - this protects users even without a paid code-signing certificate;
+  - the private key lives only in the GitHub Actions secret store, with an offline backup.
+- **Update flow:**
+  - on start, and every 6 hours, the app fetches the signed manifest;
+  - it downloads changed content packs in the background and applies them when the trainer is
+    not attached;
+  - app updates download to a staging folder and are swapped on the next start, with the
+    previous version kept for rollback.
+
+## Step 5: signing
+
+Two different things get signed:
+
+- **Update signing (Ed25519, free):** covered above. It proves updates come from us.
+- **Code signing (Authenticode):** it lets Windows SmartScreen and antivirus trust the exe.
+
+Code-signing options, cheapest first. Check each provider's current terms before applying; they
+change often.
+
+| Option | Cost | Notes |
+|---|---|---|
+| Self-signed | Free | Useless for SmartScreen. Only for internal testing. |
+| SignPath Foundation | Free | For open-source projects: OSI license, public repo, reproducible CI build. Fits while the repo stays public; it ends if the source goes private. |
+| Certum Open Source Code Signing | Low yearly fee | For open-source developers. Smart card or cloud key. Builds SmartScreen reputation slowly. |
+| Azure Trusted Signing | About $10 a month | Cloud HSM, signs from GitHub Actions. Identity validation required. Check eligibility for individuals in your country. |
+| Standard OV / EV certificate | $200 to $500+ a year | Normal commercial route. Since 2023 the keys must be on hardware or a cloud HSM. |
+
+Trainers write to other processes' memory, so antivirus products often flag them as "HackTool" or
+"PUA" whatever the signature. Plan for it:
+
+- Submit each release to the Microsoft Defender portal (Submit a file, "incorrectly detected"),
+  and to other vendors as reports come in.
+- Keep the app external (no injection) for data-only trainers. This lowers detections a lot.
+- Sign consistently with the same identity, so reputation builds up.
+
+**Recommendation:**
+
+- **Now:**
+  - Ed25519 update signing;
+  - SignPath Foundation, if the repo stays public and gets an OSI license;
+  - Defender submissions for every release.
+- **When the source goes private:** move to Azure Trusted Signing or Certum.
+
+## Order of work from here
+
+1. Paradox RE: cheat files and polish. In progress.
+2. M1 to M3: engine core and trainer window, tested on Paradox RE's test target.
+3. M4: library.
+4. M5: Supreme Ruler 2030 moved onto the engine.
+5. M6: CI, release repo, signed manifest.
+6. The second game, picked to prove "no C++ per game". A single-player Unity title is a good
+   first choice.

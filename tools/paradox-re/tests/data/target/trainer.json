@@ -1,0 +1,136 @@
+{
+  "format": 1,
+  "x_note": "Cheat file of the Paradox RE test target (tests/target). tests/test_cheatfile.py and tests/test_e2e.py check it against target.exe; builds is empty because the target is rebuilt from source on every machine.",
+  "game": {
+    "id": "test-target",
+    "name": "Paradox RE test target",
+    "process": "target.exe",
+    "module": "target.exe",
+    "builds": []
+  },
+  "trainer": {
+    "version": "0.1.0",
+    "author": "thefarawaydev",
+    "updated": "2026-12-12",
+    "multiplayer": "blocked",
+    "plugin": null
+  },
+  "signatures": "sigs.ini",
+  "values": {
+    "player_index": {
+      "type": "i32",
+      "address": "[g_game] + game_off_player"
+    },
+    "treasury": {
+      "type": "f64",
+      "address": "[[[g_game] + game_off_world] + world_off_countries] + ${player_index} * country_size + country_off_treasury"
+    },
+    "population": {
+      "type": "i32",
+      "address": "[[[g_game] + game_off_world] + world_off_countries] + ${player_index} * country_size + country_off_population"
+    },
+    "gold": {
+      "type": "i32",
+      "address": "[[[g_session] + session_off_player] + player_off_inventory] + inventory_off_gold"
+    },
+    "score": {
+      "type": "i64",
+      "address": "[[[g_session] + session_off_player] + player_off_inventory] + inventory_off_score"
+    }
+  },
+  "categories": [
+    {
+      "id": "economy",
+      "name": "Economy"
+    },
+    {
+      "id": "general",
+      "name": "General"
+    }
+  ],
+  "cheats": [
+    {
+      "id": "treasury",
+      "name": "Treasury",
+      "category": "economy",
+      "control": "number",
+      "action": "set",
+      "value": "treasury",
+      "min": 0,
+      "max": 1000000000000000,
+      "step": 1
+    },
+    {
+      "id": "freeze_treasury",
+      "name": "Freeze treasury",
+      "category": "economy",
+      "control": "toggle",
+      "action": "freeze",
+      "value": "treasury"
+    },
+    {
+      "id": "add_treasury_10000",
+      "name": "Treasury +10,000",
+      "category": "economy",
+      "control": "button",
+      "action": "add",
+      "value": "treasury",
+      "amount": 10000
+    },
+    {
+      "id": "add_treasury_100000",
+      "name": "Treasury +100,000",
+      "category": "economy",
+      "control": "button",
+      "action": "add",
+      "value": "treasury",
+      "amount": 100000
+    },
+    {
+      "id": "gold",
+      "name": "Gold",
+      "category": "economy",
+      "control": "number",
+      "action": "set",
+      "value": "gold",
+      "min": 0,
+      "max": 2147483647,
+      "step": 1
+    },
+    {
+      "id": "freeze_gold",
+      "name": "Freeze gold",
+      "category": "economy",
+      "control": "toggle",
+      "action": "freeze",
+      "value": "gold"
+    },
+    {
+      "id": "add_gold_100",
+      "name": "Gold +100",
+      "category": "economy",
+      "control": "button",
+      "action": "add",
+      "value": "gold",
+      "amount": 100
+    },
+    {
+      "id": "add_gold_1000",
+      "name": "Gold +1,000",
+      "category": "economy",
+      "control": "button",
+      "action": "add",
+      "value": "gold",
+      "amount": 1000
+    },
+    {
+      "id": "freeze_score",
+      "name": "Freeze score",
+      "category": "general",
+      "control": "toggle",
+      "action": "freeze",
+      "value": "score",
+      "hotkey": "F3"
+    }
+  ]
+}

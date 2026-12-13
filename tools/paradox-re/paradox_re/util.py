@@ -9,6 +9,7 @@ Output conventions (all commands follow them, see CONTRACTS.md):
 """
 from __future__ import annotations
 
+import argparse
 import os
 import string
 import sys
@@ -35,6 +36,16 @@ def work_path(*parts: str) -> str:
 
 
 # ------------------------------------------------------------------ errors
+class ExamplesFormatter(argparse.HelpFormatter):
+    """argparse formatter that keeps the line breaks of a description or epilog containing a newline
+    (example command lines), and wraps every other text as usual."""
+
+    def _fill_text(self, text, width, indent):
+        if "\n" in text:
+            return "".join(indent + line for line in text.splitlines(keepends=True))
+        return super()._fill_text(text, width, indent)
+
+
 class ParadoxError(Exception):
     """Base class for expected, user-facing errors (printed without a traceback by the CLI)."""
 

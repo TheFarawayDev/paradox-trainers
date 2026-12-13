@@ -42,8 +42,16 @@ Answers file (JSON; every key optional unless the wizard cannot do without it):
       "names": {"root": "g_game", "links": ["game_off_world", "world_off_countries"],
                 "field": "country_off_treasury"},
       "group": "Economy",  "build": "v1348",  "required": false,
-      "sigs": "path/to/sigs.ini",  "replace": false,  "dry_run": false,  "report": "out.json"
+      "sigs": "path/to/sigs.ini",  "replace": false,  "dry_run": false,  "report": "out.json",
+      "cheat_file": "path/to/trainer.json",   (default: the profile's cheats key, else trainer.json
+                                                next to the sigs.ini if it exists)
+      "cheats": true | false | "suggest"      (add the value and apply the suggested cheats / leave the
+                                                cheat file alone / add the value and only print the
+                                                suggestions; default: ask, or "suggest" without prompts)
     }
+
+After step 7 the value is added to the cheat file (values[name] with the address expression and an
+x_found note) and suggested cheats are offered (see 'paradox-re cheats suggest').
 
 Events (hook(event, info) / "ACTION <event> <json>" lines with --sync): "change" before each
 narrowing round, "confirm" after the test value was written (return True/False, or answer
@@ -314,6 +322,9 @@ class WizardResult:
     written: bool
     hit: object = None                 # access.AccessHit used, if any
     notes: list = field(default_factory=list)
+    cheat_file: str | None = None      # cheat file the value was added to (or would be, dry run)
+    cheat_value: str | None = None     # added | replaced | unchanged | dry-run | skipped
+    cheats_added: list = field(default_factory=list)   # ids of suggested cheats added
 
     @property
     def pointer_path(self):
@@ -336,7 +347,9 @@ class WizardResult:
                 "location": self.location.to_dict(), "expression": self.expression,
                 "pointer_path": p.text() if p else None, "sigs": self.sigs_path, "written": self.written,
                 "ok": self.ok, "entries": [e.to_dict() for e in self.entries],
-                "hit": self.hit.to_dict() if self.hit is not None else None, "notes": list(self.notes)}
+                "hit": self.hit.to_dict() if self.hit is not None else None, "notes": list(self.notes),
+                "cheat_file": self.cheat_file, "cheat_value": self.cheat_value,
+                "cheats_added": list(self.cheats_added)}
 
 
 # ================================================================== static backward slice
@@ -1283,6 +1296,115 @@ class FindWizard:
             lines.append("  %s by: %s  %s" % ("written" if hit.access == "write" else "accessed", hit.symbol, hit.text))
         return lines
 
+    # -------------------------------------------------------------- cheat file
+    def _cheat_mode(self):
+        """True (apply suggestions), False (leave the cheat file alone), "suggest" or None (ask)."""
+        m = self.io.answers.get("cheats")
+        if m is None:
+            return None
+        if isinstance(m, str):
+            low = m.strip().lower()
+            if low == "suggest":
+                return "suggest"
+            if low in ("ask", ""):
+                return None
+            return _truthy(low)
+        return bool(m)
+
+    def _cheat_path(self, result: WizardResult) -> tuple[str | None, bool]:
+        """(cheat file, explicitly configured). The fallback (trainer.json next to the sigs.ini) is
+        used only when that file exists."""
+        prof = self.profile
+        explicit = self.io.answers.get("cheat_file") or (prof.cheats if prof is not None and
+                                                         getattr(prof, "cheats", None) else None)
+        if explicit:
+            return os.path.abspath(str(explicit)), True
+        if result.sigs_path:
+            cand = os.path.join(os.path.dirname(result.sigs_path), "trainer.json")
+            if os.path.isfile(cand):
+                return cand, False
+        return None, False
+
+    def step_cheats(self, result: WizardResult) -> None:
+        """Add the found value to the cheat file and offer the suggested cheats."""
+        from . import cheatfile as cfm
+        io = self.io
+        mode = self._cheat_mode()
+        if mode is False:
+            return
+        path, _explicit = self._cheat_path(result)
+        if path is None or not result.ok:
+            return
+        dry = _truthy(io.answers.get("dry_run", False))
+        io.say()
+        io.say("  Cheat file: %s" % path)
+        result.cheat_file = path
+        try:
+            if os.path.isfile(path):
+                cf = cfm.CheatFile.load(path)
+            else:
+                prof = self.profile
+                gid = cfm.game_id_from(prof.name if prof is not None else os.path.splitext(self.proc.name)[0])
+                name = (prof.title if prof is not None and prof.title else None) or cfm.humanize(gid.replace("-", "_"))
+                doc = cfm.new_document(game_id=gid, name=name, process=self.proc.name, module=self.module.name,
+                                       sigs_rel=cfm._rel(result.sigs_path, os.path.dirname(path)),
+                                       builds=[cfm.exe_build(self.exe, self.build)])
+                cf = cfm.CheatFile(path, doc)
+                io.say("  (a new cheat file for %s)" % name)
+            values = cf.values
+        except ParadoxError as e:
+            self.note("cheat file not updated: %s" % e)
+            result.cheat_value = "skipped"
+            return
+        if cf.sigs_path is None or os.path.normcase(cf.sigs_path) != os.path.normcase(result.sigs_path):
+            self.note("the cheat file uses the signatures in %s, but the entries are in %s; the value was "
+                      "not added" % (cf.sigs_path, result.sigs_path))
+            result.cheat_value = "skipped"
+            return
+        p = result.pointer_path
+        found = {"by": "paradox-re find", "path": p.text() if p is not None else result.expression,
+                 "date": time.strftime("%Y-%m-%d")}
+        old = values.get(self.name)
+        replace = _truthy(io.answers.get("replace", False))
+        if isinstance(old, dict) and old.get("address") != result.expression and not replace and io.interactive:
+            replace = io.yes(None, "The cheat file has %s = %s. Replace it?" % (self.name, old.get("address")), False)
+        try:
+            state = cf.set_value(self.name, self.vtype.short, result.expression, extra={"x_found": found},
+                                 replace=replace)
+        except ParadoxError as e:
+            self.note("value not added to the cheat file: %s" % e)
+            result.cheat_value = "skipped"
+            return
+        io.say("  value %s (%s) = %s: %s" % (self.name, self.vtype.short, result.expression,
+                                           "already there" if state == "unchanged" else state))
+        current = self.proc.try_read_value(result.address, self.vtype) if self.proc is not None else None
+        sug = cfm.suggest(self.name, self.vtype.short, current=current)
+        rows = [(c["id"], c["name"], c["control"] + "/" + c["action"], cfm.cheat_details(c),
+                 "exists" if cf.cheat(c["id"]) is not None else "new") for c in sug]
+        io.say("  Suggested cheats:")
+        io.table(["ID", "NAME", "CONTROL", "DETAILS", "STATE"], rows, "lllll")
+        if mode is None and io.interactive:
+            apply = io.yes(None, "Add the suggested cheats to the cheat file?", True)
+        else:
+            apply = mode is True
+        added = []
+        if apply:
+            added, _skipped = cfm.apply_suggestions(cf, sug)
+        if dry:
+            result.cheat_value = "dry-run"
+            io.say("  dry run: the cheat file was not changed%s" % (
+                " (%d cheats would be added)" % len(added) if added else ""))
+            return
+        result.cheat_value = state
+        result.cheats_added = added
+        if state != "unchanged" or added or not os.path.isfile(path):
+            cf.touch()
+            cf.save()
+            io.say("  %s%s" % ("%d cheat%s added; " % (len(added), "" if len(added) == 1 else "s") if added else "",
+                               "saved %s" % path))
+        if not apply:
+            io.say("  add them later with: paradox-re cheats suggest %s -f \"%s\" --apply" % (self.name, path))
+
     # -------------------------------------------------------------- run
     def run(self) -> WizardResult:
         try:
@@ -1293,6 +1415,7 @@ class FindWizard:
             hits = self.step_code(address)
             loc, hit = self.step_object(address, hits)
             result = self.step_signatures(address, loc, hit)
+            self.step_cheats(result)
             report = self.io.answers.get("report")
             if report:
                 with open(report, "w", encoding="utf-8") as f:
@@ -1358,7 +1481,8 @@ def cmd_find(args) -> int:
     answers = load_answers(args.answers) if args.answers else None
     overrides = {"process": args.process, "name": args.name, "type": args.type, "value": args.value,
                  "object": args.object, "sigs": args.sigs, "exe": args.exe, "group": args.group,
-                 "build": args.build, "report": args.report}
+                 "build": args.build, "report": args.report, "cheat_file": args.cheat_file,
+                 "cheats": args.cheats}
     if args.dry_run:
         overrides["dry_run"] = True
     if args.keep_sessions:
@@ -1383,8 +1507,10 @@ def register_commands(subparsers) -> None:
         "find", help="guided wizard: from a number on screen to a verified sigs.ini entry",
         description="Step by step: scan for a value you can see in the game, narrow it down, confirm it, "
                     "find the code that writes it and the global that leads to it, make signatures, "
-                    "verify them against the exe on disk and append them to sigs.ini. Interactive by "
-                    "default; --answers FILE runs it without prompts (see paradox_re/wizard.py).")
+                    "verify them against the exe on disk and append them to sigs.ini. Then the value is "
+                    "added to the game's cheat file (trainer.json) with suggested cheats (--cheats). "
+                    "Interactive by default; --answers FILE runs it without prompts (see "
+                    "paradox_re/wizard.py).")
     p.add_argument("-p", "--process", metavar="NAME|PID", help="game process (default: the profile's)")
     p.add_argument("--answers", metavar="JSON", help="run without prompts, answers from this file")
     p.add_argument("--name", help="value name, e.g. treasury")
@@ -1396,7 +1522,13 @@ def register_commands(subparsers) -> None:
     p.add_argument("--group", help="group of the new entries (default: profile group or Wizard)")
     p.add_argument("--build", help="build label for the desc tags, e.g. v1348")
     p.add_argument("--report", metavar="JSON", help="write a JSON report of the result")
-    p.add_argument("--dry-run", action="store_true", help="verify everything but do not write sigs.ini")
+    p.add_argument("--cheat-file", metavar="JSON",
+                   help="cheat file to add the value to (default: the profile's, or trainer.json next to sigs.ini)")
+    p.add_argument("--cheats", choices=("yes", "no", "suggest"),
+                   help="yes: add the value and the suggested cheats; no: leave the cheat file alone; "
+                        "suggest: add the value, only print the suggestions (default: ask)")
+    p.add_argument("--dry-run", action="store_true",
+                   help="verify everything but write nothing (sigs.ini, cheat file)")
     p.add_argument("--sync", action="store_true",
                    help="print 'ACTION <event> <json>' at each game action and wait for a line on stdin "
                         "(for driver scripts)")

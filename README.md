@@ -16,6 +16,15 @@ Each game has its own folder. Tools shared across all games live in `tools/`.
 |---|---|
 | [tools/paradox-re](tools/paradox-re/) | Finds game values and builds signatures for them: value scanner, pointer scanner, access tracer, signature maker, a guided `find` wizard, and `update` to re-find signatures after a game patch |
 
+## Platform
+
+Paradox is growing into a free trainer app: a game library where each trainer is a data file that
+Paradox RE builds automatically.
+
+- [Platform plan](docs/platform/PLAN.md): engine, library app, updates and signing.
+- [Cheat file format](docs/platform/CHEAT_FILE.md): the `trainer.json` that drives each menu.
+- [App mockup](docs/platform/mockup/index.html): open it in a browser. Screenshots are in the same folder.
+
 ## Building
 
 - **Supreme Ruler 2030:** needs Visual Studio 2022 Build Tools (C++ desktop workload) and CMake. Run `build.ps1 -Config Release` in `supremeruler2030/`. See its README for details.

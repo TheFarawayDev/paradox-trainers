@@ -2,7 +2,8 @@
 
 Paradox RE is the reverse-engineering toolkit of Paradox Trainers. It finds the values a trainer
 needs in a running game and turns them into entries for the trainer's signature file
-(`data/sigs.ini`). You don't need a disassembler or an AI assistant for this.
+(`sigs.ini`) and menu entries in its cheat file (`trainer.json`). You don't need a disassembler or
+an AI assistant for this.
 
 It works with any Windows x64 game:
 
@@ -11,6 +12,8 @@ It works with any Windows x64 game:
 * find the **instructions** that read or write the value (hardware breakpoints);
 * make a robust **AOB signature** with resolve steps and **verify** it against the exe on disk;
 * write a **ready sigs.ini entry**, with a name and a comment;
+* add the value to the game's **cheat file** with suggested menu entries, and **check** the file
+  against the exe on disk and the running game;
 * after a game patch, **re-find broken signatures** automatically.
 
 The `find` wizard does all of this in one guided session. The individual commands are there for
@@ -20,17 +23,23 @@ the cases the wizard does not cover.
 
 1. [Install](#install)
 2. [Five-minute walkthrough: the find wizard](#five-minute-walkthrough-the-find-wizard)
-3. [Game profiles](#game-profiles)
-4. [Command reference](#command-reference)
-5. [After a game patch: the update workflow](#after-a-game-patch-the-update-workflow)
-6. [Scripted use of the wizard (answers file)](#scripted-use-of-the-wizard-answers-file)
-7. [Safety](#safety)
-8. [Troubleshooting](#troubleshooting)
-9. [Development](#development)
+3. [From value to menu entry](#from-value-to-menu-entry)
+4. [Game profiles](#game-profiles)
+5. [Cheat files](#cheat-files)
+6. [Command reference](#command-reference)
+7. [After a game patch: the update workflow](#after-a-game-patch-the-update-workflow)
+8. [Scripted use of the wizard (answers file)](#scripted-use-of-the-wizard-answers-file)
+9. [Safety](#safety)
+10. [Troubleshooting](#troubleshooting)
+11. [Development](#development)
 
 ## Install
 
-You need Windows 10/11 x64 and Python 3.12.
+You need Windows 10/11 x64 and Python 3.12 or newer.
+
+The quick way: run `setup.cmd` in `tools\paradox-re`. It checks the Python version, installs the
+packages, builds the native accelerator when the Visual Studio C++ build tools are installed
+(found with `vswhere`), and runs `doctor`. It is safe to run again. The manual steps are:
 
 1. Install the Python packages (capstone and pefile; numpy is not used):
 
@@ -86,6 +95,7 @@ Example: you want the trainer to edit your country's treasury in Supreme Ruler 2
    | 5 Find the code | Sets a hardware breakpoint on the value. | Press Enter, then make the game change the value (unpause, end a turn). The wizard lists the instructions that wrote it. |
    | 6 Find the object | Walks back from that instruction to the global the object comes from (for example `mov rax, [rip+global]` then `mov r9, [rax+8]` then `mov rdx, [r9+0x10]`) and checks the result against the live registers. If the code does not show it, it runs a pointer scan instead. | Nothing. |
    | 7 Signatures | Makes a signature for the global, for each pointer link and for the field offset. Verifies each one against the exe on disk and appends them to the profile's `sigs.ini`. | Name the object (`country`) and accept or change the entry names. |
+   | 8 Cheat file | Adds the value to the game's `trainer.json` (the profile's `cheats`, or the one next to `sigs.ini`) and shows the suggested menu entries. | Answer `y` to add the suggestions too. |
 
 4. The result looks like this:
 
@@ -106,11 +116,66 @@ Tips:
   at the same time and drops the ones that stop matching.
 * If the game shows a rounded number (`12.3k`), start with `?` and an explicit type, then narrow
   down with `increased` and `decreased`.
-* `--dry-run` runs every step and verifies the signatures, but writes nothing.
+* `--dry-run` runs every step and verifies the signatures, but writes nothing (neither
+  `sigs.ini` nor the cheat file).
 * `--report out.json` saves the full result: the instructions found, the path, the entries and
   their checks.
 * The second value of the same object is quicker: entries that already exist and resolve to the
   same result (the global, the pointer links) are reused, so only the new field offset is added.
+
+## From value to menu entry
+
+The wizard ends with a value in `sigs.ini` and in the cheat file. Turning it into menu entries
+takes three commands. Example: the wizard just found `treasury` (f64) in a game whose profile is
+`mygame`.
+
+1. **find** (see above) writes the signatures and adds the value to `trainer.json`:
+
+   ```
+   paradox-re.cmd find --profile mygame --name treasury -t f64 --value 12345.5 --object country
+   ```
+
+   The value is stored with its full address expression and an `x_found` note (the pointer path
+   of that run and the date):
+
+   ```
+   "treasury": {
+     "type": "f64",
+     "address": "[[[g_game] + game_off_world] + world_off_countries] + 0x70 + country_off_treasury",
+     ...
+   ```
+
+   If the element offset (`0x70` here) depends on an index, make the index a value of its own and
+   use it: `cheats add-value treasury -t f64 --replace -a "[[[g_game] + game_off_world] +
+   world_off_countries] + ${player_index} * country_size + country_off_treasury"`.
+
+2. **cheats suggest** proposes menu entries from the value's name and type. `-p` reads the current
+   value (read only) to size the add buttons; `--around N` does the same without a game:
+
+   ```
+   paradox-re.cmd cheats suggest treasury --profile mygame --around 12345.5
+   ID                   NAME               CATEGORY  CONTROL  ACTION  DETAILS                              STATE
+   -------------------  -----------------  --------  -------  ------  -----------------------------------  -----
+   treasury             Treasury           economy   number   set     min 0, max 1000000000000000, step 1  new
+   freeze_treasury      Freeze treasury    economy   toggle   freeze                                       new
+   add_treasury_10000   Treasury +10,000   economy   button   add     amount 10000                         new
+   add_treasury_100000  Treasury +100,000  economy   button   add     amount 100000                        new
+   ```
+
+   Add them with `--apply`, or add exactly what you want with `cheats add` (any control and action
+   of the spec, with `--hotkey`, `--description`, `--requires` and so on). The wizard offers the
+   same suggestions at its last step.
+
+3. **cheats check** applies every rule of the format, resolves each signature the file uses
+   against the exe on disk and, with `-p`, evaluates every value in the running game and prints
+   it (read only). Exit code 1 means there is an error:
+
+   ```
+   paradox-re.cmd cheats check --profile mygame -p MyGame.exe
+   ```
+
+   A `cheats check` with `-p` is the quickest way to confirm, after a game restart or a patch,
+   that every value still points at the right number.
 
 ## Game profiles
 
@@ -138,7 +203,50 @@ set `PARADOX_RE_PROFILE=NAME` instead. The profile's process becomes the default
 and `sigs` become the defaults of `find`, `sig`, `update`, `pe` and `sigs`. Relative paths are
 resolved against `tools/paradox-re`. `paradox-re.cmd profiles` lists the profiles and shows
 whether their files exist; `profiles NAME` shows one profile and its notes. To add a game, copy
-`supremeruler2030.toml` and edit it.
+`supremeruler2030.toml` and edit it, or let `profiles new` write the files:
+
+```
+paradox-re.cmd profiles new mygame --process MyGame.exe --exe "C:\Games\My Game\MyGame.exe"
+```
+
+This creates `paradox_re/profiles/mygame.toml`, an empty `<repo>/mygame/sigs.ini` with a header
+comment, and `<repo>/mygame/trainer.json` (`cheats init`: game info and the exe's build filled in).
+`--sigs`, `--cheats`, `--title`, `--module` and `-o` change the defaults.
+
+A profile may name its cheat file with `cheats = "../../mygame/trainer.json"`. Without it the
+cheat file is `trainer.json` next to the profile's `sigs.ini`.
+
+## Cheat files
+
+A cheat file (`trainer.json`) describes a game's trainer as data: named **values** (a type and an
+address expression over `sigs.ini` signatures) and the **cheats** (menu entries: toggles, numbers,
+sliders, buttons, selects) that act on them. The Paradox engine builds the menu from it. The
+format is specified in [docs/platform/CHEAT_FILE.md](../../docs/platform/CHEAT_FILE.md), with a
+JSON Schema in [cheatfile.schema.json](../../docs/platform/cheatfile.schema.json).
+
+```
+paradox-re.cmd cheats init --profile mygame                     create it (game info, exe build)
+paradox-re.cmd cheats add-value gold -t i32 -a "[[g_session] + session_off_player] + gold_off"
+paradox-re.cmd cheats add freeze_gold -c economy --control toggle --action freeze --value gold --hotkey F1
+paradox-re.cmd cheats add add_gold -c economy --control button --action add --value gold --amount 1000
+paradox-re.cmd cheats suggest gold -p MyGame.exe --apply        suggested entries for a value
+paradox-re.cmd cheats list                                      values and cheats as tables
+paradox-re.cmd cheats remove add_gold                           (--value NAME removes a value)
+paradox-re.cmd cheats check [-p MyGame.exe]                     validate, resolve, read
+paradox-re.cmd cheats schema -o schema.json                     the JSON Schema
+```
+
+The file is `-f FILE`, else the profile's `cheats`, else `trainer.json` next to the profile's
+`sigs.ini`. Address expressions: numbers (`0x1F0` hex, `16` decimal), signature names,
+`module.exe+0x10` (single quotes for names with spaces), `[expr]` reads an 8-byte pointer,
+`${value}` uses another integer value, and `+ - *` with parentheses.
+
+The commands keep the file's key order, `x_` keys (notes the engine ignores) and number spelling,
+and write 2-space indented JSON with a trailing newline, so a diff shows only what changed. `add`
+and `add-value` refuse a change that would add a validation error (a missing value, a duplicate
+hotkey, a number that does not fit the type, an unknown signature); `--force` adds it anyway.
+`check` and `suggest` only read a game when you pass `-p`: `--profile` alone never opens it.
+
 
 ## Command reference
 
@@ -157,8 +265,10 @@ paradox-re.cmd find --answers answers.json --report out.json  no prompts (see be
 ```
 
 Options: `--exe` (the exe on disk to verify against; default: the profile's exe, or the module's
-file), `--group`, `--build v1348` (label for the desc tags), `--dry-run`, `--keep-sessions`,
-`--sync` (driver mode, see below).
+file), `--group`, `--build v1348` (label for the desc tags), `--cheat-file FILE` (default: the
+profile's cheat file, or `trainer.json` next to `sigs.ini`), `--cheats yes|no|suggest` (add the
+suggested cheats, leave the cheat file alone, or add only the value and print the suggestions;
+default: ask), `--dry-run`, `--keep-sessions`, `--sync` (driver mode, see below).
 
 ### ps, modules, regions: processes
 
@@ -194,8 +304,10 @@ paradox-re.cmd scan info | sessions | delete NAME
 
 Types: `i8 u8 i16 u16 i32 u32 i64 u64 f32 f64` (aliases: `int`, `float`, `double`, ...). Floats
 match at the precision you type them: `12.5` matches 12.45 up to, but not including, 12.55. You
-can change that with `--tolerance exact|round:N|eps:X`. Memory filters: `--memory heap|image|mapped`,
-`--module`, `--start/--end`, `--all-memory` (include read-only memory). `--python` forces the
+can change that with `--tolerance exact|round:N|eps:X`. Memory filters: `--memory
+heap|private|image|mapped`, `--module`, `--start/--end`, `--all-memory` (include read-only
+memory). `heap` is private memory without the thread stacks (locals and return addresses that
+change all the time); `--include-stacks` keeps them, which is the same as `private`. `--python` forces the
 pure-Python kernels. A session belongs to the process run it was started on: `scan next` and
 `scan write` with a `-p` that names another process (the game restarted) stop with an error,
 because the stored addresses mean nothing there. Start a new `scan first` instead.
@@ -235,6 +347,16 @@ operand and its address breakdown (`rdx + rcx + 0x18`), the struct offset, the o
 the module RVA. That RVA is the anchor for `sig make`. Ctrl+C or Ctrl+Break stops the trace and
 still prints the results. Closing the console window during a trace also detaches the debugger
 first. The debugger always detaches cleanly, and the game is never killed.
+
+```
+paradox-re.cmd access -p Game.exe clear          remove leftover hardware breakpoints
+```
+
+If Paradox RE itself is killed during a trace (Task Manager, a crash, a power cut of the console),
+nothing can remove the breakpoints: the game's threads keep them in their debug registers and the
+game crashes with a single-step exception the next time it touches the value. Run `access clear`
+right away: it sets DR0-DR3 and DR7 to 0 in every thread of the process (without attaching the
+debugger) and prints what it cleared.
 
 ### sig: signatures
 
@@ -375,7 +497,9 @@ Missing optional keys use their defaults; a missing required key is an error.
   and the game is never killed (kill-on-exit is off). Do not end the Paradox RE process from Task
   Manager during a trace: nothing can run then, so the game keeps the breakpoints and crashes the
   next time it touches the value.
-* Static commands (`sig`, `update`, `pe`, `sigs`) only read executables. They never modify them.
+  If it happens anyway, run `paradox-re.cmd access -p Game.exe clear` before you touch the value.
+* Static commands (`sig`, `update`, `pe`, `sigs`, `cheats` without `-p`) only read executables.
+  They never modify them.
 * `PARADOX_RE_DENY=Game.exe;Other.exe` makes Paradox RE refuse to open those processes at all.
   The test suite uses it to keep the real game out of reach.
 * Save the game before you write test values or freeze anything.
@@ -396,6 +520,11 @@ Missing optional keys use their defaults; a missing required key is an error.
 | A signature says `Ambiguous` | Use `sig make --max-len 96`, or anchor on another instruction (`access` lists them). |
 | Slow scans | Build the native accelerator (`native\build.bat`); `doctor` must show it as loaded. |
 | `--profile` paths "not found" | `paradox-re.cmd profiles NAME` shows the resolved paths; fix them in the `.toml` file. |
+| The game crashes when it touches a value after Paradox RE was killed during a trace | Leftover hardware breakpoints. Run `paradox-re.cmd access -p Game.exe clear`. |
+| Scan results in stack memory that change constantly | Use `--memory heap` (private memory without thread stacks) instead of `private` or `all`. |
+| `cheats check` says `signatures not resolved: no exe on disk` | Pass `--exe`, set `exe` in the profile, or add `-p` to use the running module's file. |
+| `cheats check`: `value X: cannot evaluate` | A pointer on the way is null or unreadable in this run (for example no game loaded yet). Load a save and check again. |
+| `cheats add` refuses with an error | The message names the rule (see docs/platform/CHEAT_FILE.md). Fix the arguments, or use `--force` to add it anyway and fix the file later. |
 
 ## Development
 
@@ -404,6 +533,10 @@ Missing optional keys use their defaults; a missing required key is an error.
   shared APIs and the safety rules for contributors.
 * `cli.py` builds the command line. Feature modules plug in through `register_commands`. The
   wizard lives in `wizard.py`.
+* Cheat files: `cheatfile.py`. `docs/platform/cheatfile.schema.json` is generated by `cheats schema
+  -o`; `tests/test_cheatfile.py` fails when it is stale and checks that the schema and the Python
+  validator accept and reject the same files. `tests/data/target/` holds the test target's
+  `sigs.ini` and `trainer.json`.
 * Tests: `python -P -m unittest discover -s tests` from `tools\paradox-re`. They build the test
   target (`tests\target`) and the accelerator on demand, and only ever touch target processes
   they start themselves. Set `PARADOX_RE_NO_NATIVE=1` to test the pure-Python paths. Tests that

@@ -26,6 +26,12 @@ How it works
     the breakpoints are removed from every thread, pending debug events are drained, and
     DebugActiveProcessStop detaches, so the target keeps running.
 
+Recovery: if this tool is killed during a trace (Task Manager, a crash of Python itself), nothing
+can remove the breakpoints and the target keeps them in its debug registers; without a debugger
+attached its next access to the watched address raises an exception it does not expect (usually a
+crash). clear_debug_registers(pid) / 'paradox-re access clear -p GAME' sets DR0-DR3 and DR7 to 0 in
+every thread, so the game can go on without a restart.
+
 Safety: only processes allowed by the PARADOX_RE_DENY list (see process.check_allowed) can be traced;
 the current process is refused.
 """
@@ -48,7 +54,7 @@ from typing import Callable, Sequence
 from . import winapi as w
 from .process import (Process, ProcessError, add_target_argument, check_allowed, open_from_args,
                       process_name)
-from .util import ParadoxError, bytes_to_hex, fmt_addr, fmt_hex, print_kv, print_table
+from .util import ExamplesFormatter, ParadoxError, bytes_to_hex, fmt_addr, fmt_hex, print_kv, print_table
 
 MODES = ("write", "access", "execute")
 _MODE_ALIASES = {"w": "write", "write": "write", "a": "access", "access": "access", "rw": "access",
@@ -1242,6 +1248,75 @@ def find_accesses(pid_or_proc, address: int, size: int = 4, mode: str = "write",
     return trace_accesses(pid_or_proc, address, size, mode, duration, max_hits, stop_event, **kwargs).hits
 
 
+# ------------------------------------------------------------------ leftover breakpoints
+@dataclass
+class ClearResult:
+    threads: int = 0                                  # threads looked at
+    cleared: list = field(default_factory=list)       # [(tid, (dr0, dr1, dr2, dr3, dr7) before)]
+    failed: list = field(default_factory=list)        # [(tid, reason)]
+
+
+def clear_debug_registers(pid_or_proc) -> ClearResult:
+    """Remove leftover hardware breakpoints: set DR0-DR3, DR6 and DR7 to 0 in every thread of the
+    process that has any of DR0-DR3 or DR7 set. Each such thread is suspended for the change and
+    resumed at once. Use it after a trace was killed (the target was not debugged any more, so it
+    still holds the breakpoints). Not for a process that is being traced right now."""
+    import os as _os
+    proc, own = _open_target(pid_or_proc)
+    try:
+        if proc.pid == _os.getpid():
+            raise ParadoxError("refusing to change the debug registers of this process")
+        res = ClearResult()
+        for tid in proc.threads():
+            res.threads += 1
+            h = OpenThread(THREAD_ACCESS, False, tid)
+            if not h:
+                res.failed.append((tid, "cannot open the thread: %s" % w.win_error("OpenThread").strerror))
+                continue
+            try:
+                suspended = SuspendThread(h) != _SUSPEND_FAILED
+                try:
+                    ctx = _Context(CONTEXT_DEBUG_REGISTERS)
+                    if not ctx.get(h):
+                        res.failed.append((tid, "cannot read the thread context"))
+                        continue
+                    c = ctx.c
+                    before = (int(c.Dr0), int(c.Dr1), int(c.Dr2), int(c.Dr3), int(c.Dr7))
+                    if not any(before[:4]) and not before[4] & ~0x400:   # DR7 bit 10 is reserved (reads 1)
+                        continue
+                    c.Dr0 = c.Dr1 = c.Dr2 = c.Dr3 = 0
+                    c.Dr6 = 0
+                    c.Dr7 = 0
+                    if ctx.set(h, CONTEXT_DEBUG_REGISTERS):
+                        res.cleared.append((tid, before))
+                    else:
+                        res.failed.append((tid, "cannot write the thread context: %s"
+                                           % w.win_error("SetThreadContext").strerror))
+                finally:
+                    if suspended:
+                        ResumeThread(h)
+            finally:
+                CloseHandle(h)
+        return res
+    finally:
+        if own:
+            proc.close()
+
+
+def cmd_clear(args) -> int:
+    with open_from_args(args) as p:
+        res = clear_debug_registers(p)
+        print("%s (pid %d): %d thread%s checked, %d had hardware breakpoints, %d cleared" % (
+            p.name, p.pid, res.threads, "" if res.threads == 1 else "s", len(res.cleared) + len(res.failed),
+            len(res.cleared)))
+        if res.cleared:
+            print_table(["THREAD", "DR0", "DR1", "DR2", "DR3", "DR7 BEFORE"],
+                        [(tid,) + tuple(fmt_hex(v) for v in before) for tid, before in res.cleared], align="rlllll")
+        for tid, why in res.failed:
+            print("thread %d: %s" % (tid, why))
+    return 1 if res.failed else 0
+
+
 # ------------------------------------------------------------------ command line
 def _xmm_text(v: int) -> str:
     lo = v & 0xFFFFFFFFFFFFFFFF
@@ -1334,6 +1409,8 @@ def _print_hit(i: int, hit: AccessHit, show_all_regs: bool, proc: Process) -> No
 
 def cmd_access(args) -> int:
     from .types import ValueType
+    if args.address.strip().lower() == "clear":
+        return cmd_clear(args)
     mode = normalize_mode(args.mode)
     vt = ValueType.parse_name(args.type) if args.type else None
     size = args.size or (vt.size if vt else 4)
@@ -1390,9 +1467,17 @@ def register_commands(subparsers) -> None:
         description="Attach as a debugger, put a hardware breakpoint on the address in every thread and "
                     "report each unique instruction that hit it, with disassembly context, the register "
                     "snapshot and the struct offset its memory operand used. The breakpoints are removed "
-                    "and the debugger detaches when the trace ends, so the process keeps running.")
+                    "and the debugger detaches when the trace ends, so the process keeps running. "
+                    "'access clear -p GAME' removes breakpoints left behind when Paradox RE was killed "
+                    "during a trace (DR0-DR3 and DR7 set to 0 in every thread).",
+        epilog="examples:\n"
+               "  access -p Game.exe 0x1F2A3B4C5D0 -t f64     who writes this f64\n"
+               "  access -p Game.exe 0x1F2A3B4C5D0 -m access  who reads or writes it\n"
+               "  access -p Game.exe clear                    remove leftover breakpoints\n",
+        formatter_class=ExamplesFormatter)
     add_target_argument(p)
-    p.add_argument("address", help="address expression: 0x1234, game.exe+0x10, [[game.exe+0x10]+8]+0x20")
+    p.add_argument("address", help="address expression (0x1234, game.exe+0x10, [[game.exe+0x10]+8]+0x20), "
+                                   "or 'clear' to remove leftover hardware breakpoints")
     p.add_argument("-m", "--mode", default="write", choices=list(MODES) + ["rw", "x"],
                    help="write (default), access (read or write) or execute (who calls this code)")
     p.add_argument("-s", "--size", type=int, help="bytes to watch, 1..32 (default 4 or the --type size)")
@@ -1407,6 +1492,7 @@ def register_commands(subparsers) -> None:
     p.set_defaults(func=cmd_access)
 
 
-__all__ = ["AccessHit", "AccessTrace", "ContextLine", "MODES", "analyze_operand", "dr7_value",
+__all__ = ["AccessHit", "AccessTrace", "ClearResult", "ContextLine", "MODES", "analyze_operand",
+           "clear_debug_registers", "dr7_value",
            "find_accesses", "locate_accessing_instruction", "normalize_mode", "plan_slots",
            "register_commands", "trace_accesses"]

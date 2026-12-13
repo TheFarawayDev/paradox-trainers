@@ -29,7 +29,9 @@ changed/unchanged compare bit patterns.
 
 Memory: by default only writable committed memory (heap, stacks, .data) is scanned, at addresses
 aligned to min(size, 4). Region filters: region_kind "all", "image" (module images), "heap"
-(private memory), "mapped"; a module name or an address range limits the scan further.
+(private memory without the threads' stacks, unless include_stacks=True), "private" (all private
+memory, stacks included), "mapped"; a module name or an address range limits the scan further.
+thread_stacks(proc) lists the stack ranges (from each thread's TEB).
 
 Results live on disk in a session directory (sessions/<name>/ by default): compact files of
 addresses (u64) and previous values (raw bytes), or for an unknown-value first scan a raw snapshot
@@ -73,7 +75,7 @@ __all__ = [
     "OPS", "FIRST_OPS", "NEXT_OPS", "OP_ARGS", "REGION_KINDS", "CHUNK",
     "ScanError", "ScanCancelled", "Tolerance", "ScanStats", "ScanSession",
     "first_scan", "next_scan", "scan_regions", "normalize_op", "default_align", "session_path",
-    "list_sessions", "set_native", "native_active",
+    "list_sessions", "set_native", "native_active", "thread_stacks",
     "write_results", "Freezer", "freeze", "WatchSample", "watch", "register_commands",
 ]
 
@@ -101,7 +103,7 @@ _CODE = {"exact": 0, "range": 1, "gt": 2, "lt": 3, "changed": 4, "unchanged": 5,
 _EQ, _RANGE, _GT, _LT, _CHANGED, _UNCHANGED, _INCREASED, _DECREASED, _INC_BY, _DEC_BY = range(10)
 _NEEDS_OLD = {"changed", "unchanged", "increased", "decreased", "inc_by", "dec_by"}
 
-REGION_KINDS = ("all", "image", "heap", "private", "mapped")   # "heap" is an alias of "private"
+REGION_KINDS = ("all", "image", "heap", "private", "mapped")   # "heap" = "private" minus thread stacks
 _KIND_TYPES = {"all": None, "image": (w.MEM_IMAGE,), "heap": (w.MEM_PRIVATE,),
                "private": (w.MEM_PRIVATE,), "mapped": (w.MEM_MAPPED,)}
 
@@ -648,9 +650,104 @@ class _Buffer:
         return proc.read_into(addr, self.buf, n, offset) == n
 
 
+# ------------------------------------------------------------------ thread stacks
+class _THREAD_BASIC_INFORMATION(ctypes.Structure):
+    _fields_ = [("ExitStatus", ctypes.c_long), ("TebBaseAddress", ctypes.c_void_p),
+                ("UniqueProcess", ctypes.c_void_p), ("UniqueThread", ctypes.c_void_p),
+                ("AffinityMask", ctypes.c_size_t), ("Priority", ctypes.c_long), ("BasePriority", ctypes.c_long)]
+
+
+_NTQIT = None
+_THREAD_BASIC = 0                   # THREADINFOCLASS ThreadBasicInformation
+_TEB_DEALLOCATION_STACK = 0x1478    # x64 TEB.DeallocationStack (lowest address of the reservation)
+
+
+def _nt_query_thread():
+    global _NTQIT
+    if _NTQIT is None:
+        import ctypes.wintypes as wt
+        fn = ctypes.WinDLL("ntdll").NtQueryInformationThread
+        fn.restype = ctypes.c_long
+        fn.argtypes = [wt.HANDLE, ctypes.c_int, ctypes.c_void_p, wt.ULONG, ctypes.POINTER(wt.ULONG)]
+        _NTQIT = fn
+    return _NTQIT
+
+
+def thread_stacks(proc: Process) -> list[tuple[int, int]]:
+    """Address ranges [low, high) of the stacks of every thread of the process, merged and sorted.
+
+    For each thread: NtQueryInformationThread(ThreadBasicInformation) gives the TEB address, the
+    TEB's NT_TIB gives StackBase and StackLimit (ReadProcessMemory through proc). The range covers
+    the whole stack reservation: from TEB.DeallocationStack (or the allocation base of the region at
+    StackLimit) up to StackBase. Threads that cannot be queried are skipped."""
+    ntq = _nt_query_thread()
+    out = []
+    for tid in proc.threads():
+        h = w.OpenThread(w.THREAD_QUERY_LIMITED_INFORMATION, False, tid) or \
+            w.OpenThread(w.THREAD_QUERY_INFORMATION, False, tid)
+        if not h:
+            continue
+        try:
+            tbi = _THREAD_BASIC_INFORMATION()
+            if ntq(h, _THREAD_BASIC, ctypes.byref(tbi), ctypes.sizeof(tbi), None) != 0:
+                continue
+            teb = tbi.TebBaseAddress or 0
+        finally:
+            w.CloseHandle(h)
+        tib = proc.try_read(teb, 0x18) if teb else None
+        if tib is None:
+            continue
+        stack_base, stack_limit = struct.unpack_from("<QQ", tib, 8)
+        if not stack_base or not stack_limit or stack_limit >= stack_base:
+            continue
+        low = stack_limit
+        dealloc = proc.try_read_ptr(teb + _TEB_DEALLOCATION_STACK)
+        if dealloc and dealloc < low and stack_base - dealloc <= (1 << 30):
+            low = dealloc
+        r = proc.region_at(stack_limit)
+        if r is not None and r.alloc_base and r.alloc_base < low:
+            low = r.alloc_base
+        out.append((low, stack_base))
+    out.sort()
+    merged: list[list[int]] = []
+    for lo, hi in out:
+        if merged and lo <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], hi)
+        else:
+            merged.append([lo, hi])
+    return [(lo, hi) for lo, hi in merged]
+
+
+def _subtract(regions: list, holes: list[tuple[int, int]]) -> list:
+    """Regions with the [lo, hi) holes cut out (pieces keep the region's attributes)."""
+    import dataclasses
+    if not holes:
+        return regions
+    out = []
+    for r in regions:
+        pieces = [(r.base, r.end)]
+        for lo, hi in holes:
+            if hi <= r.base or lo >= r.end:
+                continue
+            nxt = []
+            for a, b in pieces:
+                if hi <= a or lo >= b:
+                    nxt.append((a, b))
+                    continue
+                if a < lo:
+                    nxt.append((a, lo))
+                if hi < b:
+                    nxt.append((hi, b))
+            pieces = nxt
+        for a, b in pieces:
+            out.append(r if (a, b) == (r.base, r.end) else dataclasses.replace(r, base=a, size=b - a))
+    return out
+
+
 def scan_regions(proc: Process, *, writable_only: bool = True, region_kind: str = "all", start: int = 0,
-                 end: int | None = None, module: str | None = None) -> list:
-    """The memory regions a first scan covers (process.Region list, ascending, clipped)."""
+                 end: int | None = None, module: str | None = None, include_stacks: bool = False) -> list:
+    """The memory regions a first scan covers (process.Region list, ascending, clipped).
+    region_kind "heap" leaves out the threads' stacks unless include_stacks is True."""
     kind = (region_kind or "all").lower()
     if kind not in _KIND_TYPES:
         raise ScanError("unknown region kind %r (one of: %s)" % (region_kind, ", ".join(REGION_KINDS)))
@@ -662,8 +759,11 @@ def scan_regions(proc: Process, *, writable_only: bool = True, region_kind: str 
         start, end = max(start, m.base), min(end, m.end)
     if end <= start:
         return []
-    return list(proc.regions(start, end, writable=True if writable_only else None,
-                             types=_KIND_TYPES[kind]))
+    regions = list(proc.regions(start, end, writable=True if writable_only else None,
+                                types=_KIND_TYPES[kind]))
+    if kind == "heap" and not include_stacks:
+        regions = _subtract(regions, thread_stacks(proc))
+    return regions
 
 
 def _slots(base: int, n: int, size: int, align: int) -> int:
@@ -1081,7 +1181,7 @@ def first_scan(proc: Process, vtype, op: str, a=None, b=None, *, writable_only: 
                align: int | None = None, start: int = 0, end: int | None = None, tolerance=None,
                progress: Callable[[int, int, int], None] | None = None, region_kind: str = "all",
                module: str | None = None, session_dir: str | None = None, cancel=None,
-               chunk_size: int = CHUNK) -> ScanSession:
+               chunk_size: int = CHUNK, include_stacks: bool = False) -> ScanSession:
     """Scan the process memory for values of type 'vtype' matching op (FIRST_OPS).
 
     proc           open Process (read access is enough)
@@ -1092,7 +1192,9 @@ def first_scan(proc: Process, vtype, op: str, a=None, b=None, *, writable_only: 
     start, end     address range limit (end exclusive; default the whole user space)
     tolerance      float compare mode, see Tolerance.parse (default "auto"); kept for next scans
     progress       callback(done_bytes, total_bytes, found), called at most every 0.1 s
-    region_kind    "all", "image", "heap" (= "private") or "mapped"
+    region_kind    "all", "image", "heap" (private memory without thread stacks), "private" or
+                   "mapped"
+    include_stacks with region_kind "heap": keep the threads' stacks
     module         only memory inside this module's image
     session_dir    session directory or name (default: a new directory under sessions/)
     cancel         threading.Event (or callable returning True) that aborts with ScanCancelled
@@ -1110,10 +1212,12 @@ def first_scan(proc: Process, vtype, op: str, a=None, b=None, *, writable_only: 
     tol = Tolerance.parse(tolerance)
     cmp = _make_compare(vt, op, a, b, tol, align) if op != "unknown" else None
     regions = scan_regions(proc, writable_only=writable_only, region_kind=region_kind, start=start,
-                           end=end, module=module)
+                           end=end, module=module, include_stacks=include_stacks)
     total = sum(r.size for r in regions)
     filters = {"writable_only": bool(writable_only), "region_kind": region_kind, "start": start,
                "end": end, "module": module}
+    if (region_kind or "").lower() == "heap":
+        filters["include_stacks"] = bool(include_stacks)
     path = session_path(session_dir) if session_dir else _new_session_dir(proc)
     session = ScanSession._create(path, vt, align, proc, filters, tol)
     kern = _kernels()
@@ -1685,7 +1789,8 @@ def _cmd_first(args) -> int:
         try:
             s = first_scan(p, vt, op, *vals, writable_only=not args.all_memory, align=align, start=start,
                            end=end, tolerance=args.tolerance, progress=cb, region_kind=args.memory,
-                           module=args.module, session_dir=session_path(args.session))
+                           module=args.module, session_dir=session_path(args.session),
+                           include_stacks=args.include_stacks)
         finally:
             end_progress()
         _print_summary(s, 1)
@@ -1728,6 +1833,8 @@ def _cmd_info(args) -> int:
     s = ScanSession.load(session_path(args.session))
     f = s.filters
     mem = "%s%s" % (f.get("region_kind", "all"), ", writable only" if f.get("writable_only", True) else "")
+    if f.get("region_kind") == "heap":
+        mem += ", thread stacks included" if f.get("include_stacks") else ", without thread stacks"
     if f.get("module"):
         mem += ", module " + f["module"]
     print_kv([("session", s.name), ("path", s.path), ("process", "%s (pid %d)" % (s.process, s.pid)),
@@ -1887,7 +1994,10 @@ def register_commands(subparsers) -> None:
     session_opt(p)
     p.add_argument("--align", help="address alignment (default min(size, 4))")
     p.add_argument("--tolerance", help="float compare: auto (default), exact, round:N, eps:X")
-    p.add_argument("--memory", choices=REGION_KINDS, default="all", help="region kind (default all)")
+    p.add_argument("--memory", choices=REGION_KINDS, default="all",
+                   help="region kind (default all): heap = private memory without thread stacks, "
+                        "private = with them, image = module images, mapped = file mappings")
+    p.add_argument("--include-stacks", action="store_true", help="with --memory heap: keep the thread stacks")
     p.add_argument("--all-memory", action="store_true", help="include read-only memory (default: writable only)")
     p.add_argument("--module", help="only memory inside this module")
     p.add_argument("--start", help="lowest address (hex)")
