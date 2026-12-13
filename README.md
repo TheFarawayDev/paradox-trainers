@@ -25,12 +25,13 @@ Paradox RE builds automatically.
 
 - [Platform plan](docs/platform/PLAN.md): engine, library app, updates and signing.
 - [Cheat file format](docs/platform/CHEAT_FILE.md): the `trainer.json` that drives each menu.
-- [App mockup](docs/platform/mockup/index.html): open it in a browser. Screenshots are in the same folder.
 
 The app (`app/`, Paradox.exe) already has the game library, trainer pages, running-game detection
 (it reads only process names), a Help page that answers questions using the trainer's live state
 and checks your setup, Remember cheats (switches come back on at the next attach), glass panels over each
-game's art, and a short startup animation. Screenshots:
+game's art, a startup animation, and window settings (notification area, start with Windows, start
+minimized). The library lists only games installed on your PC that have a trainer, and says so
+plainly when there are none. Screenshots:
 [library](docs/platform/screenshots/library.png), [trainer](docs/platform/screenshots/trainer-window.png),
 [game page](docs/platform/screenshots/game-page.png), [help](docs/platform/screenshots/help.png), [startup](docs/platform/screenshots/startup.png).
 

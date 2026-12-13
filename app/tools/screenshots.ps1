@@ -32,7 +32,7 @@
 .PARAMETER Docs
     Also copy the attached 1280x800 screenshot to docs\platform\screenshots\trainer-window.png,
     the library game page with a remembered cheat to game-page.png
-    and the fixture library at 1280x800 to docs\platform\screenshots\library.png.
+    and the real-catalog library at 1280x800 to docs\platform\screenshots\library.png.
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File app\tools\screenshots.ps1 -Docs
@@ -228,8 +228,19 @@ try {
     Shot 'help-800x560' (@('--size', '800x560', '--delay', '0', '--page', 'help', '--ask', (& $q 'is it safe')) + $LibArgs) $LibSettings
     Shot 'help-game-1280x800' (@('--size', '1280x800', '--ask', (& $q 'how do I change a hotkey')) + $ttArgs)
     Shot 'help-game-problem-1280x800' (@('--size', '1280x800', '--ask', (& $q 'it does not work')) + $ttArgs)
-    foreach ($t in @('0.4', '1.0', '1.5')) {
-        Shot "splash-$t" (@('--size', '1280x800', '--delay', '0', '--splash', $t) + $LibArgs) $LibSettings
+    # What a player sees: the real catalog, with one real game installed (a Steam fixture holding
+    # Supreme Ruler 2030 and Paradox's own cover art for it), and with nothing installed. No
+    # made-up games; these are the screenshots the docs and the website use.
+    $RealLib = Join-Path $Root 'app\tests\data\real-library'
+    $RealArgs = @('--catalog', "`"$(Join-Path $Root 'games\catalog.json')`"", '--steam-root', "`"$(Join-Path $RealLib 'steam')`"")
+    $RealSettings = Join-Path $OutDir 'real-settings'
+    Shot 'library-real-1280x800' (@('--size', '1280x800', '--delay', '0') + $RealArgs) $RealSettings
+    Shot 'library-real-800x560' (@('--size', '800x560', '--delay', '0') + $RealArgs) $RealSettings
+    Shot 'library-none-1280x800' @('--size', '1280x800', '--delay', '0', '--catalog', "`"$(Join-Path $Root 'games\catalog.json')`"") $RealSettings
+    Shot 'game-real-1280x800' (@('--size', '1280x800', '--delay', '0', '--page', 'game:supremeruler2030') + $RealArgs) $RealSettings
+    Shot 'settings-real-1280x800' (@('--size', '1280x800', '--delay', '0', '--page', 'settings') + $RealArgs) $RealSettings
+    foreach ($t in @('0.4', '1.0', '1.6', '2.0')) {
+        Shot "splash-$t" (@('--size', '1280x800', '--delay', '0', '--splash', $t) + $RealArgs) $RealSettings
     }
 
     # The trainer window on its own (a cheat file argument).
@@ -286,11 +297,11 @@ if ($Docs) {
     Copy-Item (Join-Path $OutDir 'game-remember-1280x800.png') (Join-Path $docsDir 'game-page.png') -Force
     Write-Host "  + docs\platform\screenshots\game-page.png" -ForegroundColor Green
     Write-Host "  + docs\platform\screenshots\trainer-window.png"
-    Copy-Item (Join-Path $OutDir 'library-1280x800.png') (Join-Path $docsDir 'library.png') -Force
-    Write-Host "  + docs\platform\screenshots\library.png (fixture data)"
+    Copy-Item (Join-Path $OutDir 'library-real-1280x800.png') (Join-Path $docsDir 'library.png') -Force
+    Write-Host "  + docs\platform\screenshots\library.png"
     Copy-Item (Join-Path $OutDir 'help-game-1280x800.png') (Join-Path $docsDir 'help.png') -Force
     Write-Host "  + docs\platform\screenshots\help.png"
-    Copy-Item (Join-Path $OutDir 'splash-1.5.png') (Join-Path $docsDir 'startup.png') -Force
+    Copy-Item (Join-Path $OutDir 'splash-1.6.png') (Join-Path $docsDir 'startup.png') -Force
     Write-Host "  + docs\platform\screenshots\startup.png"
 }
 if ($failures) { exit 1 }

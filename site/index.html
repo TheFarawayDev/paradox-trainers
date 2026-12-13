@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'none'">
 <title>Paradox - free trainers for PC games</title>
 <meta name="description" content="Paradox is a free trainer app for PC games on Windows 10 and 11. It checks your game version before it writes, syncs multiplayer in supported games and refuses anti-cheat games.">
-<meta name="theme-color" content="#0E1A2B">
+<meta name="theme-color" content="#13233A">
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="canonical" href="https://thefarawaydev.github.io/paradox-trainers/">
@@ -40,7 +40,7 @@
   <section class="hero" aria-labelledby="hero-title">
     <svg class="hero-scene" viewBox="0 0 1440 800" preserveAspectRatio="xMidYMin slice" aria-hidden="true" focusable="false">
   <defs>
-    <pattern id="hs-grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="#8EC9F2" stroke-opacity="0.05" stroke-width="1"/></pattern>
+    <pattern id="hs-grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="#D4ECFB" stroke-opacity="0.07" stroke-width="1"/></pattern>
     <linearGradient id="hs-fade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0.2"/><stop offset="0.45" stop-color="#fff" stop-opacity="0.35"/><stop offset="0.75" stop-color="#fff" stop-opacity="1"/></linearGradient>
     <linearGradient id="hs-fade-v" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="1"/><stop offset="0.8" stop-color="#fff" stop-opacity="1"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
     <mask id="hs-mask"><rect width="1440" height="800" fill="url(#hs-fade)"/></mask>
@@ -71,7 +71,7 @@
         </div>
         <div class="hero-view">
           <div class="glass">
-            <img src="assets/img/app-trainer.png" width="1280" height="800" fetchpriority="high" alt="The Paradox trainer window attached to the Paradox test program: cheat categories with toggles, number fields, live values and hotkeys, and a panel with trainer details.">
+            <img src="assets/img/app-trainer.png" width="1280" height="800" fetchpriority="high" alt="The Paradox game page attached to the Paradox test program: a Remember cheats switch, status for the game, version and signatures, a quick start guide, and cheats with switches, live values and hotkeys.">
           </div>
           <div class="readout" role="group" aria-label="Example cheats with their hotkeys">
             <div class="readout-row"><span class="name">Gold stays at 9,999</span><span class="val">9,999</span><kbd>F3</kbd><span class="state on">Frozen</span></div>
@@ -94,13 +94,13 @@
       <div class="section-head">
         <div>
           <h2 id="shots-title">Screenshots</h2>
-          <p class="lead">The Paradox app and the Supreme Ruler 2030 trainer, taken with test data.</p>
+          <p class="lead">The Paradox app with Supreme Ruler 2030 installed, and the Supreme Ruler 2030 trainer in the game.</p>
         </div>
       </div>
       <div class="gallery">
       <figure class="shot">
-        <a href="assets/img/app-library.png"><div class="frame"><img src="assets/img/app-library.png" width="1280" height="800" loading="lazy" alt="The Paradox library: a grid of example games found in Steam, Epic Games and GOG, each with a trainer status and cheat count."></div></a>
-        <figcaption><b>Library</b><span> - the games found on your PC, with the trainer status of each</span></figcaption>
+        <a href="assets/img/app-library.png"><div class="frame"><img src="assets/img/app-library.png" width="1280" height="800" loading="lazy" alt="The Paradox library with one game, Supreme Ruler 2030, found in Steam: its cover, a Legacy launcher badge and 26 cheats."></div></a>
+        <figcaption><b>Library</b><span> - only games installed on your PC that have a trainer</span></figcaption>
       </figure>
       <figure class="shot">
         <a href="assets/img/sr2030-overview.png"><div class="frame"><img src="assets/img/sr2030-overview.png" width="1300" height="850" loading="lazy" alt="Supreme Ruler 2030 trainer, Overview page: game version, date and speed, country statistics and quick action buttons."></div></a>
@@ -305,6 +305,14 @@
             </ul>
             <p>Today, Supreme Ruler 2030 supports synced multiplayer over Steam. The <a href="games.html">Games page</a> shows the multiplayer policy of every game.</p>
           </div>
+        </details>
+        <details>
+          <summary>Which games show up in my library?</summary>
+          <div class="answer"><p>Only games installed on your PC that Paradox has a trainer for. It looks in Steam, Epic Games and GOG, and you can add a game installed anywhere else by picking its exe. If none of your games has a trainer yet, the library says so and links to the <a href="games.html">Games page</a>. It never fills up with games you do not own.</p></div>
+        </details>
+        <details>
+          <summary>Can Paradox keep running in the background?</summary>
+          <div class="answer"><p>Yes, if you want it to. In Settings, under Window, you can minimize Paradox to the notification area, keep it running there when you close the window, start it with Windows, and start it minimized. All four are off until you turn them on. While it runs there, cheats that are on and their hotkeys keep working, and you quit from its icon's menu.</p></div>
         </details>
         <details>
           <summary>Can a cheat break my game or my save?</summary>

@@ -421,12 +421,14 @@ void LibraryWindow::drawBackdrop(ImDrawList* dl, const LibraryGame& g, ImVec2 a,
     dl->AddRectFilledMultiColor(ImVec2(a.x, mid), fb, w::Col(w::Alpha(th::Bg(), 0.0f)), w::Col(w::Alpha(th::Bg(), 0.0f)), bgEnd, bgEnd);
     (void)bgMid;
     if (fb.y < b.y) dl->AddRectFilled(ImVec2(a.x, fb.y), b, bgEnd);
+    w::PageGrid(dl, a, b, w::Px(32), ImVec2(b.x - w::Px(160), a.y));
 }
 
 // ============================================================================ frame
 void LibraryWindow::draw()
 {
     updateRunning();
+    bumpNotice();
     // Actions the trainer's header asked for on the last frame.
     if (const std::string a = trainer_.takeHeroAction(); !a.empty()) {
         if (const LibraryGame* g = current()) {
@@ -470,6 +472,9 @@ void LibraryWindow::draw()
     ImDrawList* dl = ImGui::GetWindowDrawList();
     w::BackdropWash(dl, vp->Pos, ImVec2(vp->Pos.x + W, vp->Pos.y + w::Px(360)));
 
+    // The grid under every page (the game page draws it over its art), glowing from the top right.
+    w::PageGrid(dl, ImVec2(vp->Pos.x + sideW, vp->Pos.y + titleH), ImVec2(vp->Pos.x + W, vp->Pos.y + H - footerH), w::Px(32),
+                ImVec2(vp->Pos.x + W - w::Px(160), vp->Pos.y + titleH));
     drawSidebar(0, titleH, sideW, H - titleH - footerH);
     const float mainW = W - sideW, mainH = std::max(1.0f, H - titleH - footerH);
     ImGui::SetCursorPos(ImVec2(sideW, titleH));
@@ -720,16 +725,30 @@ void LibraryWindow::drawLibrary(float mw, float mh)
         break;
     }
 
-    size_t installed = 0;
-    for (const LibraryGame& g : games_) installed += g.installed ? 1 : 0;
+    const bool dev = opt_.devArg || settings_.dev;
+    size_t installed = 0, withTrainer = 0;
+    for (const LibraryGame& g : games_) {
+        if (!g.installed) continue;
+        ++installed;
+        if (g.hasTrainer() || (g.inCatalog && g.entry.status == TrainerStatus::Legacy)) ++withTrainer;
+    }
     std::string sub;
     if (!catalogError_.empty()) sub = "The catalog could not be loaded: " + catalogError_;
-    else if (installed == 0) sub = "No installed games found yet. Games with a trainer are listed below; add others with Add game.";
-    else sub = std::to_string(installed) + (installed == 1 ? " installed game" : " installed games") + " found in Steam, Epic Games, GOG and your own list";
+    else if (installed == 0) sub = "Your games from Steam, Epic Games, GOG and your own list";
+    else
+        sub = std::to_string(installed) + (installed == 1 ? " of your games, " : " of your games, ") + std::to_string(withTrainer) +
+              " with a trainer";
     drawPageTitle("Library", sub);
     ImGui::Dummy(ImVec2(0, w::Px(24)));
     drawRunningBand(cw);
 
+    size_t ownedCount = 0;
+    for (const LibraryGame& g : games_) ownedCount += ownedInLibrary(g, dev) ? 1 : 0;
+    if (ownedCount == 0) {   // nothing to search: the empty state has its own Add game
+        drawNoGames(cw);
+        ImGui::EndChild();
+        return;
+    }
     // Toolbar: search (inset) and Add game.
     const ImVec2 tb = ImGui::GetCursorScreenPos();
     const float addW = w::ButtonIconW("Add game");
@@ -749,12 +768,16 @@ void LibraryWindow::drawLibrary(float mw, float mh)
 
     // Grid.
     std::vector<size_t> shown;
-    for (size_t i = 0; i < games_.size(); ++i)
+    size_t owned = 0;
+    for (size_t i = 0; i < games_.size(); ++i) {
+        if (!ownedInLibrary(games_[i], dev)) continue;
+        ++owned;
         if (matchesSearch(games_[i], search_)) shown.push_back(i);
-    if (shown.empty()) {
-        const std::string msg = games_.empty() ? std::string("The library is empty: no catalog entries and no games of your own.")
-                                               : "No games match \"" + std::string(search_) + "\".";
-        Paragraph(msg, th::TextMuted());
+    }
+    if (owned == 0) {
+        drawNoGames(cw);
+    } else if (shown.empty()) {
+        Paragraph("None of your games match \"" + std::string(search_) + "\".", th::TextMuted());
     } else {
         const float gap = w::Px(16);
         const float minW = w::Px(168), maxW = w::Px(200);
@@ -773,6 +796,51 @@ void LibraryWindow::drawLibrary(float mw, float mh)
         ImGui::Dummy(ImVec2(cw, static_cast<float>(rows) * (coverH + metaH + gap) - gap + w::Px(8)));
     }
     ImGui::EndChild();
+}
+
+// No game of the user's was found: say so plainly, with what to do. No example games.
+void LibraryWindow::drawNoGames(float cw)
+{
+    const size_t n = trainerCount(catalog_);
+    const float cardW = std::min(cw, w::Px(560));
+    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::round((cw - cardW) * 0.5f));
+    ImGui::Dummy(ImVec2(0, w::Px(24)));
+    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::round((cw - cardW) * 0.5f));
+    if (w::BeginCard("##nogames", ImVec2(cardW, 0))) {
+        const float iw = ImGui::GetContentRegionAvail().x;
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const ImVec2 o = ImGui::GetCursorScreenPos();
+        // A small grid tile with the search mark: "looked, found nothing".
+        const float tile = w::Px(48);
+        w::GridField(dl, o, ImVec2(o.x + tile, o.y + tile), w::Radius(), w::Px(8));
+        w::DrawIcon(dl, w::Icon::Search, ImVec2(o.x + tile * 0.5f, o.y + tile * 0.5f), w::Col(th::Accent()), w::Px(20));
+        ImGui::Dummy(ImVec2(iw, tile + w::Px(16)));
+        ImGui::PushFont(th::F().heading);
+        ImGui::TextUnformatted("No games of yours with a trainer yet");
+        ImGui::PopFont();
+        ImGui::Dummy(ImVec2(0, w::Px(8)));
+        const std::string body = (n == 1 ? std::string("Paradox has a trainer for 1 game so far, and it was not found")
+                                          : "Paradox has trainers for " + std::to_string(n) + " games so far, and none of them was found") +
+                                 " in Steam, Epic Games or GOG. If one is installed somewhere else, add its exe with Add game. New trainers "
+                                 "arrive with catalog updates.";
+        Paragraph(body, th::TextMuted());
+        ImGui::Dummy(ImVec2(0, w::Px(16)));
+        if (w::ButtonIcon("##nogames_add", w::Icon::Plus, "Add game", w::ButtonKind::Primary)) addGameRequested_ = true;
+        ImGui::SameLine(0.0f, w::GapSm());
+        if (w::Button("Supported games##nogames_site", w::ButtonKind::Secondary)) {
+            std::string err = "the render harness does not open the browser";
+            if (!opt_.harness && platform_.openUrl) err = platform_.openUrl(kSupportedGamesUrl);
+            if (!err.empty()) toast("Could not open the website: " + err);
+        }
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) w::Tooltip("Open the list of games Paradox has trainers for, on the Paradox website.");
+        ImGui::SameLine(0.0f, w::GapSm());
+        if (w::Button("Scan again##nogames_scan", w::ButtonKind::Ghost)) {
+            detected_ = detectInstalled(opt_.sources, manualGamesPath(opt_.settingsRoot));
+            rebuild();
+            updateRunning();
+        }
+    }
+    w::EndCard();
 }
 
 void LibraryWindow::drawCard(const LibraryGame& g, size_t index, ImVec2 p, float cw, float coverH, float metaH)
@@ -1169,6 +1237,49 @@ void LibraryWindow::drawSettings(float mw, float mh)
     w::EndCard();
     ImGui::Dummy(ImVec2(0, w::Gap()));
 
+    if (w::BeginCard("##window", ImVec2(cw, 0))) {
+        w::CardHeader("Window", nullptr);
+        drawSettingToggle("##mintray", "Minimize to the notification area",
+                          "Minimizing hides Paradox next to the clock instead of the taskbar. Click its icon there to bring it back.",
+                          settings_.minimizeToTray, false, [this] {
+                              settings_.minimizeToTray = !settings_.minimizeToTray;
+                              saveSettings();
+                          });
+        ImGui::Dummy(ImVec2(0, w::Px(16)));
+        drawSettingToggle("##closetray", "Keep running when the window is closed",
+                          "Closing the window leaves Paradox in the notification area, so cheats that are on and their hotkeys keep "
+                          "working. Quit from its icon's menu.",
+                          settings_.closeToTray, false, [this] {
+                              settings_.closeToTray = !settings_.closeToTray;
+                              saveSettings();
+                          });
+        ImGui::Dummy(ImVec2(0, w::Px(16)));
+        drawSettingToggle("##startwin", "Start with Windows",
+                          "Paradox starts when you sign in to Windows, minimized, ready to notice your games. It is added to your own "
+                          "startup list only.",
+                          settings_.startWithWindows, false, [this] {
+                              const bool on = !settings_.startWithWindows;
+                              std::string err = opt_.harness ? std::string() : std::string("not available");
+                              if (!opt_.harness && platform_.setStartWithWindows) err = platform_.setStartWithWindows(on);
+                              if (!err.empty()) {
+                                  toast("Could not change the startup list: " + err);
+                                  return;
+                              }
+                              settings_.startWithWindows = on;
+                              saveSettings();
+                          });
+        ImGui::Dummy(ImVec2(0, w::Px(16)));
+        drawSettingToggle("##startmin", "Start minimized",
+                          "Paradox opens minimized (in the notification area when one of the options above is on), without the startup "
+                          "animation.",
+                          settings_.startMinimized, false, [this] {
+                              settings_.startMinimized = !settings_.startMinimized;
+                              saveSettings();
+                          });
+    }
+    w::EndCard();
+    ImGui::Dummy(ImVec2(0, w::Gap()));
+
     if (w::BeginCard("##detect", ImVec2(cw, 0))) {
         w::CardHeader("Game detection", "read only");
         auto count = [](size_t n, const char* one, const char* many) { return std::to_string(n) + " " + (n == 1 ? one : many); };
@@ -1288,6 +1399,21 @@ void LibraryWindow::drawCredits(float mw, float mh)
 namespace paradox::app {
 
 // ============================================================================ helpers shared by the pages
+void LibraryWindow::bumpNotice()
+{
+    if (toast_.empty() || (toast_ == noticeSeen_ && toastUntil_ == noticeSeenUntil_)) return;
+    noticeSeen_ = toast_;
+    noticeSeenUntil_ = toastUntil_;
+    ++noticeSerial_;
+}
+
+void LibraryWindow::tick()
+{
+    updateRunning();
+    if (trainer_.hasFile()) trainer_.pollNow();
+    bumpNotice();
+}
+
 void LibraryWindow::toast(const std::string& text, double seconds)
 {
     toast_ = text;
@@ -1309,18 +1435,25 @@ const LibraryGame* LibraryWindow::gameById(const std::string& id) const
     return nullptr;
 }
 
-std::string LibraryWindow::splashStatus() const
+std::vector<std::string> LibraryWindow::splashSteps() const
 {
+    // What startup actually did, in order: the catalog, the store scan, what was found.
+    std::vector<std::string> steps;
+    const size_t n = trainerCount(catalog_);
+    steps.push_back(!catalogError_.empty() ? std::string("The catalog did not load")
+                                           : "Catalog ready, " + std::to_string(n) + (n == 1 ? " trainer" : " trainers"));
+    steps.push_back("Looked in Steam, Epic Games and GOG");
+    size_t installed = 0;
+    for (const LibraryGame& g : games_) installed += g.installed ? 1 : 0;
+    std::string found = installed == 0 ? std::string("None of your games found yet")
+                                       : std::to_string(installed) + (installed == 1 ? " of your games found" : " of your games found");
     for (const RunningGame& r : running_)
-        if (r.hasTrainer) return r.name + " is running";
-    size_t installed = 0, trainers = 0;
-    for (const LibraryGame& g : games_) {
-        installed += g.installed ? 1 : 0;
-        trainers += g.hasTrainer() ? 1 : 0;
-    }
-    if (!catalogError_.empty()) return "The catalog did not load";
-    return std::to_string(games_.size()) + (games_.size() == 1 ? " game" : " games") + " in your library, " + std::to_string(installed) +
-           " installed";
+        if (r.hasTrainer) {
+            found = r.name + " is running";
+            break;
+        }
+    steps.push_back(found);
+    return steps;
 }
 
 // ============================================================================ running games

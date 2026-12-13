@@ -168,19 +168,9 @@ in under an hour of Paradox RE work.
 
 ## Step 2: the UI mockup
 
-The interactive mockup (`docs/platform/mockup/index.html`) shows three screens with the real
-theme tokens (colours, 4px spacing grid, 32px controls, 6px radius):
-
-1. **Library:**
-   - sidebar: Library, Discover, Updates, Settings;
-   - game grid with covers, trainer status badges and search.
-2. **Game page:**
-   - header with cover art, Play, the attach state and build verification;
-   - the cheat menu generated from `trainer.json`, with categories, toggles, numbers, buttons and
-     hotkey chips.
-3. **In-game overlay:** a compact version of the same menu.
-
-The mockup reads a sample cheat file, so it also shows that the menu comes from the data.
+Done, and replaced by the app itself. The mockup was an HTML page with three screens (library,
+game page, in-game overlay) and made-up games; it was removed once the app had the same screens
+with real data. Screenshots of the app are in `docs/platform/screenshots/`.
 
 ## Step 3: cheat files built automatically
 
@@ -286,6 +276,15 @@ Trainers write to other processes' memory, so antivirus products often flag them
    larger header with the Play button, foldable categories, Off / On switches, filled sliders and
    key caps, and Remember cheats (per game, `[options] remember_cheats` and `[restore]` in the
    game's ini; switches turned on, by click or hotkey, come back on at the next attach).
+   Then a lighter palette with the app's grid (`PageGrid`, `GridField`), a new startup animation
+   (grid, memory trace and a checklist of what Paradox found), and an owned-only library: only
+   installed games (and the hidden test target in developer mode) are listed, with an empty state
+   that links the Games page when none of the user's games has a trainer. Window settings in
+   `paradox.ini`: `minimize_to_tray`, `close_to_tray`, `start_with_windows` (the user's own
+   `HKCU\...\Run` value `Paradox`, with `--minimized`) and `start_minimized`, all off by default.
+   While hidden, the app still follows running games and shows its messages as notifications.
+   Screenshots for the docs and the website come from the real catalog with a Steam fixture
+   holding only Supreme Ruler 2030 (`app/tests/data/real-library`).
 4. M5: Supreme Ruler 2030 moved onto the engine.
 5. M6: CI, release repo, signed manifest.
 6. The second game, picked to prove "no C++ per game". A single-player Unity title is a good

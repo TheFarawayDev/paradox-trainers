@@ -1,0 +1,13 @@
+"libraryfolders"
+{
+	// screenshot fixture: one Steam library with Supreme Ruler 2030 (relative to the Steam root)
+	"0"
+	{
+		"path"		"."
+		"label"		""
+		"apps"
+		{
+			"2093410"		"1000"
+		}
+	}
+}

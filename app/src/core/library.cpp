@@ -133,6 +133,16 @@ std::vector<TrainerBuild> readTrainerBuilds(const std::filesystem::path& cheatFi
     return out;
 }
 
+bool ownedInLibrary(const LibraryGame& g, bool dev) { return g.installed || (dev && g.inCatalog && g.entry.hidden); }
+
+size_t trainerCount(const Catalog& catalog)
+{
+    size_t n = 0;
+    for (const CatalogEntry& e : catalog.games)
+        if (!e.hidden && (e.status == TrainerStatus::Ready || e.status == TrainerStatus::Beta || e.status == TrainerStatus::Legacy)) ++n;
+    return n;
+}
+
 std::vector<LibraryGame> buildLibrary(const Catalog& catalog, const Detected& found, bool dev)
 {
     std::vector<LibraryGame> out;
@@ -343,6 +353,10 @@ bool loadAppSettings(const std::filesystem::path& file, AppSettings& out, std::s
         if (key == "dev") out.dev = on;
         else if (key == "auto_open_trainer") out.autoOpenTrainer = on;
         else if (key == "startup_animation") out.startupAnimation = on;
+        else if (key == "minimize_to_tray") out.minimizeToTray = on;
+        else if (key == "close_to_tray") out.closeToTray = on;
+        else if (key == "start_with_windows") out.startWithWindows = on;
+        else if (key == "start_minimized") out.startMinimized = on;
         else if (key == "tips_seen") {
             size_t start = 0;
             while (start <= value.size()) {
@@ -365,6 +379,10 @@ bool saveAppSettings(const std::filesystem::path& file, const AppSettings& s, st
     text += std::string("dev = ") + (s.dev ? "1" : "0") + "\r\n";
     text += std::string("auto_open_trainer = ") + (s.autoOpenTrainer ? "1" : "0") + "\r\n";
     text += std::string("startup_animation = ") + (s.startupAnimation ? "1" : "0") + "\r\n";
+    text += std::string("minimize_to_tray = ") + (s.minimizeToTray ? "1" : "0") + "\r\n";
+    text += std::string("close_to_tray = ") + (s.closeToTray ? "1" : "0") + "\r\n";
+    text += std::string("start_with_windows = ") + (s.startWithWindows ? "1" : "0") + "\r\n";
+    text += std::string("start_minimized = ") + (s.startMinimized ? "1" : "0") + "\r\n";
     std::string tips;
     for (const std::string& id : s.tipsSeen) tips += (tips.empty() ? "" : ", ") + id;
     text += "tips_seen = " + tips + "\r\n";

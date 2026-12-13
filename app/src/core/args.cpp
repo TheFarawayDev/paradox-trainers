@@ -60,7 +60,7 @@ const char* usageText()
            "                [--set <id>=<number>] [--show signatures] [--capture <id> [--key <keys>]]\n"
            "                [--hotkeys] [--page library|updates|help|settings|credits|game:<id>] [--search <text>]\n"
            "                [--processes <a.exe,b.exe>] [--ask <question>] [--splash <seconds>]\n"
-           "Window: [--no-splash] skips the startup animation once.\n";
+           "Window: [--no-splash] skips the startup animation once. [--minimized] starts minimized.\n";
 }
 
 AppArgs parseArgs(const std::vector<std::wstring>& args)
@@ -133,6 +133,8 @@ AppArgs parseArgs(const std::vector<std::wstring>& args)
             }
         } else if (arg == L"--no-splash") {
             a.noSplash = true;
+        } else if (arg == L"--minimized") {
+            a.minimized = true;
         } else if (arg == L"--screenshot") {
             if (next(v)) a.screenshot = v;
         } else if (arg == L"--size") {

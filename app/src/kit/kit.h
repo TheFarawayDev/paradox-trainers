@@ -57,6 +57,7 @@ ImVec4 TextMuted();
 ImVec4 TextDim();
 ImVec4 Accent();    // baby blue: primary action, focus, toggles on, selection
 ImVec4 AccentHover();
+ImVec4 Sky();       // light tint of the accent: highlights, grid glow
 ImVec4 AccentPressed();
 ImVec4 AccentInk(); // text and marks on the accent (navy)
 ImVec4 Inset();     // fill of inset fields
@@ -129,6 +130,14 @@ void GlassSheen(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius);
 void GlassBar(ImDrawList* dl, ImVec2 a, ImVec2 b);
 // A faint baby-blue glow at the top of the window that glass panels sit on.
 void BackdropWash(ImDrawList* dl, ImVec2 a, ImVec2 b);
+// The page grid: hairlines every 'cell' px (the memory-map look), strongest near 'glow' (a point
+// on the page) and fading with distance, with brighter dots where lines cross near it.
+void PageGrid(ImDrawList* dl, ImVec2 a, ImVec2 b, float cell, ImVec2 glow);
+// A smooth radial light: 'inner' at the centre fading to 'outer' at 'radius' (vertex colours, no
+// rings).
+void RadialGlow(ImDrawList* dl, ImVec2 center, float radius, ImU32 inner, ImU32 outer, int segments = 64);
+// An inset tile with a fine grid in it (empty states, the splash).
+void GridField(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius, float cell);
 
 // ---------------------------------------------------------------- structure
 // Glass card (translucent, lit top edge, soft shadow). Always call EndCard.

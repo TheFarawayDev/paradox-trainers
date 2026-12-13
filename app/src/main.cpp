@@ -308,8 +308,11 @@ void SetupImGui(float scale)
 // ============================================================================ window mode
 constexpr UINT WM_APP_CAPTURE = WM_APP + 1;
 
+constexpr UINT WM_APP_TRAY = WM_APP + 2;
+
 HWND g_hwnd = nullptr;
 TrainerWindow* g_app = nullptr;
+LibraryWindow* g_lib = nullptr;   // library mode only: the window settings (tray) come from it
 HHOOK g_hook = nullptr;
 UINT g_resizeW = 0, g_resizeH = 0;
 float g_dpiScale = 1.0f;
@@ -334,6 +337,108 @@ LRESULT CALLBACK CaptureHook(int code, WPARAM wp, LPARAM lp)
     return CallNextHookEx(nullptr, code, wp, lp);
 }
 
+// ---------------------------------------------------------------- notification area (tray)
+NOTIFYICONDATAW g_nid{};
+bool g_trayShown = false;
+bool g_trayHintShown = false;
+UINT g_taskbarCreated = 0;
+
+void TrayAdd()
+{
+    if (g_trayShown) return;
+    g_nid = NOTIFYICONDATAW{};
+    g_nid.cbSize = sizeof(g_nid);
+    g_nid.hWnd = g_hwnd;
+    g_nid.uID = 1;
+    g_nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP | NIF_SHOWTIP;
+    g_nid.uCallbackMessage = WM_APP_TRAY;
+    g_nid.hIcon = reinterpret_cast<HICON>(GetClassLongPtrW(g_hwnd, GCLP_HICON));
+    if (!g_nid.hIcon) g_nid.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+    wcscpy_s(g_nid.szTip, L"Paradox");
+    if (!Shell_NotifyIconW(NIM_ADD, &g_nid)) return;
+    g_nid.uVersion = NOTIFYICON_VERSION_4;
+    Shell_NotifyIconW(NIM_SETVERSION, &g_nid);
+    g_trayShown = true;
+}
+
+void TrayRemove()
+{
+    if (!g_trayShown) return;
+    Shell_NotifyIconW(NIM_DELETE, &g_nid);
+    g_trayShown = false;
+}
+
+void TrayNotify(const std::wstring& title, const std::wstring& text)
+{
+    if (!g_trayShown) return;
+    NOTIFYICONDATAW n = g_nid;
+    n.uFlags = NIF_INFO;
+    n.dwInfoFlags = NIIF_INFO | NIIF_RESPECT_QUIET_TIME;
+    wcsncpy_s(n.szInfoTitle, title.c_str(), _TRUNCATE);
+    wcsncpy_s(n.szInfo, text.c_str(), _TRUNCATE);
+    Shell_NotifyIconW(NIM_MODIFY, &n);
+}
+
+void HideToTray()
+{
+    TrayAdd();
+    if (g_trayShown) ShowWindow(g_hwnd, SW_HIDE);
+    else ShowWindow(g_hwnd, SW_MINIMIZE);   // no notification area (Explorer not running): minimize instead
+}
+
+void RestoreFromTray()
+{
+    ShowWindow(g_hwnd, IsIconic(g_hwnd) ? SW_RESTORE : SW_SHOW);
+    SetForegroundWindow(g_hwnd);
+    TrayRemove();
+}
+
+void TrayMenu(POINT at)
+{
+    HMENU m = CreatePopupMenu();
+    if (!m) return;
+    std::wstring status = L"No trainer open";
+    if (g_app && g_app->hasFile()) {
+        const auto* cf = g_app->cheatFile();
+        const std::string name = cf && !cf->game.name.empty() ? cf->game.name : std::string("Trainer");
+        status = Widen(name + (g_app->attached() ? ": attached" : ": not attached"));
+    }
+    AppendMenuW(m, MF_STRING | MF_GRAYED, 0, status.c_str());
+    AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(m, MF_STRING, 1, L"Open Paradox");
+    AppendMenuW(m, MF_STRING, 2, L"Quit Paradox");
+    SetMenuDefaultItem(m, 1, FALSE);
+    SetForegroundWindow(g_hwnd);   // so the menu closes when clicking elsewhere
+    const int cmd = TrackPopupMenu(m, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON, at.x, at.y, 0, g_hwnd, nullptr);
+    DestroyMenu(m);
+    if (cmd == 1) RestoreFromTray();
+    else if (cmd == 2) DestroyWindow(g_hwnd);   // WM_DESTROY ends the loop; cheats are turned off on the way out
+}
+
+// Paradox in the user's own startup list (HKCU Run), started minimized.
+std::string SetStartWithWindows(bool on)
+{
+    HKEY key = nullptr;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Run", 0, KEY_SET_VALUE, &key) != ERROR_SUCCESS)
+        return "the startup list cannot be opened";
+    LONG r = ERROR_SUCCESS;
+    if (on) {
+        wchar_t exe[MAX_PATH * 4];
+        const DWORD n = GetModuleFileNameW(nullptr, exe, static_cast<DWORD>(std::size(exe)));
+        if (n == 0 || n >= std::size(exe)) {
+            RegCloseKey(key);
+            return "the path of Paradox.exe is unknown";
+        }
+        const std::wstring value = L"\"" + std::wstring(exe, n) + L"\" --minimized";
+        r = RegSetValueExW(key, L"Paradox", 0, REG_SZ, reinterpret_cast<const BYTE*>(value.c_str()), static_cast<DWORD>((value.size() + 1) * sizeof(wchar_t)));
+    } else {
+        r = RegDeleteValueW(key, L"Paradox");
+        if (r == ERROR_FILE_NOT_FOUND) r = ERROR_SUCCESS;
+    }
+    RegCloseKey(key);
+    return r == ERROR_SUCCESS ? std::string() : "Windows error " + std::to_string(r);
+}
+
 SIZE MinWindowSize(HWND hwnd)
 {
     const UINT dpi = GetDpiForWindow(hwnd);
@@ -356,8 +461,33 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                                    (GetKeyState(VK_MENU) & 0x8000) != 0);
         return 0;
     }
+    if (msg == WM_APP_TRAY) {
+        switch (LOWORD(lp)) {
+        case NIN_SELECT:
+        case NIN_KEYSELECT:
+        case WM_LBUTTONDBLCLK: RestoreFromTray(); break;
+        case WM_CONTEXTMENU: TrayMenu(POINT{static_cast<short>(LOWORD(wp)), static_cast<short>(HIWORD(wp))}); break;
+        default: break;
+        }
+        return 0;
+    }
+    if (g_taskbarCreated && msg == g_taskbarCreated && g_trayShown) {   // Explorer restarted: put the icon back
+        g_trayShown = false;
+        TrayAdd();
+        return 0;
+    }
     if (ImGui_ImplWin32_WndProcHandler(hwnd, msg, wp, lp)) return 1;
     switch (msg) {
+    case WM_CLOSE:
+        if (g_lib && g_lib->appSettings().closeToTray) {
+            HideToTray();
+            if (!g_trayHintShown) {
+                g_trayHintShown = true;
+                TrayNotify(L"Paradox is still running", L"Cheats that are on and their hotkeys keep working. Quit from this icon's menu.");
+            }
+            return 0;
+        }
+        break;
     case WM_SIZE:
         if (wp != SIZE_MINIMIZED) {
             g_resizeW = LOWORD(lp);
@@ -389,6 +519,10 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     }
     case WM_SYSCOMMAND:
         if ((wp & 0xfff0) == SC_KEYMENU) return 0;   // no Alt menu beep
+        if ((wp & 0xfff0) == SC_MINIMIZE && g_lib && g_lib->appSettings().minimizeToTray) {
+            HideToTray();
+            return 0;
+        }
         break;
     case WM_DESTROY:
         PostQuitMessage(0);
@@ -468,7 +602,7 @@ int RunWindow(const AppArgs& args, const std::filesystem::path& settings)
     wc.hInstance = inst;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     wc.hIcon = LoadIconW(inst, MAKEINTRESOURCEW(1));
-    wc.hbrBackground = CreateSolidBrush(RGB(0x0E, 0x1A, 0x2B));
+    wc.hbrBackground = CreateSolidBrush(RGB(0x13, 0x23, 0x3A));
     wc.lpszClassName = L"ParadoxTrainerWindow";
     RegisterClassExW(&wc);
     g_hwnd = CreateWindowExW(0, wc.lpszClassName, L"Paradox", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1280, 800, nullptr, nullptr, inst, nullptr);
@@ -489,7 +623,7 @@ int RunWindow(const AppArgs& args, const std::filesystem::path& settings)
     }
     const BOOL dark = TRUE;
     DwmSetWindowAttribute(g_hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof(dark));
-    const COLORREF caption = RGB(0x0E, 0x1A, 0x2B);
+    const COLORREF caption = RGB(0x13, 0x23, 0x3A);
     DwmSetWindowAttribute(g_hwnd, 35 /* DWMWA_CAPTION_COLOR */, &caption, sizeof(caption));
 
     Gfx gfx;
@@ -499,8 +633,20 @@ int RunWindow(const AppArgs& args, const std::filesystem::path& settings)
     }
     CreateSwapTarget(gfx);
     DragAcceptFiles(g_hwnd, TRUE);
-    ShowWindow(g_hwnd, SW_SHOWDEFAULT);
-    UpdateWindow(g_hwnd);
+    g_taskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
+    // Window settings are read before the window shows (library mode; a cheat file argument opens
+    // the plain trainer window, which has none of them).
+    paradox::app::AppSettings early;
+    if (args.cheatFile.empty()) paradox::app::loadAppSettings(paradox::app::appSettingsPath(settings), early);
+    if (args.cheatFile.empty() && early.startWithWindows) SetStartWithWindows(true);   // keep the entry on this exe's current path
+    const bool startMin = args.cheatFile.empty() && (args.minimized || early.startMinimized);
+    if (startMin && (early.minimizeToTray || early.closeToTray)) {
+        TrayAdd();
+        if (!g_trayShown) ShowWindow(g_hwnd, SW_SHOWMINNOACTIVE);
+    } else {
+        ShowWindow(g_hwnd, startMin ? SW_SHOWMINNOACTIVE : SW_SHOWDEFAULT);
+        UpdateWindow(g_hwnd);
+    }
 
     SetupImGui(g_dpiScale);
     ImGui_ImplWin32_Init(g_hwnd);
@@ -522,11 +668,20 @@ int RunWindow(const AppArgs& args, const std::filesystem::path& settings)
             pf.loadTexture = [&](const std::filesystem::path& f, bool blurred) { return LoadTexture(gfx.device, f, blurred, textures); };
             pf.launch = [](const paradox::app::LaunchTarget& t) { return ShellOpen(t.target, t.workDir.wstring()); };
             pf.openFolder = [](const std::filesystem::path& f) { return ShellOpen(f.wstring(), {}); };
+            pf.openUrl = [](const std::string& url) {
+                // Only Paradox's own https pages.
+                if (url.rfind("https://thefarawaydev.github.io/", 0) != 0) return std::string("not a Paradox page");
+                return ShellOpen(std::wstring(url.begin(), url.end()), {});
+            };
+            pf.setStartWithWindows = [](bool on) { return SetStartWithWindows(on); };
             lib.emplace(LibraryOptionsFrom(args, settings, false), app, std::move(pf));
+            g_lib = &*lib;
         }
         std::wstring title;
         paradox::app::Splash splash;
-        bool wantSplash = lib && lib->startupAnimation() && !args.noSplash && WindowsAnimationsOn();
+        bool wantSplash = lib && lib->startupAnimation() && !args.noSplash && !startMin && WindowsAnimationsOn();
+        uint64_t noticeSerial = lib ? lib->noticeSerial() : 0;
+        auto lastTick = std::chrono::steady_clock::now();
 
         bool done = false;
         while (!done) {
@@ -537,10 +692,23 @@ int RunWindow(const AppArgs& args, const std::filesystem::path& settings)
                 if (msg.message == WM_QUIT) done = true;
             }
             if (done) break;
-            if (IsIconic(g_hwnd)) {
-                MsgWaitForMultipleObjects(0, nullptr, FALSE, 100, QS_ALLINPUT);
+            if (IsIconic(g_hwnd) || !IsWindowVisible(g_hwnd)) {
+                // Minimized or in the notification area: no frames, but running games and the
+                // trainer's status are still followed twice a second, and messages become
+                // notifications while hidden.
+                MsgWaitForMultipleObjects(0, nullptr, FALSE, 250, QS_ALLINPUT);
+                const auto now = std::chrono::steady_clock::now();
+                if (lib && now - lastTick >= std::chrono::milliseconds(500)) {
+                    lastTick = now;
+                    lib->tick();
+                    if (lib->noticeSerial() != noticeSerial) {
+                        noticeSerial = lib->noticeSerial();
+                        if (g_trayShown) TrayNotify(L"Paradox", Widen(lib->notice()));
+                    }
+                }
                 continue;
             }
+            if (lib) noticeSerial = lib->noticeSerial();   // seen in the window itself
             if (g_resizeW && g_resizeH) {
                 gfx.releaseTarget();
                 gfx.swapChain->ResizeBuffers(0, g_resizeW, g_resizeH, DXGI_FORMAT_UNKNOWN, 0);
@@ -571,9 +739,9 @@ int RunWindow(const AppArgs& args, const std::filesystem::path& settings)
             }
             if (lib) lib->draw();
             else app.draw();
-            if (splash.active() && lib) splash.draw(ImGui::GetTime(), lib->splashStatus());
+            if (splash.active() && lib) splash.draw(ImGui::GetTime(), lib->splashSteps());
             ImGui::Render();
-            const float clear[4] = {0x0E / 255.0f, 0x1A / 255.0f, 0x2B / 255.0f, 1.0f};
+            const float clear[4] = {0x13 / 255.0f, 0x23 / 255.0f, 0x3A / 255.0f, 1.0f};
             gfx.context->OMSetRenderTargets(1, &gfx.rtv, nullptr);
             gfx.context->ClearRenderTargetView(gfx.rtv, clear);
             ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
@@ -603,8 +771,10 @@ int RunWindow(const AppArgs& args, const std::filesystem::path& settings)
             UnhookWindowsHookEx(g_hook);
             g_hook = nullptr;
         }
+        TrayRemove();
         app.close();   // stop the engine: patches restored before the window goes away
         g_app = nullptr;
+        g_lib = nullptr;
         lib.reset();
         for (ID3D11ShaderResourceView* t : textures) t->Release();
     }
@@ -669,9 +839,9 @@ int RunScreenshot(const AppArgs& args, const std::filesystem::path& settings)
             ImGui::NewFrame();
             if (lib) lib->draw();
             else app.draw();
-            if (args.splashAt >= 0 && lib) splash.drawAt(args.splashAt, lib->splashStatus());
+            if (args.splashAt >= 0 && lib) splash.drawAt(args.splashAt, lib->splashSteps());
             ImGui::Render();
-            const float clear[4] = {0x0E / 255.0f, 0x1A / 255.0f, 0x2B / 255.0f, 1.0f};
+            const float clear[4] = {0x13 / 255.0f, 0x23 / 255.0f, 0x3A / 255.0f, 1.0f};
             gfx.context->OMSetRenderTargets(1, &gfx.rtv, nullptr);
             gfx.context->ClearRenderTargetView(gfx.rtv, clear);
             ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());

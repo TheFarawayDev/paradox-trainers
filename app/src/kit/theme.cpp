@@ -16,23 +16,24 @@ constexpr ImVec4 Rgb(uint32_t rgb, float a = 1.0f)
     return ImVec4(((rgb >> 16) & 0xFF) / 255.0f, ((rgb >> 8) & 0xFF) / 255.0f, (rgb & 0xFF) / 255.0f, a);
 }
 
-// Palette: navy, baby blue and gray (the website uses the same tokens). Surfaces sit close to the
-// background so the soft neumorphic shadows (kit widgets) define their shape.
-// Text contrast (WCAG): text on bg 15.1:1, muted on surface 6.1:1, muted on surface2 5.3:1,
-// faint on surface 3.6:1 (hints only), navy on accent 9.8:1.
-constexpr ImVec4 kBg = Rgb(0x0E1A2B);
-constexpr ImVec4 kSurface = Rgb(0x15243A);
-constexpr ImVec4 kSurface2 = Rgb(0x1C2E48);
-constexpr ImVec4 kInset = Rgb(0x0B1524);
-constexpr ImVec4 kBorder = Rgb(0x2A3D58);
-constexpr ImVec4 kRowLine = Rgb(0x1F3049);
-constexpr ImVec4 kText = Rgb(0xE8EEF5);
-constexpr ImVec4 kMuted = Rgb(0x95A3B5);
-constexpr ImVec4 kDim = Rgb(0x6B7A8F);
+// Palette: navy, baby blue, a light sky tint and gray (the website uses the same tokens). A lighter
+// navy than before, so the glass panels and the grid read; surfaces sit close to the background.
+// Text contrast (WCAG): text on bg 14.6:1, muted on surface 7.0:1, muted on surface2 5.9:1,
+// faint on surface 4.0:1 (hints only), navy on accent 9.8:1.
+constexpr ImVec4 kBg = Rgb(0x13233A);
+constexpr ImVec4 kSurface = Rgb(0x1B2E4A);
+constexpr ImVec4 kSurface2 = Rgb(0x253C5E);
+constexpr ImVec4 kInset = Rgb(0x0F1C30);
+constexpr ImVec4 kBorder = Rgb(0x36507A);
+constexpr ImVec4 kRowLine = Rgb(0x27405F);
+constexpr ImVec4 kText = Rgb(0xF1F6FB);
+constexpr ImVec4 kMuted = Rgb(0xA9B8CA);
+constexpr ImVec4 kDim = Rgb(0x7D8EA6);
 constexpr ImVec4 kAccent = Rgb(0x8EC9F2);
 constexpr ImVec4 kAccentHover = Rgb(0xA9D8F7);
 constexpr ImVec4 kAccentPressed = Rgb(0x6FB6EA);
 constexpr ImVec4 kAccentInk = Rgb(0x0E1A2B);
+constexpr ImVec4 kSky = Rgb(0xD4ECFB);     // the light tint: highlights, grid glow, headings on art
 constexpr ImVec4 kGood = Rgb(0x6CC9A0);
 constexpr ImVec4 kWarn = Rgb(0xE8C36A);
 constexpr ImVec4 kBad = Rgb(0xE57A7A);
@@ -124,12 +125,12 @@ void ApplyStyle(float k)
     c[ImGuiCol_TextDisabled] = kDim;
     c[ImGuiCol_WindowBg] = kBg;
     c[ImGuiCol_ChildBg] = none;
-    c[ImGuiCol_PopupBg] = Rgb(0x17283F, 0.98f);
+    c[ImGuiCol_PopupBg] = Rgb(0x1D3150, 0.98f);
     c[ImGuiCol_Border] = kBorder;
     c[ImGuiCol_BorderShadow] = none;
     c[ImGuiCol_FrameBg] = kInset;
-    c[ImGuiCol_FrameBgHovered] = Rgb(0x0D182A);
-    c[ImGuiCol_FrameBgActive] = Rgb(0x0D182A);
+    c[ImGuiCol_FrameBgHovered] = Rgb(0x12213A);
+    c[ImGuiCol_FrameBgActive] = Rgb(0x12213A);
     c[ImGuiCol_TitleBg] = kBg;
     c[ImGuiCol_TitleBgActive] = kBg;
     c[ImGuiCol_TitleBgCollapsed] = kBg;
@@ -142,8 +143,8 @@ void ApplyStyle(float k)
     c[ImGuiCol_SliderGrab] = Rgb(0x95A3B5, 0.75f);
     c[ImGuiCol_SliderGrabActive] = kAccent;
     c[ImGuiCol_Button] = kSurface2;
-    c[ImGuiCol_ButtonHovered] = Rgb(0x223654);
-    c[ImGuiCol_ButtonActive] = Rgb(0x182940);
+    c[ImGuiCol_ButtonHovered] = Rgb(0x2C4669);
+    c[ImGuiCol_ButtonActive] = Rgb(0x1F3352);
     c[ImGuiCol_Header] = Rgb(0x223654);
     c[ImGuiCol_HeaderHovered] = Rgb(0x1C2E48);
     c[ImGuiCol_HeaderActive] = Rgb(0x27405F);
@@ -204,6 +205,7 @@ ImVec4 Text() { return kText; }
 ImVec4 TextMuted() { return kMuted; }
 ImVec4 TextDim() { return kDim; }
 ImVec4 Accent() { return kAccent; }
+ImVec4 Sky() { return kSky; }
 ImVec4 AccentHover() { return kAccentHover; }
 ImVec4 AccentPressed() { return kAccentPressed; }
 ImVec4 AccentInk() { return kAccentInk; }

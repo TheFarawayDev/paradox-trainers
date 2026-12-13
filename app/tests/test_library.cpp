@@ -390,6 +390,34 @@ TEST(library_from_fixtures)
     CHECK_EQ(none.back().entry.id, std::string("quiet-orbit"));
 }
 
+TEST(library_owned_only)
+{
+    const fs::path root = fixtureCopy("owned");
+    Catalog c;
+    REQUIRE(loadCatalog(root / "games" / "catalog.json", c));
+    const auto games = buildLibrary(c, detectInstalled(fixtureSources(root), {}), true);
+    size_t owned = 0;
+    for (const LibraryGame& g : games) {
+        if (!ownedInLibrary(g, false)) {
+            CHECK(!g.installed);
+            continue;
+        }
+        ++owned;
+        CHECK(g.installed);
+    }
+    CHECK(owned > 0);
+    CHECK(owned < games.size());   // the fixture has catalog games that are not installed
+    // Developer mode adds the hidden developer entry, installed or not.
+    const LibraryGame* sandbox = byId(games, "dev-sandbox");
+    REQUIRE(sandbox != nullptr);
+    CHECK(ownedInLibrary(*sandbox, true));
+    CHECK(!ownedInLibrary(*sandbox, false) || sandbox->installed);
+    // Nothing detected: nothing in the grid.
+    const auto none = buildLibrary(c, Detected{}, false);
+    CHECK(std::none_of(none.begin(), none.end(), [](const LibraryGame& g) { return ownedInLibrary(g, false); }));
+    CHECK(trainerCount(c) > 0);
+}
+
 TEST(library_launch_targets)
 {
     const fs::path root = fixtureCopy("launch");

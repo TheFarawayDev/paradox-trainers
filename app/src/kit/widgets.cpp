@@ -275,7 +275,7 @@ void InsetItem()
 void GlassPanel(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius, float alpha, ImDrawFlags corners)
 {
     dl->AddRectFilled(a, b, Col(Alpha(theme::Surface(), alpha)), radius, corners);
-    dl->AddRect(a, b, Col(Alpha(kWhite, 0.08f)), radius, corners);
+    dl->AddRect(a, b, Col(Alpha(theme::Sky(), 0.10f)), radius, corners);
     if (corners == 0 || (corners & ImDrawFlags_RoundCornersTop) == ImDrawFlags_RoundCornersTop) GlassSheen(dl, a, b, radius);
 }
 
@@ -286,7 +286,7 @@ void GlassSheen(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius)
     const float x0 = a.x + radius, x1 = b.x - radius;
     if (x1 <= x0) return;
     const float mid = std::round((x0 + x1) * 0.5f);
-    const ImU32 none = Col(Alpha(kWhite, 0.0f)), lit = Col(Alpha(kWhite, 0.10f));
+    const ImU32 none = Col(Alpha(theme::Sky(), 0.0f)), lit = Col(Alpha(theme::Sky(), 0.22f));
     dl->AddRectFilledMultiColor(ImVec2(x0, y), ImVec2(mid, y + 1.0f), none, lit, lit, none);
     dl->AddRectFilledMultiColor(ImVec2(mid, y), ImVec2(x1, y + 1.0f), lit, none, none, lit);
 }
@@ -304,13 +304,91 @@ void BackdropWash(ImDrawList* dl, ImVec2 a, ImVec2 b)
     dl->AddRectFilledMultiColor(a, b, top, Col(Alpha(theme::Accent(), 0.03f)), none, none);
 }
 
+void PageGrid(ImDrawList* dl, ImVec2 a, ImVec2 b, float cell, ImVec2 glow)
+{
+    if (cell < 4.0f) return;
+    const float reach = std::max(b.x - a.x, b.y - a.y) * 0.75f;
+    const ImVec4 sky = theme::Sky();
+    auto fade = [&](float d) { const float t = std::clamp(1.0f - d / reach, 0.0f, 1.0f); return t * t; };
+    // Lines in segments of one cell, so each piece can take its own strength.
+    const float x0 = a.x + std::fmod(glow.x - a.x, cell) - cell, y0 = a.y + std::fmod(glow.y - a.y, cell) - cell;
+    for (float x = x0; x <= b.x; x += cell) {
+        if (x < a.x) continue;
+        for (float y = y0; y < b.y; y += cell) {
+            const float ya = std::max(y, a.y), yb = std::min(y + cell, b.y);
+            if (yb <= ya) continue;
+            const float k = fade(std::hypot(x - glow.x, (ya + yb) * 0.5f - glow.y));
+            if (k <= 0.01f) continue;
+            dl->AddLine(ImVec2(std::round(x) + 0.5f, ya), ImVec2(std::round(x) + 0.5f, yb), Col(Alpha(sky, 0.055f * k)));
+        }
+    }
+    for (float y = y0; y <= b.y; y += cell) {
+        if (y < a.y) continue;
+        for (float x = x0; x < b.x; x += cell) {
+            const float xa = std::max(x, a.x), xb = std::min(x + cell, b.x);
+            if (xb <= xa) continue;
+            const float k = fade(std::hypot((xa + xb) * 0.5f - glow.x, y - glow.y));
+            if (k <= 0.01f) continue;
+            dl->AddLine(ImVec2(xa, std::round(y) + 0.5f), ImVec2(xb, std::round(y) + 0.5f), Col(Alpha(sky, 0.055f * k)));
+            const float kd = fade(std::hypot(x - glow.x, y - glow.y) * 1.6f);
+            if (kd > 0.05f && x >= a.x) dl->AddRectFilled(ImVec2(std::round(x) - 0.5f, std::round(y) - 0.5f), ImVec2(std::round(x) + 1.5f, std::round(y) + 1.5f),
+                                                          Col(Alpha(sky, 0.22f * kd)));
+        }
+    }
+}
+
+void RadialGlow(ImDrawList* dl, ImVec2 c, float radius, ImU32 inner, ImU32 outer, int segments)
+{
+    if (radius <= 0.0f || segments < 8) return;
+    const ImVec2 uv = ImGui::GetFontTexUvWhitePixel();
+    // Two rings of vertices (centre, middle at 45 %, edge) so the falloff is soft, not linear.
+    ImVec4 ci = ImGui::ColorConvertU32ToFloat4(inner), co = ImGui::ColorConvertU32ToFloat4(outer);
+    const ImU32 mid = ImGui::ColorConvertFloat4ToU32(ImVec4(ci.x + (co.x - ci.x) * 0.7f, ci.y + (co.y - ci.y) * 0.7f, ci.z + (co.z - ci.z) * 0.7f,
+                                                            ci.w + (co.w - ci.w) * 0.7f));
+    const int vtx = 1 + segments * 2, idx = segments * 3 + segments * 6;
+    dl->PrimReserve(idx, vtx);
+    const ImDrawIdx base = static_cast<ImDrawIdx>(dl->_VtxCurrentIdx);
+    dl->PrimWriteVtx(c, uv, inner);
+    for (int i = 0; i < segments; ++i) {
+        const float a = static_cast<float>(i) / static_cast<float>(segments) * 6.2831853f;
+        const float cs = std::cos(a), sn = std::sin(a);
+        dl->PrimWriteVtx(ImVec2(c.x + cs * radius * 0.45f, c.y + sn * radius * 0.45f), uv, mid);
+        dl->PrimWriteVtx(ImVec2(c.x + cs * radius, c.y + sn * radius), uv, outer);
+    }
+    for (int i = 0; i < segments; ++i) {
+        const int j = (i + 1) % segments;
+        const ImDrawIdx m0 = static_cast<ImDrawIdx>(base + 1 + i * 2), e0 = static_cast<ImDrawIdx>(m0 + 1);
+        const ImDrawIdx m1 = static_cast<ImDrawIdx>(base + 1 + j * 2), e1 = static_cast<ImDrawIdx>(m1 + 1);
+        dl->PrimWriteIdx(base);
+        dl->PrimWriteIdx(m0);
+        dl->PrimWriteIdx(m1);
+        dl->PrimWriteIdx(m0);
+        dl->PrimWriteIdx(e0);
+        dl->PrimWriteIdx(e1);
+        dl->PrimWriteIdx(m0);
+        dl->PrimWriteIdx(e1);
+        dl->PrimWriteIdx(m1);
+    }
+}
+
+void GridField(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius, float cell)
+{
+    InsetField(dl, a, b, radius);
+    dl->PushClipRect(ImVec2(a.x + 1, a.y + 1), ImVec2(b.x - 1, b.y - 1), true);
+    const ImU32 line = Col(Alpha(theme::Sky(), 0.10f));
+    for (float x = a.x + cell; x < b.x; x += cell) dl->AddLine(ImVec2(std::round(x) + 0.5f, a.y), ImVec2(std::round(x) + 0.5f, b.y), line);
+    for (float y = a.y + cell; y < b.y; y += cell) dl->AddLine(ImVec2(a.x, std::round(y) + 0.5f), ImVec2(b.x, std::round(y) + 0.5f), line);
+    dl->PopClipRect();
+    dl->AddRect(a, b, Col(Alpha(theme::Accent(), 0.25f)), radius);
+}
+
 // ------------------------------------------------------------------ structure
 bool BeginCard(const char* id, ImVec2 size)
 {
     ImGuiChildFlags flags = ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding;
     if (size.y == 0.0f) flags |= ImGuiChildFlags_AutoResizeY;
     ImGui::PushStyleColor(ImGuiCol_ChildBg, Alpha(theme::Surface(), 0.68f));
-    ImGui::PushStyleColor(ImGuiCol_Border, Alpha(kWhite, 0.08f));
+    ImGui::PushStyleColor(ImGuiCol_Border, Alpha(theme::Sky(), 0.10f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(Pad(), Pad()));
     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, RadiusCard());
     ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 1.0f);

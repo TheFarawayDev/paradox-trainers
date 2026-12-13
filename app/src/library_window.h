@@ -36,6 +36,10 @@ struct LibraryPlatform {
     // Starts a game or opens a folder; returns "" or an error message.
     std::function<std::string(const LaunchTarget&)> launch;
     std::function<std::string(const std::filesystem::path& folder)> openFolder;
+    // Opens one of Paradox's own web pages (the supported games list) in the browser.
+    std::function<std::string(const std::string& url)> openUrl;
+    // Adds or removes Paradox in Windows' startup list (HKCU Run); returns "" or an error.
+    std::function<std::string(bool on)> setStartWithWindows;
 };
 
 struct LibraryOptions {
@@ -50,6 +54,8 @@ struct LibraryOptions {
     unsigned processPollMs = 2000;
     bool elevated = false;                 // Paradox runs as administrator (for the setup check)
 };
+
+inline constexpr const char* kSupportedGamesUrl = "https://thefarawaydev.github.io/paradox-trainers/games.html";
 
 class LibraryWindow {
 public:
@@ -70,7 +76,15 @@ public:
 
     // Startup animation: whether the user wants it, and the line it shows under the trace.
     bool startupAnimation() const { return settings_.startupAnimation; }
-    std::string splashStatus() const;
+    std::vector<std::string> splashSteps() const;   // the startup animation's checklist
+    const AppSettings& appSettings() const { return settings_; }
+    // Work that must go on while the window is hidden in the notification area: running games
+    // (auto-open) and the trainer's status (Remember cheats).
+    void tick();
+    // The last message shown (toast) and a number that changes with each one, so main.cpp can
+    // repeat it as a notification while the window is hidden.
+    uint64_t noticeSerial() const { return noticeSerial_; }
+    const std::string& notice() const { return toast_; }
 
     // "Add game": main.cpp shows the exe picker after the frame and calls addGame.
     bool takeAddGameRequest();
@@ -97,6 +111,7 @@ private:
     void drawAnswer(const Answer& a, size_t index, float width);
     void drawFindings(const std::vector<Finding>& findings, float width);
     void drawRunningBand(float width);
+    void drawNoGames(float width);
     void drawQuickStart(float width);
     void drawSettingToggle(const char* id, const char* title, const std::string& desc, bool on, bool disabled, const std::function<void()>& flip);
     void drawPageTitle(const char* title, const std::string& sub);
@@ -132,6 +147,10 @@ private:
     bool addGameRequested_ = false;
     std::string toast_;
     double toastUntil_ = 0;
+    std::string noticeSeen_;
+    double noticeSeenUntil_ = 0;
+    uint64_t noticeSerial_ = 0;
+    void bumpNotice();
     std::map<std::pair<std::wstring, bool>, std::optional<Texture>> textures_;
     std::optional<std::string> imguiLicense_;   // <exe dir>\licenses\imgui.txt, read on first view
     // Running games.

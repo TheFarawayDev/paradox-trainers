@@ -40,6 +40,7 @@ struct AppArgs {
     std::string ask;              // harness: a question for the Help page
     double splashAt = -1;         // harness: draw the startup animation at this time (seconds)
     bool noSplash = false;        // window: skip the startup animation
+    bool minimized = false;       // window: start minimized (the Windows startup entry passes it)
     // render harness
     std::wstring screenshot;      // output PNG; empty = normal window
     int width = 1280, height = 800;   // logical size (multiplied by scale)

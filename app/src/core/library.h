@@ -72,6 +72,13 @@ struct LibraryGame {
 // catalog entry. Sorted with sortLibrary.
 std::vector<LibraryGame> buildLibrary(const Catalog& catalog, const Detected& found, bool dev);
 
+// The Library grid shows only games the user has: installed ones (found in a store or added by
+// hand) and, in developer mode, the hidden developer entries (the test target). Games Paradox has a
+// trainer for but that are not installed stay out of the grid; the website lists them.
+bool ownedInLibrary(const LibraryGame& g, bool dev);
+// How many visible catalog games have a trainer Paradox can run or link to (for the empty state).
+size_t trainerCount(const Catalog& catalog);
+
 // Installed first, then games with a trainer, then by name (case-insensitive).
 void sortLibrary(std::vector<LibraryGame>& games);
 // Case-insensitive match on the name, id or process; an empty query matches everything.
@@ -107,6 +114,12 @@ struct AppSettings {
     bool dev = false;
     bool autoOpenTrainer = true;
     bool startupAnimation = true;
+    // Window: hide to the notification area on minimize / on close (Paradox keeps running, cheats
+    // and hotkeys keep working), start with Windows (the Run key), start minimized.
+    bool minimizeToTray = false;
+    bool closeToTray = false;
+    bool startWithWindows = false;
+    bool startMinimized = false;
     std::vector<std::string> tipsSeen;
     bool tipSeen(const std::string& gameId) const;
     std::vector<std::pair<std::string, std::string>> other;   // other [app] keys, verbatim

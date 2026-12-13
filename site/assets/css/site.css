@@ -3,18 +3,22 @@
    (raised and inset shadows on surfaces close to the background); the header and the hero product
    view carry a little glass. 4px grid. Weights 400, 500 and 600 (strong text only). */
 :root {
-  --bg: #0E1A2B; --bg-lift: #13233A; --bg-deep: #0B1524;
-  --surface: #15243A; --surface2: #1C2E48; --border: #2A3D58; --line: rgba(232, 238, 245, 0.08);
-  --text: #E8EEF5; --muted: #95A3B5; --faint: #6B7A8F;
-  --accent: #8EC9F2; --accent-hover: #A9D8F7; --accent-pressed: #6FB6EA; --on-accent: #0E1A2B;
+  --bg: #13233A; --bg-lift: #1C3150; --bg-deep: #0F1C30;
+  --surface: #1B2E4A; --surface2: #253C5E; --border: #36507A; --line: rgba(212, 236, 251, 0.10);
+  --text: #F1F6FB; --muted: #A9B8CA; --faint: #7D8EA6;
+  --accent: #8EC9F2; --accent-hover: #A9D8F7; --accent-pressed: #6FB6EA; --on-accent: #0F1C30;
+  --sky: #D4ECFB;
   --good: #6CC9A0; --warn: #E8C36A; --bad: #E57A7A; --info: #8EC9F2;
 
-  --edge: 1px solid rgba(255, 255, 255, 0.05);
-  --raise: -4px -4px 10px rgba(255, 255, 255, 0.03), 6px 6px 14px rgba(3, 8, 16, 0.5);
-  --raise-sm: -2px -2px 6px rgba(255, 255, 255, 0.025), 3px 3px 8px rgba(3, 8, 16, 0.45);
-  --inset: inset -3px -3px 8px rgba(255, 255, 255, 0.025), inset 4px 4px 10px rgba(3, 8, 16, 0.45);
-  --inset-sm: inset -2px -2px 5px rgba(255, 255, 255, 0.02), inset 2px 2px 6px rgba(3, 8, 16, 0.4);
-  --glass-bg: rgba(21, 36, 58, 0.55); --glass-border: 1px solid rgba(255, 255, 255, 0.08); --glass-blur: blur(14px) saturate(120%);
+  --edge: 1px solid rgba(212, 236, 251, 0.10);
+  --raise: 0 1px 0 rgba(212, 236, 251, 0.06) inset, 0 10px 28px rgba(5, 12, 24, 0.35);
+  --raise-sm: 0 1px 0 rgba(212, 236, 251, 0.06) inset, 0 4px 12px rgba(5, 12, 24, 0.3);
+  --inset: inset 0 2px 6px rgba(5, 12, 24, 0.45), inset 0 0 0 1px rgba(212, 236, 251, 0.06);
+  --inset-sm: inset 0 1px 4px rgba(5, 12, 24, 0.4), inset 0 0 0 1px rgba(212, 236, 251, 0.05);
+  --glass-bg: rgba(27, 46, 74, 0.62); --glass-border: 1px solid rgba(212, 236, 251, 0.12); --glass-blur: blur(16px) saturate(130%);
+  /* The grid of the app (32px cells), faded out from a lit corner. */
+  --grid-line: rgba(212, 236, 251, 0.055);
+  --grid: linear-gradient(var(--grid-line) 1px, transparent 1px) 0 0 / 32px 32px, linear-gradient(90deg, var(--grid-line) 1px, transparent 1px) 0 0 / 32px 32px;
 
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s8: 32px; --s10: 40px; --s12: 48px; --s16: 64px; --s20: 80px; --s24: 96px;
   --ctl: 32px; --ctl-lg: 44px; --rs: 4px; --r: 8px; --rl: 12px; --rw: 16px;
@@ -31,7 +35,12 @@ body {
   margin: 0; min-height: 100vh; display: flex; flex-direction: column;
   background: var(--bg); color: var(--text); font: 400 15px/24px var(--font);
 }
-main { flex: 1 0 auto; }
+main { flex: 1 0 auto; position: relative; isolation: isolate; }
+/* The page grid: the app's 32px grid, lit from the top right and fading out. */
+main::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 1400px; z-index: -1; pointer-events: none; background: var(--grid);
+  -webkit-mask-image: radial-gradient(ellipse 70% 60% at 85% 0%, #000 0%, rgba(0, 0, 0, 0.35) 55%, transparent 100%);
+  mask-image: radial-gradient(ellipse 70% 60% at 85% 0%, #000 0%, rgba(0, 0, 0, 0.35) 55%, transparent 100%); }
+.section:nth-of-type(even) { background: linear-gradient(180deg, rgba(212, 236, 251, 0.025), rgba(212, 236, 251, 0) 60%); border-top: 1px solid var(--line); }
 img { max-width: 100%; height: auto; display: block; }
 a { color: var(--accent); text-decoration: none; transition: color var(--t) var(--ease); }
 a:hover { color: var(--accent-hover); text-decoration: underline; text-underline-offset: 3px; }
@@ -56,7 +65,7 @@ p { margin: 0; }
 .ico { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 
 /* ---------- header (glass) ---------- */
-.site-header { position: sticky; top: 0; z-index: 5; background: rgba(14, 26, 43, 0.97); border-bottom: var(--glass-border); }
+.site-header { position: sticky; top: 0; z-index: 5; background: rgba(19, 35, 58, 0.97); border-bottom: var(--glass-border); }
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .site-header { background: var(--glass-bg); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
 }
@@ -96,7 +105,8 @@ p { margin: 0; }
 
 /* ---------- raised surfaces ---------- */
 .card, .panel, .steps li, .faq details, .game, .games-mini li, .note, .readout {
-  background: var(--surface); border: var(--edge); box-shadow: var(--raise);
+  background: linear-gradient(180deg, rgba(212, 236, 251, 0.045), rgba(212, 236, 251, 0) 40%), var(--surface);
+  border: var(--edge); box-shadow: var(--raise);
 }
 
 /* ---------- sections ---------- */
@@ -110,7 +120,7 @@ p { margin: 0; }
 .page-head .lead { margin-top: var(--s3); }
 
 /* ---------- hero ---------- */
-.hero { padding: var(--s24) 0 var(--s16); background: radial-gradient(ellipse 60% 80% at 74% 30%, var(--bg-lift) 0%, var(--bg) 72%); }
+.hero { position: relative; padding: var(--s24) 0 var(--s16); background: radial-gradient(ellipse 60% 80% at 74% 30%, var(--bg-lift) 0%, rgba(19, 35, 58, 0) 72%); }
 .hero-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: var(--s12); align-items: start; }
 .hero-copy { padding-top: var(--s8); }
 .hero h1 { font-size: 52px; line-height: 56px; letter-spacing: -0.02em; max-width: 480px; }
@@ -118,7 +128,7 @@ p { margin: 0; }
 .hero .btn-row { margin-top: var(--s8); }
 .hero-meta { margin-top: var(--s4); color: var(--muted); font-size: 13px; line-height: 20px; display: flex; align-items: center; gap: var(--s2); min-height: 20px; }
 .hero-view { display: grid; gap: var(--s4); justify-items: end; min-width: 0; }
-.glass { width: 100%; padding: var(--s2); border-radius: var(--rw); background: rgba(21, 36, 58, 0.92); border: var(--glass-border); box-shadow: 0 16px 40px rgba(3, 8, 16, 0.4); }
+.glass { width: 100%; padding: var(--s2); border-radius: var(--rw); background: rgba(27, 46, 74, 0.92); border: var(--glass-border); box-shadow: 0 16px 40px rgba(3, 8, 16, 0.4); }
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .glass { background: var(--glass-bg); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
 }
@@ -147,7 +157,7 @@ p { margin: 0; }
 .shot a:hover { text-decoration: none; }
 .frame { background: var(--surface); border: var(--edge); border-radius: var(--rl); overflow: hidden; box-shadow: var(--raise); transition: border-color var(--t) var(--ease); }
 .frame img { width: 100%; }
-.shot a:hover .frame { border-color: rgba(142, 201, 242, 0.25); }
+.shot a:hover .frame { border-color: rgba(142, 201, 242, 0.35); }
 .shot figcaption { margin-top: var(--s3); font-size: 14px; line-height: 20px; color: var(--muted); }
 .shot figcaption b { font-weight: 500; color: var(--text); }
 
@@ -284,7 +294,7 @@ pre.cmd { margin: var(--s2) 0 0; padding: var(--s3) var(--s4); background: var(-
 .notfound .btn-row { justify-content: center; margin-top: var(--s8); }
 
 /* ---------- footer ---------- */
-.site-footer { margin-top: var(--s16); border-top: 1px solid var(--line); background: var(--bg-deep); font-size: 13px; line-height: 20px; color: var(--muted); }
+.site-footer { margin-top: var(--s16); border-top: 1px solid var(--line); background: var(--grid), var(--bg-deep); font-size: 13px; line-height: 20px; color: var(--muted); }
 .footer-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s4) var(--s8); padding: var(--s8) 0; }
 .footer-brand { display: flex; align-items: center; gap: var(--s3); color: var(--text); font-size: 14px; }
 .footer-brand .brand-mark { width: 24px; height: 24px; border-radius: 6px; }

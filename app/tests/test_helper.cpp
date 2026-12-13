@@ -439,4 +439,31 @@ TEST(args_help_running_splash)
     CHECK(!parseArgs({L"--splash", L"soon"}).error.empty());
     CHECK(!parseArgs({L"--splash", L"11"}).error.empty());
     CHECK(parseArgs({}).splashAt < 0);
+    CHECK(parseArgs({L"--minimized"}).minimized);
+    CHECK(!parseArgs({}).minimized);
+}
+
+TEST(app_settings_window_keys)
+{
+    const fs::path dir = test::workDir() / "helper" / "settings-window";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    const fs::path file = appSettingsPath(dir);
+    AppSettings s;
+    REQUIRE(loadAppSettings(file, s));
+    CHECK(!s.minimizeToTray);
+    CHECK(!s.closeToTray);
+    CHECK(!s.startWithWindows);
+    CHECK(!s.startMinimized);
+    s.minimizeToTray = true;
+    s.closeToTray = true;
+    s.startMinimized = true;
+    REQUIRE(saveAppSettings(file, s));
+    AppSettings back;
+    REQUIRE(loadAppSettings(file, back));
+    CHECK(back.minimizeToTray);
+    CHECK(back.closeToTray);
+    CHECK(!back.startWithWindows);
+    CHECK(back.startMinimized);
+    CHECK(back.other.empty());
 }
