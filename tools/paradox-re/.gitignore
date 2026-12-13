@@ -1,0 +1,14 @@
+# Paradox RE build outputs and scratch data
+.work/
+sessions/
+__pycache__/
+*.pyc
+*.obj
+*.exe
+*.dll
+*.pdb
+*.lib
+*.exp
+*.ilk
+*.tmp
+*.old-*

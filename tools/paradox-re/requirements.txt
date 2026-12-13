@@ -1,0 +1,4 @@
+# Paradox RE runtime dependencies (Python 3.12, Windows x64). numpy is deliberately not used.
+# Install: python -m pip install -r requirements.txt
+capstone>=5.0,<6
+pefile>=2023.2.7

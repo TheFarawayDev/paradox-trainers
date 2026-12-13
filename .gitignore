@@ -1,0 +1,22 @@
+# Build output and scratch data
+build/
+build_*/
+.work/
+.research/
+sessions/
+__pycache__/
+*.pyc
+*.obj
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.exe
+*.dll
+*.idx
+
+# Editors and local settings
+.vs/
+.vscode/
+.claude/
+*.user

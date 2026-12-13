@@ -1,0 +1,34 @@
+# Paradox Trainers
+
+Free trainers and multiplayer-safe game tools by thefarawaydev.
+
+Each game has its own folder. Tools shared across all games live in `tools/`.
+
+## Games
+
+| Folder | Game | Status |
+|---|---|---|
+| [supremeruler2030](supremeruler2030/) | Supreme Ruler 2030 (Steam, v12.1) | 1.1.0. Trainer menu in the game, with multiplayer sync guard |
+
+## Tools
+
+| Folder | What it does |
+|---|---|
+| [tools/paradox-re](tools/paradox-re/) | Finds game values and builds signatures for them: value scanner, pointer scanner, access tracer, signature maker, a guided `find` wizard, and `update` to re-find signatures after a game patch |
+
+## Building
+
+- **Supreme Ruler 2030:** needs Visual Studio 2022 Build Tools (C++ desktop workload) and CMake. Run `build.ps1 -Config Release` in `supremeruler2030/`. See its README for details.
+- **Paradox RE:** needs Python 3.12+. Run `pip install -r requirements.txt` in `tools/paradox-re/`. Its optional native accelerator builds with `native/build.bat`; without it, the tool falls back to pure Python.
+
+## Layout
+
+```
+paradox-trainers/
+  supremeruler2030/   one folder per game
+  tools/              shared tools (paradox-re)
+```
+
+## Notice
+
+These tools are for single-player use and for multiplayer sessions where every player agrees to use them. They are not affiliated with or endorsed by any game publisher.

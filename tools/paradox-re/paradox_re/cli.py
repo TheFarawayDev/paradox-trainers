@@ -1,0 +1,516 @@
+"""Paradox RE command line:  python -P -m paradox_re <command> [options]   (or paradox-re.cmd)
+
+Commands (paradox-re <command> --help documents each one):
+
+  find       guided wizard: from a number on screen to a verified sigs.ini entry
+  ps         list processes (with --profile: the game's)        modules / regions   process layout
+  scan       value scanner: first/next/list/write/freeze/watch/undo/save/load (sessions)
+  pointers   pointer paths: map/find/rescan/resolve/dissect      (alias of 'ptr')
+  access     find the code that writes / reads / executes an address (hardware breakpoints)
+  sig        signatures: make/global/function/string/verify against an exe on disk
+  update     after a game patch: re-find broken signatures (old exe, new exe, sigs.ini)
+  read / write / pe / sigs / doctor / profiles   utilities
+
+Low-level equivalents kept for scripts: 'sigmake' (sig) and 'refind' (update).
+
+--profile NAME (anywhere on the command line, or PARADOX_RE_PROFILE) loads paradox_re/profiles/
+NAME.toml: its process becomes the default -p target and its exe / sigs paths the defaults of
+find, sig and update.
+"""
+from __future__ import annotations
+
+import argparse
+import importlib
+import os
+import sys
+
+from . import __version__
+from .util import (ParadoxError, fmt_addr, fmt_hex, fmt_size, hexdump, parse_int, print_kv, print_table,
+                   run_main, warn)
+
+# Feature modules that plug in their own commands (register_commands(subparsers)), in help order.
+FEATURE_MODULES = ("wizard", "scan", "pointers", "access", "sigmaker", "updater")
+
+
+# ================================================================== profile handling
+def split_profile(argv: list[str]) -> tuple[list[str], str | None]:
+    """Remove '--profile NAME' / '--profile=NAME' from anywhere in argv (so it works before and
+    after the command name). Returns (remaining argv, profile spec or None)."""
+    out, spec = [], None
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        if a == "--":
+            out.extend(argv[i:])
+            break
+        if a == "--profile":
+            if i + 1 >= len(argv):
+                raise ParadoxError("--profile needs a name")
+            spec = argv[i + 1]
+            i += 2
+            continue
+        if a.startswith("--profile="):
+            spec = a.split("=", 1)[1]
+            i += 1
+            continue
+        out.append(a)
+        i += 1
+    return out, spec
+
+
+def _profile():
+    from . import profiles
+    return profiles.active()
+
+
+def _profile_path(attr: str, what: str) -> str:
+    """A path from the active profile, or a usage error naming the option to pass instead."""
+    prof = _profile()
+    v = getattr(prof, attr, None) if prof else None
+    if not v:
+        raise ParadoxError("no %s given and no --profile with one" % what)
+    return v
+
+
+# ================================================================== built-in commands
+def cmd_ps(args) -> int:
+    from .process import list_processes
+    procs = list_processes()
+    flt = args.filter
+    prof = _profile()
+    if not flt and prof is not None and prof.process:
+        flt = prof.process
+    if flt:
+        f = flt.lower()
+        procs = [p for p in procs if f in p.name.lower() or f == str(p.pid)]
+    procs.sort(key=lambda p: (p.name.lower(), p.pid))
+    print_table(["PID", "PPID", "THREADS", "NAME"],
+                [(p.pid, p.ppid, p.threads, p.name) for p in procs], align="rrrl")
+    if args.modules:
+        from .process import Process
+        for info in procs:
+            print()
+            print("%s (pid %d)" % (info.name, info.pid))
+            try:
+                with Process.open(info.pid) as p:
+                    print_table(["BASE", "SIZE", "NAME", "PATH"],
+                                [(fmt_addr(m.base), fmt_hex(m.size), m.name, m.path) for m in p.modules()],
+                                align="lrll", indent=2)
+            except ParadoxError as e:
+                print("  (%s)" % e)
+    return 0
+
+
+def cmd_modules(args) -> int:
+    from .process import open_from_args
+    with open_from_args(args) as p:
+        mods = p.modules()
+        if args.filter:
+            mods = [m for m in mods if args.filter.lower() in m.name.lower()]
+        print_table(["BASE", "SIZE", "NAME", "PATH"],
+                    [(fmt_addr(m.base), fmt_hex(m.size), m.name, m.path) for m in mods], align="lrll")
+    return 0
+
+
+def cmd_regions(args) -> int:
+    from . import winapi as w
+    from .process import open_from_args
+    types = None
+    if args.type:
+        types = [{"image": w.MEM_IMAGE, "private": w.MEM_PRIVATE, "mapped": w.MEM_MAPPED}[args.type]]
+    with open_from_args(args) as p:
+        start, end = 0, w.USER_SPACE_END
+        if args.module:
+            m = p.module(args.module)
+            if m is None:
+                raise ParadoxError("no module %s in %s" % (args.module, p.name))
+            start, end = m.base, m.end
+        rows, total = [], 0
+        for r in p.regions(start, end, writable=True if args.writable else None,
+                           executable=True if args.executable else None, types=types):
+            mod = p.module_at(r.base)
+            rows.append((fmt_addr(r.base), fmt_addr(r.end), fmt_hex(r.size), r.protection, r.type_name,
+                         mod.name if mod else ""))
+            total += r.size
+        print_table(["START", "END", "SIZE", "PROT", "TYPE", "MODULE"], rows, align="llrlll")
+        print("%d regions, %s" % (len(rows), fmt_size(total)))
+    return 0
+
+
+def cmd_read(args) -> int:
+    from .process import open_from_args
+    from .types import ValueType
+    with open_from_args(args) as p:
+        addr = p.eval_address(args.address)
+        if args.type is None:
+            data = p.read(addr, args.count or 64)
+            print(hexdump(data, addr))
+            return 0
+        vt = ValueType.parse_name(args.type)
+        n = args.count or 1
+        vals = p.read_values(addr, vt, n)
+        rows = [(fmt_addr(addr + i * vt.size), p.symbolize(addr + i * vt.size), vt.short,
+                 vt.format(v, hex=args.hex)) for i, v in enumerate(vals)]
+        print_table(["ADDRESS", "SYMBOL", "TYPE", "VALUE"], rows, align="lllr")
+    return 0
+
+
+def cmd_write(args) -> int:
+    from .process import open_from_args
+    from .types import ValueType
+    vt = ValueType.parse_name(args.type)
+    try:
+        value = vt.parse(args.value)
+    except ValueError as e:
+        raise ParadoxError("bad %s value %r: %s" % (vt.short, args.value, e)) from None
+    with open_from_args(args, write=True) as p:
+        addr = p.eval_address(args.address)
+        old = p.read_value(addr, vt)
+        p.write_value(addr, vt, value)
+        new = p.read_value(addr, vt)
+        print_kv([("address", "%s (%s)" % (fmt_addr(addr), p.symbolize(addr))), ("type", vt.short),
+                  ("old", vt.format(old)), ("new", vt.format(new))])
+    return 0
+
+
+def cmd_pe(args) -> int:
+    from .pe import PEImage
+    img = PEImage.from_file(args.exe or _profile_path("exe", "EXE"))
+    tb, te = img.text()
+    print_kv([("file", img.path), ("image base", fmt_hex(img.image_base)),
+              ("size of image", fmt_hex(img.size_of_image)), ("timestamp", "0x%08X" % img.timestamp),
+              ("entry", fmt_hex(img.entry_rva)), ("scan range", "%s..%s (.text)" % (fmt_hex(tb), fmt_hex(te))),
+              ("functions", len(img.functions()))])
+    print()
+    print_table(["NAME", "RVA", "VSIZE", "RAW", "RSIZE", "FLAGS"],
+                [(s.name, fmt_hex(s.va), fmt_hex(s.vsize), fmt_hex(s.raw_ptr), fmt_hex(s.rsize),
+                  ("r" if s.chars & 0x40000000 else "-") + ("w" if s.writable else "-")
+                  + ("x" if s.executable else "-")) for s in img.sections], align="lrrrrl")
+    return 0
+
+
+def cmd_sigs(args) -> int:
+    from .sigsfile import SigsFile
+    sf = SigsFile.load(args.sigs or _profile_path("sigs", "SIGS file"))
+    for w_ in sf.warnings:
+        warn(w_)
+    entries = [e for e in sf if not args.name or args.name.lower() in e.name.lower()]
+    if not args.exe:
+        print_table(["NAME", "GROUP", "KIND", "REQ", "RESOLVE", "PATTERN"],
+                    [(e.name, e.group, e.kind, "1" if e.required else "0", e.resolve,
+                      e.pattern if len(e.pattern) <= 60 else e.pattern[:57] + "...") for e in entries])
+        print("%d signatures" % len(entries))
+        return 0
+    from .pe import PEImage
+    from .sigdsl import resolve_entry
+    img = PEImage.from_file(args.exe)
+    rows, bad = [], 0
+    for e in entries:
+        r = resolve_entry(e, img)
+        if not r.ok and r.status != "Deferred":
+            bad += 1
+        if e.is_value:
+            res = fmt_hex(r.result) if r.ok else ""
+        else:
+            res = ("rva " + fmt_hex(r.result)) if r.result else ""
+        rows.append((e.name, e.kind, r.status, r.matches, fmt_hex(r.match) if r.match else "", res, r.error))
+    print_table(["NAME", "KIND", "STATUS", "HITS", "MATCH RVA", "RESULT", "NOTE"], rows, align="lllrlll")
+    print("%d signatures, %d failed" % (len(rows), bad))
+    return 1 if bad else 0
+
+
+def cmd_doctor(args) -> int:
+    from . import native, profiles
+    rows = [("paradox_re", __version__), ("python", sys.version.split()[0]), ("executable", sys.executable)]
+    for mod in ("capstone", "pefile"):
+        try:
+            m = importlib.import_module(mod)
+            rows.append((mod, getattr(m, "__version__", "installed")))
+        except ImportError:
+            rows.append((mod, "MISSING"))
+    rows.append(("native", native.info().split(": ", 1)[1]))
+    for name in FEATURE_MODULES:
+        rows.append(("module " + name, "present" if _feature(name) is not None else "not available"))
+    rows.append(("profiles", ", ".join(p.name for p in profiles.list_profiles()) or "-"))
+    prof = profiles.active()
+    if prof is not None:
+        rows.append(("active profile", "%s (exe %s, sigs %s)" % (prof.name, "found" if prof.exe and
+                     os.path.isfile(prof.exe) else "missing", "found" if prof.sigs and os.path.isfile(prof.sigs)
+                     else "missing")))
+    print_kv(rows)
+    return 0
+
+
+def cmd_profiles(args) -> int:
+    from . import profiles
+    if args.name:
+        prof = profiles.load_profile(args.name)
+        print_kv(prof.summary())
+        if prof.notes:
+            print()
+            print(prof.notes)
+        return 0
+    rows = [(p.name, ", ".join(p.aliases), p.title, p.process or "-",
+             "yes" if p.exe and os.path.isfile(p.exe) else "no",
+             "yes" if p.sigs and os.path.isfile(p.sigs) else "no") for p in profiles.list_profiles()]
+    print_table(["NAME", "ALIASES", "TITLE", "PROCESS", "EXE FOUND", "SIGS FOUND"], rows)
+    print("%d profile%s in %s" % (len(rows), "" if len(rows) == 1 else "s", profiles.PROFILES_DIR))
+    return 0
+
+
+# ================================================================== sig / update (profile-aware)
+def _sig_image(args) -> str:
+    return args.image or _profile_path("exe", "-i IMAGE")
+
+
+def cmd_sig(args) -> int:
+    """Dispatch 'sig <sub>' to the signature maker's handlers with profile defaults."""
+    from . import sigmaker
+    args.image = _sig_image(args)
+    if args.sig_command == "verify":
+        args.sigs = args.sigs or _profile_path("sigs", "SIGS file")
+        return sigmaker._cmd_verify(args)
+    if getattr(args, "add", None) == "profile":
+        args.add = _profile_path("sigs", "SIGS file")
+    if args.build is None and _profile() is not None:
+        args.build = _profile().build
+    handler = {"make": sigmaker._cmd_insn, "global": sigmaker._cmd_addr, "function": sigmaker._cmd_func,
+               "string": sigmaker._cmd_string}[args.sig_command]
+    return handler(args)
+
+
+def cmd_update(args) -> int:
+    """Re-find signatures after a game update: OLD exe vs NEW exe, writes the updated sigs.ini and
+    a report."""
+    from .sigmaker import load_image
+    from .sigsfile import SigsFile
+    from .updater import format_report, refind_file, summary
+    new_path = args.new or _profile_path("exe", "NEW exe")
+    sigs_path = args.sigs or _profile_path("sigs", "SIGS file")
+    old = load_image(args.old)
+    new = load_image(new_path)
+    sf = SigsFile.load(sigs_path)
+    for w_ in sf.warnings:
+        warn(w_)
+    if args.in_place and args.output:
+        raise ParadoxError("use either -o or --in-place")
+    out = sigs_path if args.in_place else args.output
+    if out is None:
+        root, ext = os.path.splitext(sigs_path)
+        out = root + ".updated" + (ext or ".ini")
+    report_path = args.report or os.path.splitext(out)[0] + ".report.txt"
+    tty = sys.stderr.isatty()
+
+    def progress(k, n, name):
+        if tty:
+            sys.stderr.write("\r[%d/%d] %-40s" % (k + 1, n, name[:40]))
+            sys.stderr.flush()
+
+    build = args.build if args.build is not None else None
+    results = refind_file(sf, old, new, args.names or None, min_confidence=args.min_confidence,
+                          build=build, progress=progress)
+    if tty:
+        sys.stderr.write("\r" + " " * 60 + "\r")
+    report = format_report(results, notes=True)
+    head = ["Paradox RE update report", "old exe : %s (timestamp %08X)" % (old.path or args.old, old.timestamp),
+            "new exe : %s (timestamp %08X)" % (new.path or new_path, new.timestamp),
+            "sigs    : %s" % sigs_path, "output  : %s" % out, ""]
+    print(format_report(results, notes=args.notes))
+    sf.save(out)
+    with open(report_path, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(head) + report + "\n")
+    s = summary(results)
+    print()
+    print_kv([("updated sigs", out), ("report", report_path),
+              ("result", "%d ok, %d moved, %d repaired, %d FAILED, %d manual"
+               % (s["ok"], s["moved"], s["repaired"], s["FAILED"], s["manual"]))])
+    return 0 if s["FAILED"] == 0 else 1
+
+
+def _add_sig_commands(sub) -> None:
+    from .sigmaker import WANTS
+    p = sub.add_parser("sig", help="make and verify AOB signatures (sigs.ini entries) on an exe on disk",
+                       description="Signature maker. IMAGE (-i) is an exe/dll path or pid:<pid>[:module]; "
+                                   "default: the profile's exe. RVA accepts an RVA, a VA or module+0x...")
+    ss = p.add_subparsers(dest="sig_command", metavar="<subcommand>")
+    ss.required = True
+
+    def common(sp, limit=True):
+        sp.add_argument("-i", "--image", help="exe/dll path or pid:<pid>[:module] (default: profile exe)")
+        sp.add_argument("--name", default="new_sig", help="section name of the printed entry")
+        sp.add_argument("--group", default="", help="group of the printed entry")
+        sp.add_argument("--desc", default=None, help="desc (default: generated with the result tag)")
+        sp.add_argument("--required", action="store_true", help="mark the entry required = 1")
+        sp.add_argument("--build", default=None, help="build label for the desc tag, e.g. v1348")
+        sp.add_argument("--max-len", type=parse_int, default=64, help="longest pattern in bytes (default 64)")
+        sp.add_argument("--robust", action="store_true", help="also wildcard neighbouring struct offsets")
+        sp.add_argument("--add", metavar="SIGS_INI",
+                        help="append the best entry to this sigs.ini ('profile' = the profile's)")
+        sp.add_argument("--replace", action="store_true", help="with --add: replace an existing entry")
+        if limit:
+            sp.add_argument("--limit", type=parse_int, default=10, help="candidates to list (default 10)")
+
+    sp = ss.add_parser("make", help="signature for one instruction (e.g. an RVA from 'access')")
+    sp.add_argument("rva", help="instruction RVA, VA or module+0x...")
+    sp.add_argument("--want", choices=WANTS, default="auto",
+                    help="address (rip/call target), value / disp / imm (operand), code; default auto")
+    sp.add_argument("--back", type=parse_int, default=8, help="earlier instructions allowed as pattern start")
+    common(sp, limit=False)
+    sp = ss.add_parser("global", help="signatures for a global variable / static address via its code xrefs")
+    sp.add_argument("rva", help="RVA, VA or module+0x... of the global")
+    sp.add_argument("--max-delta", type=parse_int, default=0,
+                    help="also use references up to N bytes below the address (struct fields)")
+    common(sp)
+    sp = ss.add_parser("function", help="signatures for a function start (own bytes or calls to it)")
+    sp.add_argument("rva", help="RVA, VA or module+0x... of the function")
+    common(sp)
+    sp = ss.add_parser("string", help="signatures for the code referencing a string")
+    sp.add_argument("text", help="string text")
+    sp.add_argument("--substring", action="store_true", help="match inside longer strings too")
+    common(sp)
+    sp = ss.add_parser("verify", help="resolve every entry of a sigs.ini against an image")
+    sp.add_argument("sigs", nargs="?", help="sigs.ini (default: the profile's)")
+    sp.add_argument("names", nargs="*", help="only these entries")
+    sp.add_argument("-i", "--image", help="exe/dll path or pid:<pid>[:module] (default: profile exe)")
+    p.set_defaults(func=cmd_sig)
+
+    p = sub.add_parser("update", help="after a game patch: re-find broken signatures and write a new sigs.ini",
+                       description="Resolves every entry on the OLD and the NEW build, repairs the broken "
+                                   "ones and writes the updated sigs.ini (comments kept) plus a report. "
+                                   "NEW and SIGS default to the profile's exe and sigs.")
+    p.add_argument("old", help="the executable the signatures were made for (keep a copy before patching)")
+    p.add_argument("new", nargs="?", help="the updated executable (default: profile exe)")
+    p.add_argument("sigs", nargs="?", help="sigs.ini to update (default: profile sigs)")
+    p.add_argument("--names", nargs="+", help="only these entries")
+    p.add_argument("-o", "--output", help="updated sigs.ini (default: <sigs>.updated.ini)")
+    p.add_argument("--in-place", action="store_true", help="overwrite SIGS")
+    p.add_argument("--report", help="report file (default: next to the output, .report.txt)")
+    p.add_argument("--build", help="new build label: rewrite the '[v... RVA 0x...]' desc tags")
+    p.add_argument("--min-confidence", type=float, default=0.5,
+                   help="minimum confidence to accept a repair (default 0.50)")
+    p.add_argument("--notes", action="store_true", help="also print the notes (always in the report)")
+    p.set_defaults(func=cmd_update)
+
+
+# ================================================================== parser
+def _feature(name: str):
+    try:
+        return importlib.import_module("paradox_re." + name)
+    except ModuleNotFoundError as e:
+        if e.name == "paradox_re." + name:
+            return None
+        raise
+
+
+def build_parser() -> argparse.ArgumentParser:
+    from .process import add_target_argument
+    ap = argparse.ArgumentParser(
+        prog="paradox-re", description="Paradox RE - find and reverse-engineer game values.",
+        epilog="Start with 'paradox-re find --profile <game>' (guided). Every command takes "
+               "--profile NAME; 'paradox-re profiles' lists them.")
+    ap.add_argument("--version", action="version", version="paradox-re " + __version__)
+    ap.add_argument("--profile", metavar="NAME", help="game profile (paradox_re/profiles/NAME.toml)")
+    sub = ap.add_subparsers(dest="command", metavar="<command>")
+    sub.required = True
+
+    reg = {}
+    for name in FEATURE_MODULES:
+        try:
+            mod = _feature(name)
+        except Exception as e:  # a broken feature module must not take the whole CLI down
+            warn("module %s failed to load: %s" % (name, e))
+            continue
+        reg[name] = getattr(mod, "register_commands", None) if mod else None
+
+    if reg.get("wizard"):
+        reg["wizard"](sub)
+
+    p = sub.add_parser("ps", help="list running processes (with --profile: the game's)")
+    p.add_argument("filter", nargs="?", help="substring of the process name, or a pid")
+    p.add_argument("-m", "--modules", action="store_true", help="also list each process's modules")
+    p.set_defaults(func=cmd_ps)
+
+    p = sub.add_parser("modules", help="list the modules of a process")
+    add_target_argument(p)
+    p.add_argument("filter", nargs="?", help="substring of the module name")
+    p.set_defaults(func=cmd_modules)
+
+    p = sub.add_parser("regions", help="list committed readable memory regions")
+    add_target_argument(p)
+    p.add_argument("--writable", action="store_true", help="only writable regions")
+    p.add_argument("--executable", action="store_true", help="only executable regions")
+    p.add_argument("--type", choices=("image", "private", "mapped"), help="only this region type")
+    p.add_argument("--module", help="only regions inside this module")
+    p.set_defaults(func=cmd_regions)
+
+    for name in ("scan", "pointers", "access"):
+        if reg.get(name):
+            reg[name](sub)
+    _add_sig_commands(sub)
+    for name in ("sigmaker", "updater"):
+        if reg.get(name):
+            reg[name](sub)
+
+    p = sub.add_parser("read", help="read memory (hexdump, or typed values)")
+    add_target_argument(p)
+    p.add_argument("address", help="address expression: 0x1234, game.exe+0x10, [game.exe+0x10]+8")
+    p.add_argument("type", nargs="?", help="value type (i8..u64, f32, f64); omit for a hexdump")
+    p.add_argument("-n", "--count", type=lambda s: parse_int(s), help="values (or bytes) to read")
+    p.add_argument("--hex", action="store_true", help="print integers in hex")
+    p.set_defaults(func=cmd_read)
+
+    p = sub.add_parser("write", help="write a typed value")
+    add_target_argument(p)
+    p.add_argument("address", help="address expression")
+    p.add_argument("type", help="value type")
+    p.add_argument("value", help="new value")
+    p.set_defaults(func=cmd_write)
+
+    p = sub.add_parser("pe", help="show PE header and sections of an executable on disk")
+    p.add_argument("exe", nargs="?", help="executable (default: the profile's)")
+    p.set_defaults(func=cmd_pe)
+
+    p = sub.add_parser("sigs", help="list a sigs.ini, or resolve it statically against an executable")
+    p.add_argument("sigs", nargs="?", help="path of the sigs.ini file (default: the profile's)")
+    p.add_argument("--exe", help="resolve every signature against this executable (on disk)")
+    p.add_argument("--name", help="only signatures whose name contains this text")
+    p.set_defaults(func=cmd_sigs)
+
+    p = sub.add_parser("profiles", help="list game profiles, or show one")
+    p.add_argument("name", nargs="?", help="profile to show")
+    p.set_defaults(func=cmd_profiles)
+
+    p = sub.add_parser("doctor", help="show environment and module status")
+    p.set_defaults(func=cmd_doctor)
+    return ap
+
+
+def main(argv=None) -> int:
+    """Parse and run one command. --profile is applied for the duration of the command: the active
+    profile is set and its process becomes the default -p target (PARADOX_RE_PROCESS)."""
+    from . import profiles
+    from .process import TARGET_ENV
+    argv = list(sys.argv[1:] if argv is None else argv)
+    argv, spec = split_profile(argv)
+    spec = spec or os.environ.get(profiles.PROFILE_ENV) or None
+    prof = profiles.load_profile(spec) if spec else None
+    saved_env = os.environ.get(TARGET_ENV)
+    try:
+        profiles.set_active(prof)
+        if prof is not None and prof.process and not saved_env:
+            os.environ[TARGET_ENV] = prof.process
+        args = build_parser().parse_args(argv)
+        return args.func(args)
+    finally:
+        profiles.set_active(None)
+        if saved_env is None:
+            os.environ.pop(TARGET_ENV, None)
+        else:
+            os.environ[TARGET_ENV] = saved_env
+
+
+def entry() -> None:
+    run_main(main)
+
+
+__all__ = ["FEATURE_MODULES", "build_parser", "entry", "main", "split_profile"]

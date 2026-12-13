@@ -1,0 +1,46 @@
+# Paradox RE game profile: Supreme Ruler 2030 (Steam, Windows x64).
+#
+# Use it with --profile on any command, e.g.
+#     paradox-re.cmd find --profile supremeruler2030
+#     paradox-re.cmd update --profile sr2030 "D:\backup\SupremeRuler2030-v1348.exe"
+#
+# Relative paths are resolved against tools/paradox-re (the folder holding paradox-re.cmd), so
+# "../../supremeruler2030/data/sigs.ini" is the trainer's signature file inside the repository.
+
+name    = "supremeruler2030"
+title   = "Supreme Ruler 2030"
+aliases = ["sr2030"]
+
+# Running game: process name used for -p, and the module whose .text the trainer scans.
+process = "SupremeRuler2030.exe"
+module  = "SupremeRuler2030.exe"
+
+# Executable on disk: signatures are made and verified against this file (read only).
+exe  = "C:/Program Files (x86)/Steam/steamapps/common/Supreme Ruler 2030/SupremeRuler2030.exe"
+
+# The trainer's signature file (data/sigs.ini of the trainer DLL).
+sigs = "../../supremeruler2030/data/sigs.ini"
+
+# Defaults for entries written by the find wizard.
+group = "Wizard"
+
+notes = """
+Single-player only. Pause the game (or stay on the map screen) while scanning so values do not
+change between scans; unpause it when the wizard asks you to make the game use the value.
+Most numbers shown in the UI are doubles (f64) or 32-bit integers; money is a double.
+The game keeps country data in large structures reached from the world object, so pointer paths
+are often 3-5 levels deep; the find wizard derives them from the code that writes the value.
+"""
+
+[scan]
+# Value types tried when the wizard is told the type is "auto".
+types = ["f64", "i32", "f32"]
+
+[pointers]
+max_depth  = 5
+max_offset = 0x4000
+
+[trace]
+# Seconds the wizard traces while you make the game use the value.
+duration = 20
+max_hits = 2000

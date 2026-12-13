@@ -1,0 +1,15 @@
+# Build output
+build/
+build_check/
+build_tests/
+
+# Offset-finder caches
+*.idx
+tools/offsetfinder/cache/
+__pycache__/
+*.pyc
+
+# Editors
+.vs/
+.vscode/
+*.user
