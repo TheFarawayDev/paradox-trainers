@@ -40,7 +40,7 @@ main { flex: 1 0 auto; position: relative; isolation: isolate; }
 main::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 1400px; z-index: -1; pointer-events: none; background: var(--grid);
   -webkit-mask-image: radial-gradient(ellipse 70% 60% at 85% 0%, #000 0%, rgba(0, 0, 0, 0.35) 55%, transparent 100%);
   mask-image: radial-gradient(ellipse 70% 60% at 85% 0%, #000 0%, rgba(0, 0, 0, 0.35) 55%, transparent 100%); }
-.section:nth-of-type(even) { background: linear-gradient(180deg, rgba(212, 236, 251, 0.025), rgba(212, 236, 251, 0) 60%); border-top: 1px solid var(--line); }
+
 img { max-width: 100%; height: auto; display: block; }
 a { color: var(--accent); text-decoration: none; transition: color var(--t) var(--ease); }
 a:hover { color: var(--accent-hover); text-decoration: underline; text-underline-offset: 3px; }
@@ -194,8 +194,8 @@ p { margin: 0; }
 .game-cheats { margin-top: var(--s5); }
 .game-note { margin-top: var(--s3); font-size: 13px; line-height: 20px; color: var(--muted); max-width: 720px; }
 .games-mini { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s6); margin: 0; padding: 0; list-style: none; }
-.games-mini li { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: var(--s4); align-items: center; padding: var(--s4); border-radius: var(--rl); }
-.games-mini .game-cover { width: 48px; font-size: 14px; border-radius: 6px; }
+.games-mini li { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: var(--s4); align-items: center; padding: var(--s4); border-radius: var(--rl); }
+.games-mini .game-cover { width: 56px; font-size: 14px; border-radius: 6px; overflow: hidden; }
 .games-mini .info { min-width: 0; }
 .games-mini b { display: block; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .games-mini span { display: block; color: var(--muted); font-size: 13px; line-height: 20px; }

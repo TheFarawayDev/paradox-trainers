@@ -112,6 +112,10 @@ private:
     void drawFindings(const std::vector<Finding>& findings, float width);
     void drawRunningBand(float width);
     void drawNoGames(float width);
+    // The banner at the top of the library: the running game with a trainer, else the first of the
+    // user's games with one. Null when there is none.
+    const LibraryGame* featuredGame(bool dev) const;
+    void drawFeatured(const LibraryGame& g, float width);
     void drawQuickStart(float width);
     void drawSettingToggle(const char* id, const char* title, const std::string& desc, bool on, bool disabled, const std::function<void()>& flip);
     void drawPageTitle(const char* title, const std::string& sub);
@@ -141,6 +145,8 @@ private:
     Detected detected_;
     std::vector<LibraryGame> games_;
     Page page_ = Page::Library;
+    Page shownPage_ = Page::Library;   // for the short fade when the page changes
+    double pageShownAt_ = -1.0;
     std::string gameId_;                   // the game page's game
     std::string trainerGameId_;            // whose cheat file the trainer has open ("" = ad hoc file)
     char search_[128] = {};

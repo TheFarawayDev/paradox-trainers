@@ -477,7 +477,17 @@ void LibraryWindow::draw()
                 ImVec2(vp->Pos.x + W - w::Px(160), vp->Pos.y + titleH));
     drawSidebar(0, titleH, sideW, H - titleH - footerH);
     const float mainW = W - sideW, mainH = std::max(1.0f, H - titleH - footerH);
-    ImGui::SetCursorPos(ImVec2(sideW, titleH));
+    // A short fade and rise when the page changes (not in the render harness, which shoots the
+    // first frames).
+    if (page_ != shownPage_ || pageShownAt_ < 0) {
+        shownPage_ = page_;
+        pageShownAt_ = ImGui::GetTime();
+    }
+    float enter = 1.0f;
+    if (!opt_.harness) enter = std::clamp(static_cast<float>(ImGui::GetTime() - pageShownAt_) / 0.22f, 0.0f, 1.0f);
+    const float eased = 1.0f - (1.0f - enter) * (1.0f - enter) * (1.0f - enter);   // cubic out
+    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 0.15f + 0.85f * eased);
+    ImGui::SetCursorPos(ImVec2(sideW, titleH + std::round((1.0f - eased) * w::Px(8))));
     switch (page_) {
     case Page::Library: drawLibrary(mainW, mainH); break;
     case Page::Updates: drawUpdates(mainW, mainH); break;
@@ -486,6 +496,7 @@ void LibraryWindow::draw()
     case Page::Credits: drawCredits(mainW, mainH); break;
     case Page::Game: drawGamePage(mainW, mainH); break;
     }
+    ImGui::PopStyleVar();
     ImGui::SetCursorPos(ImVec2(0, 0));
     drawTitleBar(W, titleH, sideW);
     ImGui::SetCursorPos(ImVec2(0, H - footerH));
@@ -740,6 +751,8 @@ void LibraryWindow::drawLibrary(float mw, float mh)
               " with a trainer";
     drawPageTitle("Library", sub);
     ImGui::Dummy(ImVec2(0, w::Px(24)));
+    if (search_[0] == 0)
+        if (const LibraryGame* f = featuredGame(dev)) drawFeatured(*f, cw);
     drawRunningBand(cw);
 
     size_t ownedCount = 0;
@@ -748,6 +761,19 @@ void LibraryWindow::drawLibrary(float mw, float mh)
         drawNoGames(cw);
         ImGui::EndChild();
         return;
+    }
+    // Section label with the count, then the toolbar: search (inset) and Add game.
+    {
+        ImDrawList* ldl = ImGui::GetWindowDrawList();
+        const ImVec2 lp = ImGui::GetCursorScreenPos();
+        ImFont* hf = th::F().heading;
+        ImFont* sf = th::F().smallText;
+        const float lh = w::Px(24);
+        ldl->AddText(hf, w::FontPx(hf), ImVec2(lp.x, std::floor(lp.y + (lh - w::FontPx(hf)) * 0.5f)), w::Col(th::Text()), "Your games");
+        const std::string n = std::to_string(ownedCount);
+        ldl->AddText(sf, SmallPx(), ImVec2(lp.x + w::TextW(hf, "Your games") + w::Px(8), std::floor(lp.y + (lh - SmallPx()) * 0.5f + w::Px(1))),
+                     w::Col(th::TextMuted()), n.c_str());
+        ImGui::Dummy(ImVec2(cw, lh + w::Px(12)));
     }
     // Toolbar: search (inset) and Add game.
     const ImVec2 tb = ImGui::GetCursorScreenPos();
@@ -796,6 +822,146 @@ void LibraryWindow::drawLibrary(float mw, float mh)
         ImGui::Dummy(ImVec2(cw, static_cast<float>(rows) * (coverH + metaH + gap) - gap + w::Px(8)));
     }
     ImGui::EndChild();
+}
+
+const LibraryGame* LibraryWindow::featuredGame(bool dev) const
+{
+    auto usable = [&](const LibraryGame& g) {
+        return ownedInLibrary(g, dev) && g.inCatalog && (g.hasTrainer() || g.entry.status == TrainerStatus::Legacy);
+    };
+    for (const RunningGame& r : running_)
+        if (const LibraryGame* g = gameById(r.gameId); g && usable(*g)) return g;
+    for (const LibraryGame& g : games_)
+        if (usable(g) && !g.entry.hidden) return &g;
+    for (const LibraryGame& g : games_)
+        if (usable(g)) return &g;
+    return nullptr;
+}
+
+// The featured game: its art behind glass, the cover, what the trainer does, and the next step.
+void LibraryWindow::drawFeatured(const LibraryGame& g, float cw)
+{
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const bool wide = cw >= w::Px(760);
+    const float H = wide ? w::Px(216) : w::Px(184);
+    const ImVec2 a = ImGui::GetCursorScreenPos(), b(a.x + cw, a.y + H);
+    const float r = w::RadiusCard();
+
+    // Art: the blurred cover across the banner, cropped to its shape; the game's hue without one.
+    w::RaisedShadow(dl, a, b, r, 1.2f);
+    if (const Texture* t = texture(g.cover, true); t && t->width > 0) {
+        const float bandAspect = cw / H, imgAspect = static_cast<float>(t->width) / static_cast<float>(t->height);
+        const float f = std::min(1.0f, imgAspect / bandAspect);
+        const float v0 = 0.18f, v1 = std::min(1.0f, v0 + f);
+        dl->AddImageRounded(t->id, a, b, ImVec2(0, v0), ImVec2(1, v1), w::Col(kWhite), r);
+    } else {
+        const float hue = HueOf(g.entry.id);
+        w::GradientRect(dl, a, b, r, w::Col(Hsl(hue, 0.42f, 0.30f)), w::Col(Hsl(hue, 0.40f, 0.14f)));
+    }
+    // Veil: navy, heavy behind the text on the left, lighter to the right; then the grid and glass edge.
+    w::GradientRect(dl, a, b, r, w::Col(w::Alpha(th::Bg(), 0.90f)), w::Col(w::Alpha(th::Bg(), 0.42f)));
+    w::GradientRect(dl, a, b, r, w::Col(w::Alpha(th::Bg(), 0.0f)), w::Col(w::Alpha(th::Bg(), 0.35f)), true);
+    dl->PushClipRect(ImVec2(a.x + r, a.y + 1), ImVec2(b.x - r, b.y - 1), true);
+    w::PageGrid(dl, a, b, w::Px(24), ImVec2(b.x - w::Px(80), a.y));
+    dl->PopClipRect();
+    dl->AddRect(a, b, w::Col(w::Alpha(th::Sky(), 0.14f)), r);
+    w::GlassSheen(dl, a, b, r);
+
+    // Cover.
+    const float pad = w::Px(24);
+    const float coverH = H - pad * 2, coverW = std::round(coverH * 0.75f);
+    const ImVec2 ca(a.x + pad, a.y + pad), cb(ca.x + coverW, ca.y + coverH);
+    w::RaisedShadow(dl, ca, cb, w::Radius(), 1.0f);
+    drawCover(dl, g, ca, cb, w::Radius(), 0);
+    dl->AddRect(ca, cb, w::Col(w::Alpha(th::Sky(), 0.16f)), w::Radius());
+
+    // Right column (wide only): a few of the trainer's cheats, by name.
+    float rightW = 0;
+    const size_t names = std::min<size_t>(g.entry.cheatNames.size(), 4);
+    if (wide && names > 0) rightW = std::min(w::Px(260), std::round(cw * 0.30f));
+
+    // Text.
+    const float tx = cb.x + w::Px(24);
+    const float textW = b.x - pad - (rightW > 0 ? rightW + w::Px(24) : 0) - tx;
+    ImFont* sf = th::F().smallText;
+    const float spx = SmallPx();
+    const RunningGame* run = findRunning(running_, g.entry.id);
+    const bool mine = trainer_.hasFile() && trainerGameId_ == g.entry.id;
+    const bool attached = mine && trainer_.engineStatus().state == EngineState::Attached;
+    std::string eyebrow;
+    ImVec4 eyeCol = th::TextMuted();
+    if (attached) eyebrow = "Running, trainer attached", eyeCol = th::Good();
+    else if (run) eyebrow = "Running now", eyeCol = th::Good();
+    else if (g.entry.status == TrainerStatus::Legacy) eyebrow = "Trainer with its own launcher";
+    else if (g.entry.status == TrainerStatus::Beta) eyebrow = "Beta trainer";
+    else eyebrow = "Trainer ready";
+    float y = ca.y + w::Px(2);
+    if (run) {
+        w::DrawIcon(dl, w::Icon::Pulse, ImVec2(std::round(tx + w::Px(7)), std::round(y + w::Px(10))), w::Col(eyeCol), w::Px(14));
+        w::DrawTextFit(dl, sf, ImVec2(tx + w::Px(20), std::floor(y + (w::Px(20) - spx) * 0.5f)), eyeCol, eyebrow.c_str(), textW - w::Px(20));
+    } else {
+        dl->AddCircleFilled(ImVec2(tx + w::Px(3), std::round(y + w::Px(10))), w::Px(3), w::Col(th::Accent()));
+        w::DrawTextFit(dl, sf, ImVec2(tx + w::Px(14), std::floor(y + (w::Px(20) - spx) * 0.5f)), eyeCol, eyebrow.c_str(), textW - w::Px(14));
+    }
+    y += w::Px(24);
+    ImFont* hf = th::F().hero;
+    const bool clipped = w::DrawTextFit(dl, hf, ImVec2(tx, y), th::Text(), g.entry.name.c_str(), textW);
+    if (clipped && ImGui::IsMouseHoveringRect(ImVec2(tx, y), ImVec2(tx + textW, y + w::FontPx(hf)))) w::Tooltip(g.entry.name.c_str());
+    y += w::FontPx(hf) + w::Px(6);
+    std::string meta;
+    if (g.installed) meta = installSourceName(g.source);
+    auto add = [&](const std::string& part) {
+        if (part.empty()) return;
+        meta += (meta.empty() ? "" : "  -  ") + part;
+    };
+    add(std::to_string(g.entry.cheats) + (g.entry.cheats == 1 ? " cheat" : " cheats"));
+    if (!g.entry.version.empty()) add("Trainer " + g.entry.version + (g.entry.author.empty() ? std::string() : " by " + g.entry.author));
+    w::DrawTextFit(dl, sf, ImVec2(tx, y), th::TextMuted(), meta.c_str(), textW);
+    y += w::Px(20);
+    // Summary, if two lines of it fit above the buttons.
+    const float btnY = cb.y - w::ControlH();
+    if (!g.entry.summary.empty()) {
+        ImFont* bf = th::F().body;
+        const float sw = std::min(textW, w::Px(520));
+        const float sh = WrappedH(bf, g.entry.summary, sw);
+        if (y + w::Px(8) + sh <= btnY - w::Px(12)) DrawWrapped(dl, bf, ImVec2(tx, y + w::Px(8)), th::TextMuted(), g.entry.summary, sw);
+    }
+
+    // Buttons: open the trainer (or its page), and Play.
+    ImGui::SetCursorScreenPos(ImVec2(tx, btnY));
+    ImGui::PushID("##featured");
+    const char* label = attached || mine ? "Show trainer" : (g.entry.status == TrainerStatus::Legacy ? "How to use it" : "Open trainer");
+    if (w::Button(label, w::ButtonKind::Primary)) openGame(g.entry.id);
+    // Play only where the trainer runs in Paradox: a legacy trainer's own launcher starts the game.
+    if (!run && g.entry.status != TrainerStatus::Legacy && launchTarget(g).kind != LaunchTarget::Kind::None) {
+        ImGui::SameLine(0.0f, w::GapSm());
+        if (w::ButtonIcon("##featured_play", w::Icon::Play, "Play", w::ButtonKind::Secondary)) play(g);
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) w::Tooltip(("Start " + g.entry.name + " through " + launchTarget(g).description + ".").c_str());
+    }
+    ImGui::PopID();
+
+    if (rightW > 0) {
+        const float rx = b.x - pad - rightW;
+        float ry = ca.y + w::Px(2);
+        dl->AddLine(ImVec2(rx - w::Px(24), ca.y), ImVec2(rx - w::Px(24), cb.y), w::Col(w::Alpha(th::Sky(), 0.10f)));
+        dl->AddText(sf, spx, ImVec2(rx, std::floor(ry + (w::Px(20) - spx) * 0.5f)), w::Col(th::TextMuted()), "Includes");
+        ry += w::Px(28);
+        for (size_t i = 0; i < names; ++i) {
+            const std::string& n = g.entry.cheatNames[i];
+            dl->AddRectFilled(ImVec2(rx, ry), ImVec2(rx + rightW, ry + w::Px(28)), w::Col(w::Alpha(th::Inset(), 0.55f)), w::RadiusSm());
+            dl->AddRect(ImVec2(rx, ry), ImVec2(rx + rightW, ry + w::Px(28)), w::Col(w::Alpha(th::Sky(), 0.08f)), w::RadiusSm());
+            dl->AddCircleFilled(ImVec2(rx + w::Px(12), ry + w::Px(14)), w::Px(2.5f), w::Col(th::Accent()));
+            w::DrawTextFit(dl, sf, ImVec2(rx + w::Px(22), std::floor(ry + (w::Px(28) - spx) * 0.5f)), th::Text(), n.c_str(), rightW - w::Px(32));
+            ry += w::Px(32);
+        }
+        if (g.entry.cheats > static_cast<int>(names)) {
+            const std::string more = "and " + std::to_string(g.entry.cheats - static_cast<int>(names)) + " more";
+            dl->AddText(sf, spx, ImVec2(rx, std::floor(ry + w::Px(2))), w::Col(th::TextDim()), more.c_str());
+        }
+    }
+
+    ImGui::SetCursorScreenPos(a);
+    ImGui::Dummy(ImVec2(cw, H + w::Px(24)));
 }
 
 // No game of the user's was found: say so plainly, with what to do. No example games.
@@ -1131,6 +1297,14 @@ void LibraryWindow::drawUpdates(float mw, float mh)
     drawPageTitle("Updates", "Trainer and app updates");
     ImGui::Dummy(ImVec2(0, w::Px(24)));
     if (w::BeginCard("##updatescard", ImVec2(std::min(cw, w::Px(640)), 0))) {
+        {
+            ImDrawList* udl = ImGui::GetWindowDrawList();
+            const ImVec2 o = ImGui::GetCursorScreenPos();
+            const float tile = w::Px(48);
+            w::GridField(udl, o, ImVec2(o.x + tile, o.y + tile), w::Radius(), w::Px(8));
+            w::DrawIcon(udl, w::Icon::Download, ImVec2(o.x + tile * 0.5f, o.y + tile * 0.5f), w::Col(th::Accent()), w::Px(20));
+            ImGui::Dummy(ImVec2(tile, tile + w::Px(16)));
+        }
         w::CardHeader("Not available yet", nullptr);
         Paragraph("Paradox does not download updates yet; signed automatic updates of the app and its trainers come in a later version. "
                   "Until then, trainers update together with the app.",
@@ -1496,6 +1670,8 @@ void LibraryWindow::updateRunning()
 void LibraryWindow::drawRunningBand(float cw)
 {
     if (running_.empty()) return;
+    const bool dev = opt_.devArg || settings_.dev;
+    const LibraryGame* featured = search_[0] == 0 ? featuredGame(dev) : nullptr;
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const float rowH = w::Px(64);
     ImFont* nf = th::F().bodyBold;
@@ -1503,7 +1679,7 @@ void LibraryWindow::drawRunningBand(float cw)
     size_t shown = 0;
     for (const RunningGame& r : running_) {
         const LibraryGame* g = gameById(r.gameId);
-        if (!g) continue;
+        if (!g || g == featured) continue;   // the banner above shows it
         if (++shown > 3) break;
         const ImVec2 a = ImGui::GetCursorScreenPos(), b(a.x + cw, a.y + rowH);
         w::RaisedShadow(dl, a, b, w::RadiusCard(), 0.8f);

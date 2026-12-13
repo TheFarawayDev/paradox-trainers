@@ -337,6 +337,21 @@ void PageGrid(ImDrawList* dl, ImVec2 a, ImVec2 b, float cell, ImVec2 glow)
     }
 }
 
+void GradientRect(ImDrawList* dl, ImVec2 a, ImVec2 b, float rounding, ImU32 c0, ImU32 c1, bool vertical, ImDrawFlags flags)
+{
+    const int v0 = dl->VtxBuffer.Size;
+    dl->AddRectFilled(a, b, IM_COL32_WHITE, rounding, flags);
+    const ImVec4 f0 = ImGui::ColorConvertU32ToFloat4(c0), f1 = ImGui::ColorConvertU32ToFloat4(c1);
+    const float span = vertical ? std::max(1.0f, b.y - a.y) : std::max(1.0f, b.x - a.x);
+    for (int i = v0; i < dl->VtxBuffer.Size; ++i) {
+        ImDrawVert& v = dl->VtxBuffer[i];
+        const float t = std::clamp(vertical ? (v.pos.y - a.y) / span : (v.pos.x - a.x) / span, 0.0f, 1.0f);
+        const float edge = static_cast<float>((v.col >> IM_COL32_A_SHIFT) & 0xFF) / 255.0f;   // AA fringe
+        const ImVec4 c(f0.x + (f1.x - f0.x) * t, f0.y + (f1.y - f0.y) * t, f0.z + (f1.z - f0.z) * t, (f0.w + (f1.w - f0.w) * t) * edge);
+        v.col = ImGui::ColorConvertFloat4ToU32(c);
+    }
+}
+
 void RadialGlow(ImDrawList* dl, ImVec2 c, float radius, ImU32 inner, ImU32 outer, int segments)
 {
     if (radius <= 0.0f || segments < 8) return;

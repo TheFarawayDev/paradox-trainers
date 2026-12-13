@@ -285,6 +285,10 @@ Trainers write to other processes' memory, so antivirus products often flag them
    While hidden, the app still follows running games and shows its messages as notifications.
    Screenshots for the docs and the website come from the real catalog with a Steam fixture
    holding only Supreme Ruler 2030 (`app/tests/data/real-library`).
+   Polish after that: a featured banner at the top of the library (the running game with a
+   trainer, else the first of the user's games with one: art behind glass, cover, a few of its
+   cheats, Open trainer and Play), a "Your games" label over the grid, a short fade when the page
+   changes, and an icon tile on Updates.
 4. M5: Supreme Ruler 2030 moved onto the engine.
 5. M6: CI, release repo, signed manifest.
 6. The second game, picked to prove "no C++ per game". A single-player Unity title is a good
