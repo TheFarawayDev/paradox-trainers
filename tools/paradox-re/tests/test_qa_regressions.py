@@ -263,7 +263,7 @@ class AccessConsoleEventTests(unittest.TestCase):
             with open(out_path, "w") as out:
                 p = subprocess.Popen([sys.executable, "-P", "-m", "paradox_re", "access", "-p", str(t.pid),
                                       "0x%X" % t.address("treasury"), "-t", "f64", "-d", "0", "-n", "100000000",
-                                      "--limit", "1"],
+                                      "--limit", "1", "--no-save"],
                                      cwd=helpers.TOOL_ROOT, env=cli_env(), stdout=out, stderr=subprocess.STDOUT,
                                      creationflags=CREATE_NEW_CONSOLE, startupinfo=si)
                 try:

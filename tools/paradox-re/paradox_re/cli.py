@@ -10,6 +10,8 @@ Commands (paradox-re <command> --help documents each one):
   sig        signatures: make/global/function/string/verify against an exe on disk
   update     after a game patch: re-find broken signatures (old exe, new exe, sigs.ini)
   cheats     cheat files (trainer.json): init/add-value/add/remove/list/check/suggest/schema
+  engine     detect the game engine from the files on disk (Unity Mono/IL2CPP, Unreal, Godot, ...)
+  collect    pack everything needed to build a trainer for a game into one zip to share
   profiles   list / show game profiles; 'profiles new' scaffolds a game
   read / write / pe / sigs / doctor   utilities
 
@@ -32,7 +34,7 @@ from .util import (ExamplesFormatter, ParadoxError, fmt_addr, fmt_hex, fmt_size,
                    run_main, warn)
 
 # Feature modules that plug in their own commands (register_commands(subparsers)), in help order.
-FEATURE_MODULES = ("wizard", "scan", "pointers", "access", "sigmaker", "updater", "cheatfile")
+FEATURE_MODULES = ("wizard", "scan", "pointers", "access", "sigmaker", "updater", "cheatfile", "engine", "collect")
 
 
 # ================================================================== profile handling
@@ -177,18 +179,40 @@ def cmd_write(args) -> int:
 
 
 def cmd_pe(args) -> int:
-    from .pe import PEImage
-    img = PEImage.from_file(args.exe or _profile_path("exe", "EXE"))
-    tb, te = img.text()
-    print_kv([("file", img.path), ("image base", fmt_hex(img.image_base)),
-              ("size of image", fmt_hex(img.size_of_image)), ("timestamp", "0x%08X" % img.timestamp),
-              ("entry", fmt_hex(img.entry_rva)), ("scan range", "%s..%s (.text)" % (fmt_hex(tb), fmt_hex(te))),
-              ("functions", len(img.functions()))])
-    print()
-    print_table(["NAME", "RVA", "VSIZE", "RAW", "RSIZE", "FLAGS"],
-                [(s.name, fmt_hex(s.va), fmt_hex(s.vsize), fmt_hex(s.raw_ptr), fmt_hex(s.rsize),
-                  ("r" if s.chars & 0x40000000 else "-") + ("w" if s.writable else "-")
-                  + ("x" if s.executable else "-")) for s in img.sections], align="lrrrrl")
+    from .pe import PEError, PEImage
+    from .peinfo import PEInfo
+    path = args.exe or _profile_path("exe", "EXE")
+    with PEInfo.load(path) as info:         # PE32 and PE32+: version, imports; PEImage is x64 only
+        img = None
+        try:
+            img = PEImage.from_file(path)
+        except PEError:
+            if info.bits == 64 and info.machine_name == "x64":
+                raise
+        rows = [("file", info.path), ("machine", "%s (%s), %s" % (info.machine_name, "PE32+" if info.bits == 64
+                                                                  else "PE32", info.subsystem_name)),
+                ("image base", fmt_hex(info.image_base)), ("size of image", fmt_hex(info.size_of_image)),
+                ("timestamp", "0x%08X" % info.timestamp), ("entry", fmt_hex(info.entry_rva))]
+        ver = info.version_string()
+        if ver:
+            rows.append(("version", ver))
+        if info.version.get("ProductName"):
+            rows.append(("product", info.version["ProductName"]))
+        if info.is_dotnet:
+            rows.append((".NET", "yes (types: paradox-re engine --exe ... --candidates 30)"))
+        if img is not None:
+            tb, te = img.text()
+            rows += [("scan range", "%s..%s (.text)" % (fmt_hex(tb), fmt_hex(te))), ("functions", len(img.functions()))]
+        rows.append(("imports", "%d DLLs" % len(info.all_imports())))
+        print_kv(rows)
+        print()
+        print_table(["NAME", "RVA", "VSIZE", "RAW", "RSIZE", "FLAGS"],
+                    [(s.name, fmt_hex(s.va), fmt_hex(s.vsize), fmt_hex(s.raw_ptr), fmt_hex(s.rsize), s.flags)
+                     for s in info.sections], align="lrrrrl")
+        if img is None:
+            print()
+            print("note: a %s image: the signature tools (sig, update, find) and the trainer engine need an x64 "
+                  "game; engine and collect work." % info.machine_name)
     return 0
 
 
@@ -222,26 +246,82 @@ def cmd_sigs(args) -> int:
     return 1 if bad else 0
 
 
+def _is_admin() -> bool | None:
+    try:
+        import ctypes
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except (AttributeError, OSError):
+        return None
+
+
 def cmd_doctor(args) -> int:
+    """Setup check: one row per item with ok / WARN / FAIL and what to do. Exit 1 on a FAIL."""
     from . import native, profiles
-    rows = [("paradox_re", __version__), ("python", sys.version.split()[0]), ("executable", sys.executable)]
-    for mod in ("capstone", "pefile"):
+    from .process import DENY_ENV
+    from .util import SESSIONS_DIR, WORK_DIR
+    rows = [("paradox_re", "ok", __version__)]
+    py = sys.version_info
+    rows.append(("python", "ok" if py >= (3, 12) else "FAIL",
+                 "%s (%s)%s" % (sys.version.split()[0], sys.executable,
+                                "" if py >= (3, 12) else "; Python 3.12 or newer is needed")))
+    is64 = sys.maxsize > 2 ** 32
+    rows.append(("platform", "ok" if sys.platform == "win32" and is64 else "FAIL",
+                 "%s, %d-bit Python%s" % (sys.platform, 64 if is64 else 32, "" if is64 else "; a 64-bit Python is needed")))
+    need = {"capstone": ("FAIL", "access, sig, update and find need it: python -m pip install -r requirements.txt"),
+            "pefile": ("WARN", "only used to read the exe's version for cheat files: python -m pip install pefile")}
+    for mod, (level, hint) in need.items():
         try:
             m = importlib.import_module(mod)
-            rows.append((mod, getattr(m, "__version__", "installed")))
+            rows.append((mod, "ok", getattr(m, "__version__", "installed")))
         except ImportError:
-            rows.append((mod, "MISSING"))
-    rows.append(("native", native.info().split(": ", 1)[1]))
+            rows.append((mod, level, "MISSING; " + hint))
+    ninfo = native.info().split(": ", 1)[-1]
+    if native.available():
+        rows.append(("native", "ok", ninfo))
+    elif os.environ.get("PARADOX_RE_NO_NATIVE"):
+        rows.append(("native", "info", ninfo + "; the pure-Python paths are used"))
+    else:
+        rows.append(("native", "WARN", "%s; scans and pointer maps run 10-50x slower. Build it with native\\build.bat "
+                                       "(Visual Studio C++ build tools)" % ninfo))
+    missing = []
     for name in FEATURE_MODULES:
-        rows.append(("module " + name, "present" if _feature(name) is not None else "not available"))
-    rows.append(("profiles", ", ".join(p.name for p in profiles.list_profiles()) or "-"))
+        try:
+            if _feature(name) is None:
+                missing.append(name)
+        except Exception as e:  # noqa: BLE001 - report, do not crash the check
+            missing.append("%s (%s)" % (name, e))
+    rows.append(("modules", "ok" if not missing else "FAIL",
+                 "%d of %d loaded%s" % (len(FEATURE_MODULES) - len(missing), len(FEATURE_MODULES),
+                                       "; missing: " + ", ".join(missing) if missing else "")))
+    rows.append(("profiles", "ok", ", ".join(p.name for p in profiles.list_profiles()) or "none (profiles new NAME)"))
     prof = profiles.active()
     if prof is not None:
-        rows.append(("active profile", "%s (exe %s, sigs %s)" % (prof.name, "found" if prof.exe and
-                     os.path.isfile(prof.exe) else "missing", "found" if prof.sigs and os.path.isfile(prof.sigs)
-                     else "missing")))
-    print_kv(rows)
-    return 0
+        exe_ok = bool(prof.exe and os.path.isfile(prof.exe))
+        sigs_ok = bool(prof.sigs and os.path.isfile(prof.sigs))
+        rows.append(("active profile", "ok" if exe_ok and sigs_ok else "WARN",
+                     "%s (exe %s, sigs %s)" % (prof.name, "found" if exe_ok else "missing",
+                                               "found" if sigs_ok else "missing")))
+    for label, d in (("sessions dir", SESSIONS_DIR), ("work dir", WORK_DIR)):
+        try:
+            os.makedirs(d, exist_ok=True)
+            probe = os.path.join(d, ".doctor-%d.tmp" % os.getpid())
+            with open(probe, "w") as f:
+                f.write("x")
+            os.remove(probe)
+            rows.append((label, "ok", "writable"))
+        except OSError as e:
+            rows.append((label, "FAIL", "%s is not writable: %s" % (d, e.strerror or e)))
+    admin = _is_admin()
+    rows.append(("elevation", "info", "administrator" if admin else
+                 "not elevated (some games need an administrator console)" if admin is False else "unknown"))
+    rows.append(("deny list", "info", os.environ.get(DENY_ENV, "") or "empty (%s)" % DENY_ENV))
+    print_table(["CHECK", "STATUS", "DETAIL"], rows)
+    fails = [r[0] for r in rows if r[1] == "FAIL"]
+    warns = [r[0] for r in rows if r[1] == "WARN"]
+    print()
+    print("%s%s" % ("FAIL: " + ", ".join(fails) if fails else "all required parts are in place",
+                    ("; warnings: " + ", ".join(warns)) if warns else ""))
+    return 1 if fails else 0
 
 
 _PROFILE_TEMPLATE = """\
@@ -575,7 +655,7 @@ def build_parser() -> argparse.ArgumentParser:
         if reg.get(name):
             reg[name](sub)
     _add_sig_commands(sub)
-    for name in ("sigmaker", "updater", "cheatfile"):
+    for name in ("sigmaker", "updater", "cheatfile", "engine", "collect"):
         if reg.get(name):
             reg[name](sub)
 

@@ -1458,7 +1458,25 @@ def cmd_access(args) -> int:
             with open(args.json, "w", encoding="ascii") as f:
                 json.dump(trace.to_dict(), f, indent=2)
             sys.stderr.write("wrote %s\n" % args.json)
+        if hits and not args.no_save:
+            saved = _save_trace(trace)
+            if saved:
+                sys.stderr.write("trace saved: %s (paradox-re collect packs it)\n" % saved)
     return 0
+
+
+def _save_trace(trace: AccessTrace) -> str | None:
+    """Keep a trace with hits under sessions/traces for 'paradox-re collect'."""
+    from .util import SESSIONS_DIR
+    stem = os.path.splitext(trace.process or "process")[0]
+    path = os.path.join(SESSIONS_DIR, "traces", "%s-%s-%s.json" % (stem, trace.mode, time.strftime("%Y%m%d-%H%M%S")))
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="ascii") as f:
+            json.dump(trace.to_dict(), f, indent=1)
+    except OSError:
+        return None
+    return path
 
 
 def register_commands(subparsers) -> None:
@@ -1489,6 +1507,8 @@ def register_commands(subparsers) -> None:
     p.add_argument("--regs", action="store_true", help="print the full register snapshot of each hit")
     p.add_argument("--limit", type=int, default=20, help="details for at most N instructions (default 20)")
     p.add_argument("--json", metavar="PATH", help="also write the whole trace as JSON")
+    p.add_argument("--no-save", action="store_true",
+                   help="do not keep the trace under sessions/traces (collect packs saved traces)")
     p.set_defaults(func=cmd_access)
 
 

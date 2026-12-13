@@ -12,3 +12,5 @@ __pycache__/
 *.ilk
 *.tmp
 *.old-*
+# collect bundles (they are meant to be shared in a chat, not committed)
+paradox-collect-*.zip

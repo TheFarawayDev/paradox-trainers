@@ -14,7 +14,11 @@ It works with any Windows x64 game:
 * write a **ready sigs.ini entry**, with a name and a comment;
 * add the value to the game's **cheat file** with suggested menu entries, and **check** the file
   against the exe on disk and the running game;
-* after a game patch, **re-find broken signatures** automatically.
+* after a game patch, **re-find broken signatures** automatically;
+* **detect the engine** (Unity Mono/IL2CPP, Unreal, Godot, GameMaker, ...) and list a Unity Mono
+  game's classes and likely cheat fields straight from its files;
+* **collect** everything a developer or an AI assistant needs to build a trainer into one zip you
+  can attach to a chat.
 
 The `find` wizard does all of this in one guided session. The individual commands are there for
 the cases the wizard does not cover.
@@ -28,10 +32,11 @@ the cases the wizard does not cover.
 5. [Cheat files](#cheat-files)
 6. [Command reference](#command-reference)
 7. [After a game patch: the update workflow](#after-a-game-patch-the-update-workflow)
-8. [Scripted use of the wizard (answers file)](#scripted-use-of-the-wizard-answers-file)
-9. [Safety](#safety)
-10. [Troubleshooting](#troubleshooting)
-11. [Development](#development)
+8. [Sending data to get a trainer made faster](#sending-data-to-get-a-trainer-made-faster)
+9. [Scripted use of the wizard (answers file)](#scripted-use-of-the-wizard-answers-file)
+10. [Safety](#safety)
+11. [Troubleshooting](#troubleshooting)
+12. [Development](#development)
 
 ## Install
 
@@ -62,8 +67,10 @@ packages, builds the native accelerator when the Visual Studio C++ build tools a
    paradox-re.cmd doctor
    ```
 
-   `doctor` shows the Python, capstone and pefile versions, whether the native accelerator loaded,
-   and which profiles exist.
+   `doctor` checks the setup and prints one row per item with `ok`, `WARN` or `FAIL` and what to
+   do: the Python version, capstone and pefile, the native accelerator, the feature modules, the
+   profiles, whether `sessions\` and `.work\` are writable and whether the console is elevated.
+   It exits with 1 when a required part is missing.
 
 Run every command from `tools\paradox-re` as `paradox-re.cmd <command>`. You can also put that
 folder on `PATH`. `python -P -m paradox_re <command>` works too, if `tools\paradox-re` is on
@@ -96,6 +103,7 @@ Example: you want the trainer to edit your country's treasury in Supreme Ruler 2
    | 6 Find the object | Walks back from that instruction to the global the object comes from (for example `mov rax, [rip+global]` then `mov r9, [rax+8]` then `mov rdx, [r9+0x10]`) and checks the result against the live registers. If the code does not show it, it runs a pointer scan instead. | Nothing. |
    | 7 Signatures | Makes a signature for the global, for each pointer link and for the field offset. Verifies each one against the exe on disk and appends them to the profile's `sigs.ini`. | Name the object (`country`) and accept or change the entry names. |
    | 8 Cheat file | Adds the value to the game's `trainer.json` (the profile's `cheats`, or the one next to `sigs.ini`) and shows the suggested menu entries. | Answer `y` to add the suggestions too. |
+   | 9 Share | Saves the result under `sessions\finds` and asks "Pack this for sharing?". | Answer `y` to write a `collect` zip (see [Sending data](#sending-data-to-get-a-trainer-made-faster)). |
 
 4. The result looks like this:
 
@@ -268,7 +276,9 @@ Options: `--exe` (the exe on disk to verify against; default: the profile's exe,
 file), `--group`, `--build v1348` (label for the desc tags), `--cheat-file FILE` (default: the
 profile's cheat file, or `trainer.json` next to `sigs.ini`), `--cheats yes|no|suggest` (add the
 suggested cheats, leave the cheat file alone, or add only the value and print the suggestions;
-default: ask), `--dry-run`, `--keep-sessions`, `--sync` (driver mode, see below).
+default: ask), `--dry-run`, `--keep-sessions`, `--sync` (driver mode, see below), `--collect` (pack
+the result with `collect` at the end without asking), `--no-save` (do not keep the result under
+`sessions\finds`, where `collect` picks it up).
 
 ### ps, modules, regions: processes
 
@@ -341,7 +351,8 @@ paradox-re.cmd access -p Game.exe "[[[Game.exe+0x34E30]+8]+0x10]+0x88" -t f64 -m
 paradox-re.cmd access -p Game.exe Game.exe+0x1FA0 -m execute            callers of a function
 ```
 
-This command uses hardware breakpoints through the Windows debug API (modes `write`, `access`
+A trace with hits is also saved under `sessions\traces` (for `collect`); `--no-save` turns that
+off. This command uses hardware breakpoints through the Windows debug API (modes `write`, `access`
 for reads and writes, and `execute`). For each instruction it prints the context disassembly, the
 operand and its address breakdown (`rdx + rcx + 0x18`), the struct offset, the object address and
 the module RVA. That RVA is the anchor for `sig make`. Ctrl+C or Ctrl+Break stops the trace and
@@ -393,6 +404,49 @@ paradox-re.cmd update --profile sr2030 D:\backup\SupremeRuler2030-v1348.exe
 
 See the next section. The low-level equivalent is `refind`.
 
+### engine: what the game is made with
+
+```
+paradox-re.cmd engine --exe "C:\Games\My Game\MyGame.exe"
+paradox-re.cmd engine --profile mygame --candidates 30      Unity Mono: likely cheat fields
+paradox-re.cmd engine --exe MyGame.exe --json
+```
+
+Static and read only: it looks at the exe, the file names next to it and a few file headers.
+
+| Engine | How it is recognised | Extra facts |
+| --- | --- | --- |
+| Unity | `UnityPlayer.dll`, `<Game>_Data\` | Unity version; **Mono** (`Managed\Assembly-CSharp.dll`) or **IL2CPP** (`GameAssembly.dll`, `il2cpp_data\Metadata\global-metadata.dat` and its version) |
+| Unreal Engine | `*-Win64-Shipping.exe`, `Engine\`, `Content\Paks` | UE4/UE5 and the version from the exe; the real process when you named the launcher |
+| Godot | `<exe>.pck` or a pack embedded in the exe | engine version from the pack header |
+| GameMaker | `data.win` | chunks, bytecode version, VM or YYC |
+| RPG Maker | `rpg_core.js` / `rmmz_core.js`, `Game.rgss*a`, `RPG_RT` | MV, MZ, VX Ace, VX, XP, 2000/2003 |
+| Source / Source 2 | `bin\engine.dll` with `gameinfo.txt` / `engine2.dll` | |
+| others | CryEngine, XNA/FNA/MonoGame, NW.js, Electron, Ren'Py, Java, LOVE, plain .NET | |
+
+Anything else is `custom`; the imports still show the graphics API (Direct3D 9/11/12, Vulkan,
+OpenGL), networking libraries and the Steam API. Anti-cheat files in the install folder are listed.
+
+For a Unity **Mono** game (and any .NET game) Paradox RE reads the ECMA-335 metadata of
+`Assembly-CSharp.dll` itself: every class with its fields (name and type) and methods, and a
+ranked list of fields whose names look like cheat targets (health, gold, ammo, stamina, xp, ...).
+Field offsets are decided by the Mono runtime when the game runs, so they are not in the files:
+use the names to know what to scan for. For **IL2CPP** the report gives the metadata version; a
+full IL2CPP dumper is not built in.
+
+### collect: one file to share
+
+```
+paradox-re.cmd collect --exe "C:\Games\My Game\MyGame.exe"     static, the game need not run
+paradox-re.cmd collect -p MyGame.exe                              plus the running game (read only)
+paradox-re.cmd collect --profile mygame --preview                 what would be included; writes nothing
+```
+
+Options: `--out FILE|FOLDER` (default `paradox-collect-<game>-<yyyymmdd-hhmm>.zip` in the current
+folder), `--preview` (with `--show-report` it also prints REPORT.md), `--max-mb N` (default 10;
+optional parts are cut or left out to fit), `--no-strings`, `--no-sigs`. See the next sections for
+what the zip contains.
+
 ### Utilities
 
 ```
@@ -401,7 +455,7 @@ paradox-re.cmd write -p Game.exe 0x1F2A3B4C5D0 f64 50000
 paradox-re.cmd pe --profile sr2030                          PE header and sections
 paradox-re.cmd sigs --profile sr2030 --exe "C:\...\Game.exe"   resolve a sigs.ini statically
 paradox-re.cmd profiles [NAME]
-paradox-re.cmd doctor
+paradox-re.cmd doctor                                       setup check (exit 1 when something required is missing)
 ```
 
 ## After a game patch: the update workflow
@@ -442,6 +496,41 @@ the struct offsets move. `update` repairs those entries automatically.
    entries that still work.
 
 The exit code is 0 when nothing failed, so scripts can use it.
+
+## Sending data to get a trainer made faster
+
+If you want a trainer for a new game and someone else (a developer, or an AI assistant in a chat)
+builds it, send them one file instead of answering questions one by one:
+
+```
+paradox-re.cmd collect --exe "C:\...\TheGame.exe"
+paradox-re.cmd collect -p TheGame.exe          better: with the game running a loaded single-player save
+```
+
+It prints the path and size of `paradox-collect-<game>-<date>.zip`. Attach that file to the chat.
+Run `collect --preview` first if you want to see what goes in; open `REPORT.md` in the zip to read
+exactly what is shared. After a `find` run the wizard offers the same ("Pack this for sharing?").
+
+What the zip contains:
+
+| File | What |
+| --- | --- |
+| `REPORT.md` | Summary for the reader: game, exe version, size, PE timestamp, machine, sections, imports (graphics API, networking, Steam API), engine, anti-cheat, Steam app id, the profile and `cheats check` results, everything found so far, and a "What to do next" checklist. |
+| `game.json` | The same facts as data. |
+| `modules.txt` | With `-p`: the loaded modules (base, size, name; paths only for the game's own files). |
+| `profile.toml`, `sigs.ini`, `trainer.json` | The game's profile and trainer files, if they exist. |
+| `sessions/*.json` | Saved results for this game: find wizard results, scan sessions (the addresses and values of the candidates), pointer paths, access traces. |
+| `write_sites.txt` | For each instruction that wrote a found value: about 24 bytes of code before and after it (hex and disassembly, read from the exe on disk) and a suggested, verified signature. |
+| `unity_types.txt`, `unity_candidates.txt` | Unity Mono / .NET: the classes and fields of the game's assembly, and the likely cheat fields. |
+| `strings.txt`, `rtti_classes.txt` | Class- and field-like names from the exe (capped). |
+
+Privacy: the zip never contains memory dumps, only the values above. Every path is rewritten:
+the install folder becomes `<GAME>`, your profile folder (and any `C:\Users\<name>`) `<USER>`,
+this repository `<REPO>`. Your user name, the computer name, Steam account ids, Steam `userdata`
+folders and e-mail addresses are replaced too. No environment variables and no other files are
+included. The zip stays under 10 MB (`--max-mb`). If anti-cheat files are found in the install
+folder, or an anti-cheat module is loaded, `collect` does not read the running game at all; the
+static facts are still collected, and the report says the game cannot be supported.
 
 ## Scripted use of the wizard (answers file)
 
@@ -498,8 +587,9 @@ Missing optional keys use their defaults; a missing required key is an error.
   Manager during a trace: nothing can run then, so the game keeps the breakpoints and crashes the
   next time it touches the value.
   If it happens anyway, run `paradox-re.cmd access -p Game.exe clear` before you touch the value.
-* Static commands (`sig`, `update`, `pe`, `sigs`, `cheats` without `-p`) only read executables.
-  They never modify them.
+* Static commands (`sig`, `update`, `pe`, `sigs`, `engine`, `collect` and `cheats` without `-p`)
+  only read files. They never modify them. `collect -p` reads the module list and, through
+  `cheats check`, the trainer's values; it refuses to open a game with anti-cheat.
 * `PARADOX_RE_DENY=Game.exe;Other.exe` makes Paradox RE refuse to open those processes at all.
   The test suite uses it to keep the real game out of reach.
 * Save the game before you write test values or freeze anything.
@@ -524,6 +614,8 @@ Missing optional keys use their defaults; a missing required key is an error.
 | Scan results in stack memory that change constantly | Use `--memory heap` (private memory without thread stacks) instead of `private` or `all`. |
 | `cheats check` says `signatures not resolved: no exe on disk` | Pass `--exe`, set `exe` in the profile, or add `-p` to use the running module's file. |
 | `cheats check`: `value X: cannot evaluate` | A pointer on the way is null or unreadable in this run (for example no game loaded yet). Load a save and check again. |
+| `collect` says "anti-cheat found" | The game ships EasyAntiCheat, BattlEye or similar. Paradox Trainers does not support it; do not attach any tool. |
+| `engine` says `custom` for a known engine | Pass the real game exe (for Unreal the `*-Win64-Shipping.exe`), not a launcher in another folder. |
 | `cheats add` refuses with an error | The message names the rule (see docs/platform/CHEAT_FILE.md). Fix the arguments, or use `--force` to add it anyway and fix the file later. |
 
 ## Development
@@ -533,6 +625,10 @@ Missing optional keys use their defaults; a missing required key is an error.
   shared APIs and the safety rules for contributors.
 * `cli.py` builds the command line. Feature modules plug in through `register_commands`. The
   wizard lives in `wizard.py`.
+* `engine.py` (engine detection), `peinfo.py` (PE32/PE32+ facts: imports, version resource, RTTI,
+  strings), `dotnet.py` (ECMA-335 metadata reader) and `collect.py` (the bundle, its privacy
+  scrubbing and REPORT.md) are stdlib only. `tests/test_collect.py` builds fake game folders under
+  `.work/` and compiles a small C# assembly with the .NET Framework's `csc.exe` when it exists.
 * Cheat files: `cheatfile.py`. `docs/platform/cheatfile.schema.json` is generated by `cheats schema
   -o`; `tests/test_cheatfile.py` fails when it is stale and checks that the schema and the Python
   validator accept and reject the same files. `tests/data/target/` holds the test target's

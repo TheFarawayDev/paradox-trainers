@@ -68,7 +68,7 @@ def resolve(sigs_path: str, exe: str, name: str):
 
 def drive_cli_wizard(t, answers_path: str, value_name: str, timeout: float = 120.0):
     """Run 'find --answers ... --sync' in a child process and act in the game when it says so."""
-    cmd = [sys.executable, "-P", "-m", "paradox_re", "find", "--answers", answers_path, "--sync"]
+    cmd = [sys.executable, "-P", "-m", "paradox_re", "find", "--answers", answers_path, "--sync", "--no-save"]
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             text=True, bufsize=1, env=cli_env(), cwd=helpers.TOOL_ROOT,
                             creationflags=helpers.CREATE_NO_WINDOW)

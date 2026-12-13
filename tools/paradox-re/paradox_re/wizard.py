@@ -48,6 +48,9 @@ Answers file (JSON; every key optional unless the wizard cannot do without it):
       "cheats": true | false | "suggest"      (add the value and apply the suggested cheats / leave the
                                                 cheat file alone / add the value and only print the
                                                 suggestions; default: ask, or "suggest" without prompts)
+      "save_result": true,                     (keep the result under sessions/finds; 'find' sets it)
+      "collect": true | false | "out.zip",     (pack the result for sharing with 'paradox-re collect';
+                                                default: ask on the console, no otherwise)
     }
 
 After step 7 the value is added to the cheat file (values[name] with the address expression and an
@@ -75,7 +78,7 @@ from .process import Process
 from .sigdsl import STATUS_MANUAL, STATUS_OK, SigResult, resolve_entry
 from .sigsfile import SigEntry, SigsFile
 from .types import ValueType
-from .util import (ParadoxError, SESSIONS_DIR, WORK_DIR, ensure_dir, fmt_addr, fmt_hex, format_table,
+from .util import (ParadoxError, SESSIONS_DIR, WORK_DIR, ensure_dir, fmt_addr, fmt_hex, fmt_size, format_table,
                    parse_int)
 
 STEPS = ("Process", "First scan", "Narrow down", "Confirm", "Find the code", "Find the object",
@@ -1421,10 +1424,58 @@ class FindWizard:
                 with open(report, "w", encoding="utf-8") as f:
                     json.dump(result.to_dict(), f, indent=2, default=str)
                 self.io.say("  report: %s" % os.path.abspath(report))
+            saved = self.save_record(result)
+            self.step_collect(result, saved)
             self.io.action("done", "", ok=result.ok, sigs=result.sigs_path)
             return result
         finally:
             self.close()
+
+    def save_record(self, result: WizardResult) -> str | None:
+        """Keep the result under sessions/finds (answers 'save_result'; the find command sets it), so
+        'paradox-re collect' can pack it later. Dry runs are not saved."""
+        if not _truthy(self.io.answers.get("save_result", False)) or _truthy(self.io.answers.get("dry_run", False)):
+            return None
+        stem = os.path.splitext(result.process or "game")[0]
+        path = os.path.join(SESSIONS_DIR, "finds", "%s-%s-%s.json" % (stem, result.name, time.strftime("%Y%m%d-%H%M%S")))
+        try:
+            ensure_dir(os.path.dirname(path))
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({"format": "paradox-re-find", "version": 1, "saved": time.strftime("%Y-%m-%d %H:%M"),
+                           "result": result.to_dict()}, f, indent=1, default=str)
+        except OSError as e:
+            self.note("result not saved to %s: %s" % (path, e.strerror or e))
+            return None
+        return path
+
+    def step_collect(self, result: WizardResult, saved: str | None = None) -> None:
+        """Offer 'paradox-re collect' (answers 'collect': true / false / a zip path; default: ask
+        interactively, no otherwise)."""
+        want = self.io.answers.get("collect")
+        out = self.io.answers.get("collect_out")
+        if want is None:
+            if not self.io.interactive or self.io.hook is not None or self.io.sync:
+                return
+            self.io.say()
+            self.io.say("  'paradox-re collect' packs the result, the exe facts and the engine metadata into one zip "
+                        "to attach to a chat.")
+            want = self.io.yes(None, "Pack this for sharing?", False)
+        elif isinstance(want, str) and want.strip().lower() not in ("", "y", "yes", "true", "1", "n", "no",
+                                                                     "false", "0"):
+            out = want
+            want = True
+        if not _truthy(want):
+            return
+        from . import collect as col
+        try:
+            b = col.collect(exe=self.exe, proc=self.proc, profile=self.profile, out=out, sessions_dir=SESSIONS_DIR,
+                            find_result=None if saved else result.to_dict())
+        except ParadoxError as e:
+            self.note("collect failed: %s" % e)
+            return
+        self.io.say("  shared bundle: %s (%s); attach it to your chat. Paths and names are replaced, no memory "
+                    "dumps." % (b.path, fmt_size(b.size)))
+        result.notes.append("collect: %s" % b.path)
 
     def close(self) -> None:
         for s in self.sessions.values():
@@ -1487,6 +1538,9 @@ def cmd_find(args) -> int:
         overrides["dry_run"] = True
     if args.keep_sessions:
         overrides["keep_sessions"] = True
+    if args.collect:
+        overrides["collect"] = True
+    overrides["save_result"] = not args.no_save
     given = {k: v for k, v in overrides.items() if v is not None}
     if answers is None:
         interactive = True
@@ -1533,6 +1587,10 @@ def register_commands(subparsers) -> None:
                    help="print 'ACTION <event> <json>' at each game action and wait for a line on stdin "
                         "(for driver scripts)")
     p.add_argument("--keep-sessions", action="store_true", help="keep the scan sessions under .work/find")
+    p.add_argument("--collect", action="store_true",
+                   help="at the end, pack the result for sharing (paradox-re collect) without asking")
+    p.add_argument("--no-save", action="store_true",
+                   help="do not keep the result under sessions/finds (collect packs saved results)")
     p.set_defaults(func=cmd_find)
 
 
