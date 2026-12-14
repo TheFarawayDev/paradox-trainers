@@ -463,7 +463,7 @@ void TrainerWindow::draw()
     const w::Shell sh = w::ShellFor(vp->Pos, vp->Size, false);
     const float titleH = sh.brandH, footerH = w::Px(32);
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    w::ShellBackdrop(dl, vp->Pos, ImVec2(vp->Pos.x + W, vp->Pos.y + H));
+    w::ShellBackdrop(dl, vp->Pos, ImVec2(vp->Pos.x + W, vp->Pos.y + H), sh);
     w::ShellPanel(dl, sh.mainA, sh.mainB);
     const float pw = sh.mainB.x - sh.mainA.x, ph = sh.mainB.y - sh.mainA.y;
     drawTitleBar(sh, pw);
@@ -1109,7 +1109,7 @@ void TrainerWindow::drawRow(const RowModel& row, float iw, bool first)
     ImGui::PushID(row.id.c_str());
     ImGui::Dummy(ImVec2(iw, rowH));
     const ImVec2 rowMin = o, rowMax(o.x + iw, o.y + rowH);
-    if (!first) dl->AddLine(ImVec2(o.x, o.y + 0.5f), ImVec2(o.x + iw, o.y + 0.5f), w::Col(th::RowLine()));
+    if (!first) w::FadeLine(dl, o.x, o.x + iw, o.y + 0.5f, w::Col(th::RowLine()));
     const bool isOn = cs && cs->on && available;
     // A row that is on: a faint accent wash and a bar on the card's left edge.
     {
@@ -1502,7 +1502,7 @@ void TrainerWindow::drawSideCards(float width)
             for (const KeyLine& k : keys) {
                 const ImVec2 o = ImGui::GetCursorScreenPos();
                 ImGui::Dummy(ImVec2(iw, rowH));
-                if (rows++ > 0) dl->AddLine(ImVec2(o.x, o.y + 0.5f), ImVec2(o.x + iw, o.y + 0.5f), w::Col(th::RowLine()));
+                if (rows++ > 0) w::FadeLine(dl, o.x, o.x + iw, o.y + 0.5f, w::Col(th::RowLine()));
                 const bool bad = k.cs->hotkeyStatus.rfind("invalid", 0) == 0;
                 const float capW = std::max(w::Px(36), std::round(w::TextW(kf, k.cs->hotkey.c_str()) + w::Px(16)));
                 const ImVec2 ca(std::round(o.x + iw - capW), std::round(o.y + (rowH - capH) * 0.5f)), cb(ca.x + capW, ca.y + capH);
@@ -1663,7 +1663,7 @@ void TrainerWindow::drawSignaturesPopup()
         const float dh = detail.empty() ? 0.0f : w::Px(2) + WrappedH(sf, detail, iw - textX);
         const float h = w::Px(20) + dh + w::Px(16);
         const ImVec2 o = ImGui::GetCursorScreenPos();
-        if (!first) dl->AddLine(ImVec2(o.x, o.y + 0.5f), ImVec2(o.x + iw, o.y + 0.5f), w::Col(th::RowLine()));
+        if (!first) w::FadeLine(dl, o.x, o.x + iw, o.y + 0.5f, w::Col(th::RowLine()));
         first = false;
         const float y = o.y + w::Px(8);
         w::StatusDot(dl, ImVec2(o.x + w::Px(4), y + w::Px(10)), s->ok ? th::Good() : (s->required ? th::Bad() : th::Warn()));
@@ -1767,7 +1767,7 @@ void TrainerWindow::drawPresetsPopup()
         ImGui::PushID(static_cast<int>(i));
         const ImVec2 o = ImGui::GetCursorScreenPos();
         const float rowH = w::Px(52);
-        if (i > 0) dl->AddLine(ImVec2(o.x, o.y + 0.5f), ImVec2(o.x + iw, o.y + 0.5f), w::Col(th::RowLine()));
+        if (i > 0) w::FadeLine(dl, o.x, o.x + iw, o.y + 0.5f, w::Col(th::RowLine()));
         const float applyW = std::max(w::Px(80), w::ButtonW("Apply")), delW = w::ControlH();
         const float textW = iw - applyW - delW - w::GapSm() * 2 - w::Px(28);
         w::DrawIcon(dl, w::Icon::Bookmark, ImVec2(o.x + w::Px(8), o.y + rowH * 0.5f), w::Col(th::Accent()));

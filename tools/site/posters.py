@@ -78,7 +78,7 @@ html,body{margin:0;width:%(W)dpx;height:%(H)dpx;overflow:hidden;background:#0B0F
 .off{position:absolute;left:60px;top:176px;font:22px/28px "Cascadia Mono",Consolas,monospace;color:#4DB0FF}
 h1{position:absolute;left:60px;top:216px;width:960px;margin:0;font-size:68px;line-height:80px;font-weight:900}
 p{position:absolute;left:60px;top:%(ptop)dpx;width:820px;margin:0;font-size:30px;line-height:42px;color:#A3AFBB}
-.frame{position:absolute;left:60px;top:%(ft)dpx;width:958px;height:%(fh)dpx;border-radius:8px 8px 0 0;
+.frame{position:absolute;left:60px;top:%(ft)dpx;width:958px;height:%(fh)dpx;border-radius:12px 12px 0 0;
   border:1px solid rgba(255,255,255,.12);border-bottom:0;overflow:hidden;background:#10161D;
   box-shadow:0 2px 4px rgba(0,0,0,.5),0 28px 64px rgba(0,0,0,.55)}
 .frame img{position:absolute;left:%(il)dpx;top:%(it)dpx;width:%(iw)dpx;height:auto}
@@ -111,7 +111,7 @@ html,body{margin:0;width:1200px;height:630px;overflow:hidden;background:#0B0F14;
 h1{margin:44px 0 0;font-size:42px;line-height:54px;font-weight:900}
 h1 span{color:#4DB0FF}
 p{margin:24px 0 0;font-size:23px;line-height:34px;color:#A3AFBB}
-.shot{position:absolute;left:600px;top:96px;width:760px;border-radius:8px;border:1px solid rgba(255,255,255,.12);
+.shot{position:absolute;left:600px;top:96px;width:760px;border-radius:12px;border:1px solid rgba(255,255,255,.12);
   overflow:hidden;background:#10161D;box-shadow:0 2px 4px rgba(0,0,0,.5),0 24px 56px rgba(0,0,0,.55)}
 .shot img{display:block;width:100%}
 """

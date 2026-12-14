@@ -493,7 +493,7 @@ void LibraryWindow::draw()
     // Two panels float on the backdrop: the sidebar and the page.
     const w::Shell sh = w::ShellFor(vp->Pos, vp->Size);
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    w::ShellBackdrop(dl, vp->Pos, ImVec2(vp->Pos.x + W, vp->Pos.y + H));
+    w::ShellBackdrop(dl, vp->Pos, ImVec2(vp->Pos.x + W, vp->Pos.y + H), sh);
     w::ShellPanel(dl, sh.sideA, sh.sideB);
     w::ShellPanel(dl, sh.mainA, sh.mainB);
     // The game page has a strip along its top with the way back.
@@ -590,7 +590,7 @@ void LibraryWindow::drawPageHead(const w::Shell& sh, float h)
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 a = sh.mainA;
     const float width = sh.mainB.x - sh.mainA.x;
-    dl->AddLine(ImVec2(a.x, a.y + h - 0.5f), ImVec2(a.x + width, a.y + h - 0.5f), w::Col(w::Alpha(kWhite, 0.07f)));
+    w::FadeLine(dl, a.x, a.x + width, a.y + h - 0.5f, w::Col(w::Alpha(kWhite, 0.07f)));
     const float pagePad = width >= w::Px(900) ? w::Px(32) : w::Px(24);
     const float bw = w::ButtonIconW("Back to library");
     // On the page content's right edge, which moves in when the page has a scrollbar.
@@ -785,7 +785,7 @@ void LibraryWindow::drawSidebar(const w::Shell& sh)
         w::DrawTextFit(dl, sf, ImVec2(a.x + pad + w::Px(12), fy + lineH), th::TextDim(), l2.c_str(), sw - pad * 2 - w::Px(20));
     }
     fy -= w::Px(12);
-    dl->AddLine(ImVec2(a.x + pad, fy + 0.5f), ImVec2(b.x - pad, fy + 0.5f), w::Col(th::Border()));
+    w::FadeLine(dl, a.x + pad, b.x - pad, fy + 0.5f, w::Col(th::Border()));
 }
 
 // ---------------------------------------------------------------- shared page parts
@@ -1071,7 +1071,7 @@ void LibraryWindow::drawFeatured(const LibraryGame& g, float cw)
     if (rightW > 0) {
         const float rx = b.x - pad - rightW;
         float ry = ca.y;
-        dl->AddLine(ImVec2(rx - w::Px(24), ca.y), ImVec2(rx - w::Px(24), cb.y), w::Col(w::Alpha(th::Sky(), 0.10f)));
+        w::FadeLineV(dl, rx - w::Px(24), ca.y, cb.y, w::Col(w::Alpha(th::Sky(), 0.10f)));
         dl->AddText(sf, spx, ImVec2(rx, std::floor(ry + (w::Px(20) - spx) * 0.5f)), w::Col(th::TextMuted()), "Includes");
         if (g.entry.cheats > static_cast<int>(names)) {
             const std::string more = "+" + std::to_string(g.entry.cheats - static_cast<int>(names)) + " more";
@@ -1821,7 +1821,7 @@ void LibraryWindow::drawUpdates(float mw, float mh)
                 const bool clicked = ImGui::InvisibleButton("##trainerrow", ImVec2(iw, rowH));
                 ImGui::PopID();
                 const bool hov = ImGui::IsItemHovered();
-                if (i > 0) dl->AddLine(ImVec2(o.x, o.y + 0.5f), ImVec2(o.x + iw, o.y + 0.5f), w::Col(w::Alpha(th::Border(), 0.6f)));
+                if (i > 0) w::FadeLine(dl, o.x, o.x + iw, o.y + 0.5f, w::Col(w::Alpha(th::Border(), 0.6f)));
                 if (hov) dl->AddRectFilled(ImVec2(o.x - w::Px(8), o.y + 1), ImVec2(o.x + iw + w::Px(8), o.y + rowH), w::Col(w::Alpha(th::Surface2(), 0.55f)), w::RadiusSm());
                 // Cover thumb, name, then version and date in their own columns.
                 const float th3 = w::Px(32), tw3 = w::Px(24);
@@ -1875,7 +1875,7 @@ void LibraryWindow::drawSettings(float mw, float mh)
         const ImVec2 p = ImGui::GetCursorScreenPos();
         const float iw = ImGui::GetContentRegionAvail().x;
         const float y = p.y + w::Px(12) + 0.5f;
-        ImGui::GetWindowDrawList()->AddLine(ImVec2(p.x, y), ImVec2(p.x + iw, y), w::Col(th::RowLine()));
+        w::FadeLine(ImGui::GetWindowDrawList(), p.x, p.x + iw, y, w::Col(th::RowLine()));
         ImGui::Dummy(ImVec2(iw, w::Px(24)));
     };
 
@@ -2089,7 +2089,7 @@ void LibraryWindow::drawSettings(float mw, float mh)
         float ry = wp.y + firstY;   // screen space: fixed while the page scrolls
         dl->AddText(sf, spx, ImVec2(rx + w::Px(14), std::floor(ry + (w::Px(20) - spx) * 0.5f)), w::Col(th::TextDim()), "On this page");
         ry += w::Px(28);
-        dl->AddLine(ImVec2(rx + 0.5f, ry), ImVec2(rx + 0.5f, ry + itemH * static_cast<float>(sections.size())), w::Col(th::Border()));
+        w::FadeLineV(dl, rx + 0.5f, ry, ry + itemH * static_cast<float>(sections.size()), w::Col(th::Border()));
         for (size_t i = 0; i < sections.size(); ++i) {
             ImGui::SetCursorScreenPos(ImVec2(rx, ry));
             ImGui::PushID(static_cast<int>(i));
@@ -2591,7 +2591,7 @@ void LibraryWindow::drawFindings(const std::vector<Finding>& findings, float iw)
         const Finding& f = findings[i];
         if (i > 0) {
             const ImVec2 lp = ImGui::GetCursorScreenPos();
-            dl->AddLine(ImVec2(lp.x, lp.y + w::Px(6) + 0.5f), ImVec2(lp.x + iw, lp.y + w::Px(6) + 0.5f), w::Col(th::RowLine()));
+            w::FadeLine(dl, lp.x, lp.x + iw, lp.y + w::Px(6) + 0.5f, w::Col(th::RowLine()));
             ImGui::Dummy(ImVec2(iw, w::Px(12)));
         }
         const ImVec2 p = ImGui::GetCursorScreenPos();
@@ -2821,7 +2821,7 @@ void LibraryWindow::drawHelp(float mw, float mh)
                                            w::Radius());
                         ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
                     } else if (i > 0) {
-                        cdl->AddLine(ImVec2(p.x, p.y + 0.5f), ImVec2(p.x + iw, p.y + 0.5f), w::Col(th::RowLine()));
+                        w::FadeLine(cdl, p.x, p.x + iw, p.y + 0.5f, w::Col(th::RowLine()));
                     }
                     const float ty = p.y + std::round((rowH - w::Px(20 + 18)) * 0.5f);
                     w::DrawTextFit(cdl, nf, ImVec2(p.x, ty + std::floor((w::Px(20) - w::FontPx(nf)) * 0.5f)), th::Text(), t.title.c_str(), iw - w::Px(32));

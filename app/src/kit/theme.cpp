@@ -119,10 +119,10 @@ void ApplyStyle(float k)
     s.IndentSpacing = px(16);
     s.ScrollbarSize = px(12);
     s.GrabMinSize = px(4);
-    s.WindowRounding = px(6);
-    s.ChildRounding = px(6);
+    s.WindowRounding = px(8);
+    s.ChildRounding = px(10);
     s.FrameRounding = px(4);   // single-line controls are rectangles with slightly eased corners
-    s.PopupRounding = px(6);
+    s.PopupRounding = px(8);
     s.ScrollbarRounding = px(4);
     s.GrabRounding = px(2);
     s.WindowMinSize = ImVec2(px(32), px(32));

@@ -291,9 +291,11 @@ Trainers write to other processes' memory, so antivirus products often flag them
    cheats, Open trainer and Play), a "Your games" label over the grid, a short fade when the page
    changes, and an icon tile on Updates.
    Then the current look: near-black navy surfaces with thin hairlines, flat matte fills and
-   rectangles with small radii (controls 4 px, cards 6 px, no pills, no gloss); depth from black
+   rectangles with small radii (controls 4 px, cards 10 px, popups 8 px, the two shell panels 16 px, no pills, no gloss); depth from black
    shadows under cards, buttons and popups; a short mirror image under a cover (`Reflection`);
-   scrolling pages fade at the edge they run under; the game page header is a title row and a row
+   edges fade: scrolling pages fade at the edge they run under, dividers fade out at both
+   ends (`FadeLine`), outlines are brighter at the top than the bottom (`FadeOutline`) and the
+   shell panels stand in a soft shadow; the game page header is a title row and a row
    of equal status tiles as tall as the buttons, with no process name, process id or dates (the
    page is for people who want the cheats; those facts are in the side card and in tooltips);
    the window is two panels floating on a navy backdrop with a gap between them, the sidebar

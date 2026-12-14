@@ -10,14 +10,19 @@
 //   Controls  ONE height for every single-line control (buttons, inputs, combos, sliders,
 //             toggles) = ControlH() (32). Text next to controls is vertically centred on them.
 //   Cards     BeginCard/EndCard: a flat surface with a hairline, a lit top edge and a soft shadow
-//             below it, radius 6, padding 16.
+//             below it, radius 10, padding 16.
 //             Gap between cards 16. Card title row is 20 tall, 12 below it.
-//   Radius    6 for cards and popups, 4 for controls and chips, 3 for key caps.
+//   Radius    16 for the two shell panels, 10 for cards, 8 for popups, 4 for controls and
+//             chips, 3 for key caps.
 //   Depth     Near-black navy surfaces, matte: one flat fill each, no gloss. A cover has a
 //             short mirror image under it (Reflection). Depth is a surface step, a crisp 1 px
 //             hairline, and a soft dark shadow straight below (RaisedShadow under cards and
 //             buttons, FloatShadow around popups). No neumorphism: no light twin shadow, no
-//             bevels, nothing pressed in. Scrolling pages fade at the edge (EndScrollChild).
+//             bevels, nothing pressed in.
+//   Fades     Edges fade instead of stopping: scrolling pages fade out at the edge they run
+//             under (EndScrollChild), dividers fade out at both ends (FadeLine), outlines are
+//             brighter at the top than at the bottom (FadeOutline), and the shell panels
+//             stand in a soft shadow.
 //   Fonts     body 15, bodyBold 15, small 13, heading 18, title 24, mono 14, monoSmall 12.
 //   Icons     Drawn with ImDrawList (DrawIcon), never unicode symbols. Text is plain ASCII.
 // ---------------------------------------------------------------------------------------------
@@ -86,7 +91,9 @@ inline constexpr float kCardGap = 16.0f;
 inline constexpr float kRowGap = 8.0f;
 inline constexpr float kRadius = 4.0f;
 inline constexpr float kRadiusSm = 3.0f;
-inline constexpr float kRadiusCard = 6.0f;
+inline constexpr float kRadiusCard = 10.0f;
+inline constexpr float kRadiusPopup = 8.0f;
+inline constexpr float kRadiusShell = 16.0f;
 inline constexpr float kIconBox = 16.0f;
 inline constexpr float kStroke = 1.5f;
 }  // namespace tok
@@ -99,6 +106,7 @@ float GapSm();
 float Radius();
 float RadiusSm();
 float RadiusCard();
+float RadiusShell();
 float Stroke();
 
 // ---------------------------------------------------------------- colours / text helpers
@@ -190,7 +198,7 @@ struct Shell {
 Shell ShellFor(ImVec2 pos, ImVec2 size, bool sidebar = true);
 ImVec4 ShellFill();
 // The backdrop behind the panels: the lit backdrop under a navy wash, so the panels stand off it.
-void ShellBackdrop(ImDrawList* dl, ImVec2 a, ImVec2 b);
+void ShellBackdrop(ImDrawList* dl, ImVec2 a, ImVec2 b, const Shell& sh);
 // One panel: its fill and hairline.
 void ShellPanel(ImDrawList* dl, ImVec2 a, ImVec2 b);
 // Call after everything inside a panel is drawn. Whatever is in the panel is clipped to a plain
@@ -210,6 +218,11 @@ double MotionTime();
 void PageGrid(ImDrawList* dl, ImVec2 a, ImVec2 b, float cell, ImVec2 glow);
 // A filled (rounded) rectangle whose colour, alpha included, runs from c0 to c1, left to right
 // or top to bottom. The anti-aliased edge keeps its softness.
+// A hairline that fades out at both ends (y, or x for the vertical one, is the pixel centre).
+void FadeLine(ImDrawList* dl, float x0, float x1, float y, ImU32 col);
+void FadeLineV(ImDrawList* dl, float x, float y0, float y1, ImU32 col);
+// A rounded outline that fades from 'top' at its top edge to 'bottom' at its bottom edge.
+void FadeOutline(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius, ImU32 top, ImU32 bottom);
 void GradientRect(ImDrawList* dl, ImVec2 a, ImVec2 b, float rounding, ImU32 c0, ImU32 c1, bool vertical = false, ImDrawFlags flags = 0);
 // A dashed outline of a rounded rectangle ("put something here"): dashes of 'dash' px, 'gap' apart.
 void DashedRect(ImDrawList* dl, ImVec2 a, ImVec2 b, float rounding, ImU32 col, float dash, float gap, float thickness = 1.0f);

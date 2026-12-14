@@ -46,7 +46,7 @@
   --grid-mask: linear-gradient(#000 1px, transparent 1px) 0 0 / 32px 32px, linear-gradient(90deg, #000 1px, transparent 1px) 0 0 / 32px 32px;
 
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s8: 32px; --s10: 40px; --s12: 48px; --s16: 64px; --s20: 80px; --s24: 96px;
-  --ctl: 32px; --ctl-lg: 40px; --tap: 40px; --rs: 2px; --rk: 4px; --r: 4px; --rl: 6px; --rf: 8px;
+  --ctl: 32px; --ctl-lg: 40px; --tap: 40px; --rs: 2px; --rk: 4px; --r: 4px; --rl: 10px; --rf: 12px;
   --header: 64px;
   --wrap: 1120px;
   --ease: cubic-bezier(0.22, 1, 0.36, 1); --t: 160ms;

@@ -116,6 +116,7 @@ float GapSm() { return Px(tok::kRowGap); }
 float Radius() { return Px(tok::kRadius); }
 float RadiusSm() { return Px(tok::kRadiusSm); }
 float RadiusCard() { return Px(tok::kRadiusCard); }
+float RadiusShell() { return Px(tok::kRadiusShell); }
 float Stroke() { return std::max(1.0f, S(tok::kStroke)); }
 
 // ------------------------------------------------------------------ colours / text
@@ -193,7 +194,7 @@ float StatusTiles(ImVec2 pos, float width, const std::vector<StatusTile>& tiles,
 void FooterBar(ImDrawList* dl, ImVec2 a, ImVec2 b)
 {
     // A strip along the bottom of a panel: the panel's own fill, with a hairline above.
-    dl->AddLine(ImVec2(a.x, a.y + 0.5f), ImVec2(b.x, a.y + 0.5f), Col(Alpha(kWhite, 0.07f)));
+    FadeLine(dl, a.x, b.x, a.y + 0.5f, Col(Alpha(kWhite, 0.07f)));
 }
 
 bool FooterStatus(const char* id, ImVec2 o, float height, float maxW, ImVec4 dot, const char* name, const char* detail, bool clickable, bool* hovered)
@@ -214,7 +215,7 @@ bool FooterStatus(const char* id, ImVec2 o, float height, float maxW, ImVec4 dot
     if (clickable) {
         // A quiet segment of the bar; it lifts a step under the pointer.
         dl->AddRectFilled(ImVec2(o.x, o.y + 1.0f), ImVec2(o.x + w, o.y + height), Col(Alpha(theme::Surface2(), hov ? 1.0f : 0.55f)));
-        dl->AddLine(ImVec2(o.x + w - 0.5f, o.y + 1.0f), ImVec2(o.x + w - 0.5f, o.y + height), Col(Alpha(kWhite, 0.07f)));
+        FadeLineV(dl, o.x + w - 0.5f, o.y + 1.0f, o.y + height, Col(Alpha(kWhite, 0.07f)));
         if (hov) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     }
     const float cy = o.y + height * 0.5f;
@@ -381,7 +382,7 @@ void RaisedPanel(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius, ImVec4 fill, 
 {
     RaisedShadow(dl, a, b, radius, depth);
     dl->AddRectFilled(a, b, Col(fill), radius);
-    dl->AddRect(a, b, Col(Alpha(kWhite, 0.10f)), radius);
+    FadeOutline(dl, a, b, radius, Col(Alpha(kWhite, 0.13f)), Col(Alpha(kWhite, 0.05f)));
 }
 
 void InsetEdges(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius)
@@ -423,7 +424,7 @@ void GlassSheen(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius)
 void GlassBar(ImDrawList* dl, ImVec2 a, ImVec2 b)
 {
     // A strip along the top of a panel: the panel's own fill, with a hairline below.
-    dl->AddLine(ImVec2(a.x, b.y - 0.5f), ImVec2(b.x, b.y - 0.5f), Col(Alpha(kWhite, 0.07f)));
+    FadeLine(dl, a.x, b.x, b.y - 0.5f, Col(Alpha(kWhite, 0.07f)));
 }
 
 namespace {
@@ -471,6 +472,8 @@ void Backdrop(ImDrawList* dl, ImVec2 a, ImVec2 b, float strength)
 // ---------------------------------------------------------------- the window's shell
 namespace {
 ImVec2 g_shellBackA, g_shellBackB;   // where ShellBackdrop was last drawn (for ShellCorners)
+ImVec2 g_shellPanels[2][2];          // the panels it laid shadows for
+int g_shellPanelCount = 0;
 
 // What shows between and around the panels: the lit backdrop under a wash of navy, bluer and a
 // step brighter than the panels' near-black, so they stand off it.
@@ -479,6 +482,21 @@ void PaintShellBackdrop(ImDrawList* dl, ImVec2 a, ImVec2 b)
     Backdrop(dl, a, b, 2.0f);
     const ImVec4 navy(0x16 / 255.0f, 0x30 / 255.0f, 0x5A / 255.0f, 1.0f);
     dl->AddRectFilledMultiColor(a, b, Col(Alpha(navy, 0.50f)), Col(Alpha(navy, 0.50f)), Col(Alpha(navy, 0.30f)), Col(Alpha(navy, 0.30f)));
+    // Each panel stands in a soft shadow, so its edge fades into the backdrop.
+    const float r = RadiusShell();
+    const int layers = 7;
+    for (int p = 0; p < g_shellPanelCount; ++p) {
+        const ImVec2 pa = g_shellPanels[p][0], pb = g_shellPanels[p][1];
+        for (int i = 0; i < layers; ++i) {
+            const float grow = Px(1.5f) * static_cast<float>(layers - i);
+            dl->AddRectFilled(ImVec2(pa.x - grow, pa.y - grow * 0.5f), ImVec2(pb.x + grow, pb.y + grow), Col(Alpha(kShadowDark, 0.045f)), r + grow);
+        }
+    }
+}
+
+void ShellOutline(ImDrawList* dl, ImVec2 a, ImVec2 b)
+{
+    FadeOutline(dl, a, b, RadiusShell(), Col(Alpha(kWhite, 0.15f)), Col(Alpha(kWhite, 0.05f)));
 }
 }
 
@@ -487,7 +505,7 @@ Shell ShellFor(ImVec2 pos, ImVec2 size, bool sidebar)
     Shell s;
     s.margin = Px(12);
     s.gap = Px(12);
-    s.radius = Px(12);
+    s.radius = RadiusShell();
     s.brandH = Px(60);
     s.markSize = Px(28);
     const ImVec2 a(pos.x + s.margin, pos.y + s.margin), b(pos.x + size.x - s.margin, pos.y + size.y - s.margin);
@@ -509,18 +527,24 @@ Shell ShellFor(ImVec2 pos, ImVec2 size, bool sidebar)
 
 ImVec4 ShellFill() { return Alpha(theme::BgLift(), 0.97f); }
 
-void ShellBackdrop(ImDrawList* dl, ImVec2 a, ImVec2 b)
+void ShellBackdrop(ImDrawList* dl, ImVec2 a, ImVec2 b, const Shell& sh)
 {
     g_shellBackA = a;
     g_shellBackB = b;
+    g_shellPanelCount = 0;
+    if (sh.sideB.x - sh.sideA.x > 1.0f) {
+        g_shellPanels[g_shellPanelCount][0] = sh.sideA;
+        g_shellPanels[g_shellPanelCount++][1] = sh.sideB;
+    }
+    g_shellPanels[g_shellPanelCount][0] = sh.mainA;
+    g_shellPanels[g_shellPanelCount++][1] = sh.mainB;
     PaintShellBackdrop(dl, a, b);
 }
 
 void ShellPanel(ImDrawList* dl, ImVec2 a, ImVec2 b)
 {
-    const float r = Px(12);
-    dl->AddRectFilled(a, b, Col(ShellFill()), r);
-    dl->AddRect(a, b, Col(Alpha(kWhite, 0.10f)), r);
+    dl->AddRectFilled(a, b, Col(ShellFill()), RadiusShell());
+    ShellOutline(dl, a, b);
 }
 
 void ShellCorners(const char* id, ImVec2 a, ImVec2 b)
@@ -540,7 +564,7 @@ void ShellCorners(const char* id, ImVec2 a, ImVec2 b)
                           ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
                               ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing)) {
         ImDrawList* dl = ImGui::GetWindowDrawList();
-        const float r = Px(12);
+        const float r = RadiusShell();
         const float quarter = 1.5707963f;
         struct Corner {
             ImVec2 lo, hi;     // the square that holds the corner
@@ -558,12 +582,12 @@ void ShellCorners(const char* id, ImVec2 a, ImVec2 b)
             // The backdrop as it is outside the panel, then the panel's own corner over it.
             PaintShellBackdrop(dl, g_shellBackA, g_shellBackB);
             dl->PathLineTo(k.c);
-            dl->PathArcTo(k.c, r, k.from, k.from + quarter, 12);
+            dl->PathArcTo(k.c, r, k.from, k.from + quarter, 16);
             dl->PathFillConvex(Col(ShellFill()));
             dl->PopClipRect();
         }
         // The hairline, over whatever ran under the edge.
-        dl->AddRect(a, b, Col(Alpha(kWhite, 0.10f)), r);
+        ShellOutline(dl, a, b);
     }
     ImGui::EndChild();
     ImGui::PopStyleVar(2);
@@ -661,6 +685,41 @@ void PageGrid(ImDrawList* dl, ImVec2 a, ImVec2 b, float cell, ImVec2 glow)
             if (kd > 0.05f && x >= a.x) dl->AddRectFilled(ImVec2(std::round(x) - 0.5f, std::round(y) - 0.5f), ImVec2(std::round(x) + 1.5f, std::round(y) + 1.5f),
                                                           Col(Alpha(sky, 0.12f * kd)));
         }
+    }
+}
+
+void FadeLine(ImDrawList* dl, float x0, float x1, float y, ImU32 col)
+{
+    if (x1 - x0 < 2.0f || (col & IM_COL32_A_MASK) == 0) return;
+    const float top = std::floor(y), f = std::min(Px(56), (x1 - x0) * 0.25f);
+    const ImU32 none = col & ~IM_COL32_A_MASK;
+    dl->AddRectFilledMultiColor(ImVec2(x0, top), ImVec2(x0 + f, top + 1.0f), none, col, col, none);
+    dl->AddRectFilled(ImVec2(x0 + f, top), ImVec2(x1 - f, top + 1.0f), col);
+    dl->AddRectFilledMultiColor(ImVec2(x1 - f, top), ImVec2(x1, top + 1.0f), col, none, none, col);
+}
+
+void FadeLineV(ImDrawList* dl, float x, float y0, float y1, ImU32 col)
+{
+    if (y1 - y0 < 2.0f || (col & IM_COL32_A_MASK) == 0) return;
+    const float left = std::floor(x), f = std::min(Px(56), (y1 - y0) * 0.25f);
+    const ImU32 none = col & ~IM_COL32_A_MASK;
+    dl->AddRectFilledMultiColor(ImVec2(left, y0), ImVec2(left + 1.0f, y0 + f), none, none, col, col);
+    dl->AddRectFilled(ImVec2(left, y0 + f), ImVec2(left + 1.0f, y1 - f), col);
+    dl->AddRectFilledMultiColor(ImVec2(left, y1 - f), ImVec2(left + 1.0f, y1), col, col, none, none);
+}
+
+void FadeOutline(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius, ImU32 top, ImU32 bottom)
+{
+    const int v0 = dl->VtxBuffer.Size;
+    dl->AddRect(a, b, IM_COL32_WHITE, radius);
+    const ImVec4 f0 = ImGui::ColorConvertU32ToFloat4(top), f1 = ImGui::ColorConvertU32ToFloat4(bottom);
+    const float span = std::max(1.0f, b.y - a.y);
+    for (int i = v0; i < dl->VtxBuffer.Size; ++i) {
+        ImDrawVert& v = dl->VtxBuffer[i];
+        const float t = std::clamp((v.pos.y - a.y) / span, 0.0f, 1.0f);
+        const float edge = static_cast<float>((v.col >> IM_COL32_A_SHIFT) & 0xFF) / 255.0f;   // AA fringe
+        const ImVec4 c(f0.x + (f1.x - f0.x) * t, f0.y + (f1.y - f0.y) * t, f0.z + (f1.z - f0.z) * t, (f0.w + (f1.w - f0.w) * t) * edge);
+        v.col = ImGui::ColorConvertFloat4ToU32(c);
     }
 }
 
@@ -824,7 +883,7 @@ void EndScrollChild()
     ImGuiWindow* page = ImGui::GetCurrentWindow();
     const ImVec2 pos = page->Pos;
     const ImVec2 size(page->Size.x - (page->ScrollbarY ? page->ScrollbarSizes.x : 0.0f), page->Size.y);
-    const float fadeH = Px(28);
+    const float fadeH = Px(44);
     const float top = std::clamp(page->Scroll.y / fadeH, 0.0f, 1.0f);
     const float bottom = std::clamp((page->ScrollMax.y - page->Scroll.y) / fadeH, 0.0f, 1.0f);
     const ImGuiID pageId = page->ID;
@@ -872,7 +931,7 @@ void InfoRow(const char* key, const char* value, const char* tip, bool line)
     const float rowH = Px(32);
     const ImVec2 o = ImGui::GetCursorScreenPos();
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    if (line) dl->AddLine(ImVec2(o.x, o.y + 0.5f), ImVec2(o.x + iw, o.y + 0.5f), Col(theme::RowLine()));
+    if (line) FadeLine(dl, o.x, o.x + iw, o.y + 0.5f, Col(theme::RowLine()));
     const float ty = std::floor(o.y + (rowH - spx) * 0.5f);
     dl->AddText(sf, spx, ImVec2(o.x, ty), Col(theme::TextMuted()), key);
     const float kw = TextW(sf, key) + Px(16);
