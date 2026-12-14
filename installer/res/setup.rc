@@ -1,0 +1,7 @@
+// Paradox-Setup.exe: the icon, the version details and the app's files (payload.bin, built by
+// paradox_pack into the build tree).
+#define PDX_FILE_DESCRIPTION "Paradox Setup"
+#define PDX_FILE_NAME "Paradox-Setup.exe"
+#include "common.rc"
+
+100 RCDATA "payload.bin"

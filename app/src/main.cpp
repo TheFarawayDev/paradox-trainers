@@ -35,6 +35,7 @@
 #include "imgui.h"
 #include "imgui_impl_dx11.h"
 #include "imgui_impl_win32.h"
+#include "kit/gfx.h"
 #include "kit/kit.h"
 #include "core/running.h"
 #include "library_window.h"
@@ -49,15 +50,7 @@ namespace {
 using paradox::app::AppArgs;
 using paradox::app::LibraryWindow;
 using paradox::app::TrainerWindow;
-
-template <class T>
-void SafeRelease(T*& p)
-{
-    if (p) {
-        p->Release();
-        p = nullptr;
-    }
-}
+using namespace paradox::ui::gfx;   // the Direct3D device, its targets and PNG saving
 
 std::string Narrow(const std::wstring& w)
 {
@@ -87,97 +80,6 @@ void Report(const std::string& text)
     const std::string line = text + "\n";
     DWORD n = 0;
     if (h && h != INVALID_HANDLE_VALUE) WriteFile(h, line.data(), static_cast<DWORD>(line.size()), &n, nullptr);
-}
-
-// ============================================================================ D3D11
-struct Gfx {
-    ID3D11Device* device = nullptr;
-    ID3D11DeviceContext* context = nullptr;
-    IDXGISwapChain* swapChain = nullptr;
-    ID3D11RenderTargetView* rtv = nullptr;
-    ID3D11Texture2D* offscreen = nullptr;   // render harness target
-
-    void releaseTarget() { SafeRelease(rtv); }
-    void release()
-    {
-        releaseTarget();
-        SafeRelease(offscreen);
-        SafeRelease(swapChain);
-        SafeRelease(context);
-        SafeRelease(device);
-    }
-};
-
-bool CreateDevice(Gfx& g, HWND hwnd, bool warp)
-{
-    const D3D_FEATURE_LEVEL levels[] = {D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_10_0};
-    D3D_FEATURE_LEVEL got{};
-    const UINT flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
-    if (!hwnd) {
-        return SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, flags, levels, 3, D3D11_SDK_VERSION, &g.device, &got, &g.context));
-    }
-    DXGI_SWAP_CHAIN_DESC sd{};
-    sd.BufferCount = 2;
-    sd.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-    sd.BufferDesc.RefreshRate.Numerator = 60;
-    sd.BufferDesc.RefreshRate.Denominator = 1;
-    sd.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-    sd.OutputWindow = hwnd;
-    sd.SampleDesc.Count = 1;
-    sd.Windowed = TRUE;
-    sd.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
-    const D3D_DRIVER_TYPE type = warp ? D3D_DRIVER_TYPE_WARP : D3D_DRIVER_TYPE_HARDWARE;
-    return SUCCEEDED(D3D11CreateDeviceAndSwapChain(nullptr, type, nullptr, flags, levels, 3, D3D11_SDK_VERSION, &sd, &g.swapChain,
-                                                   &g.device, &got, &g.context));
-}
-
-bool CreateSwapTarget(Gfx& g)
-{
-    ID3D11Texture2D* back = nullptr;
-    if (FAILED(g.swapChain->GetBuffer(0, IID_PPV_ARGS(&back)))) return false;
-    const HRESULT hr = g.device->CreateRenderTargetView(back, nullptr, &g.rtv);
-    back->Release();
-    return SUCCEEDED(hr);
-}
-
-bool CreateOffscreenTarget(Gfx& g, UINT w, UINT h)
-{
-    D3D11_TEXTURE2D_DESC td{};
-    td.Width = w;
-    td.Height = h;
-    td.MipLevels = 1;
-    td.ArraySize = 1;
-    td.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
-    td.SampleDesc.Count = 1;
-    td.Usage = D3D11_USAGE_DEFAULT;
-    td.BindFlags = D3D11_BIND_RENDER_TARGET;
-    if (FAILED(g.device->CreateTexture2D(&td, nullptr, &g.offscreen))) return false;
-    return SUCCEEDED(g.device->CreateRenderTargetView(g.offscreen, nullptr, &g.rtv));
-}
-
-bool SavePng(const std::wstring& path, const uint8_t* bgra, UINT w, UINT h, UINT pitch, std::string& err)
-{
-    IWICImagingFactory* factory = nullptr;
-    IWICStream* stream = nullptr;
-    IWICBitmapEncoder* encoder = nullptr;
-    IWICBitmapFrameEncode* frame = nullptr;
-    bool ok = false;
-    do {
-        if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory)))) { err = "WIC is not available"; break; }
-        if (FAILED(factory->CreateStream(&stream)) || FAILED(stream->InitializeFromFilename(path.c_str(), GENERIC_WRITE))) { err = "cannot create " + Narrow(path); break; }
-        if (FAILED(factory->CreateEncoder(GUID_ContainerFormatPng, nullptr, &encoder)) || FAILED(encoder->Initialize(stream, WICBitmapEncoderNoCache))) { err = "PNG encoder failed"; break; }
-        if (FAILED(encoder->CreateNewFrame(&frame, nullptr)) || FAILED(frame->Initialize(nullptr)) || FAILED(frame->SetSize(w, h))) { err = "PNG frame failed"; break; }
-        WICPixelFormatGUID fmt = GUID_WICPixelFormat32bppBGRA;
-        if (FAILED(frame->SetPixelFormat(&fmt)) || fmt != GUID_WICPixelFormat32bppBGRA) { err = "PNG pixel format not supported"; break; }
-        if (FAILED(frame->WritePixels(h, pitch, pitch * h, const_cast<BYTE*>(bgra)))) { err = "writing pixels failed"; break; }
-        if (FAILED(frame->Commit()) || FAILED(encoder->Commit())) { err = "saving the PNG failed"; break; }
-        ok = true;
-    } while (false);
-    SafeRelease(frame);
-    SafeRelease(encoder);
-    SafeRelease(stream);
-    SafeRelease(factory);
-    return ok;
 }
 
 // Decodes an image file with WIC into an RGBA texture. 'blurred' scales it down to a tiny copy
@@ -671,6 +573,12 @@ int RunWindow(const AppArgs& args, const std::filesystem::path& settings)
     DwmSetWindowAttribute(g_hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof(dark));
     const COLORREF caption = RGB(0x0D, 0x12, 0x18);
     DwmSetWindowAttribute(g_hwnd, 35 /* DWMWA_CAPTION_COLOR */, &caption, sizeof(caption));
+    // Rounded window corners with a navy edge, on Windows 11. Windows 10 has neither setting and
+    // keeps its square window; the calls then fail and change nothing.
+    const DWORD corners = 2;   // DWMWCP_ROUND
+    DwmSetWindowAttribute(g_hwnd, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &corners, sizeof(corners));
+    const COLORREF edge = RGB(0x1A, 0x2B, 0x47);
+    DwmSetWindowAttribute(g_hwnd, 34 /* DWMWA_BORDER_COLOR */, &edge, sizeof(edge));
 
     Gfx gfx;
     if (!CreateDevice(gfx, g_hwnd, false) && !CreateDevice(gfx, g_hwnd, true)) {

@@ -1,0 +1,4 @@
+// Uninstall.exe: the same program as the installer, without the app's files.
+#define PDX_FILE_DESCRIPTION "Remove Paradox"
+#define PDX_FILE_NAME "Uninstall.exe"
+#include "common.rc"

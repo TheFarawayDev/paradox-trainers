@@ -331,5 +331,15 @@ if ($Docs) {
     Write-Host "  + docs\platform\screenshots\help.png"
     Copy-Item (Join-Path $OutDir 'splash-2.3.png') (Join-Path $docsDir 'startup.png') -Force
     Write-Host "  + docs\platform\screenshots\startup.png"
+    # The installer's first screen, drawn by the installer's own render harness.
+    $setupExe = Join-Path (Split-Path $Exe) 'Paradox-Setup.exe'
+    if (Test-Path $setupExe) {
+        $setupPng = Join-Path $OutDir 'setup-welcome.png'
+        Start-Process -FilePath $setupExe -ArgumentList @('--screenshot', "`"$setupPng`"", '--state', 'welcome', '--scale', '2') -Wait -NoNewWindow | Out-Null
+        if (Test-Path $setupPng) {
+            Copy-Item $setupPng (Join-Path $docsDir 'installer.png') -Force
+            Write-Host "  + docs\platform\screenshots\installer.png"
+        }
+    }
 }
 if ($failures) { exit 1 }

@@ -1,0 +1,34 @@
+// Shared by the installer and the uninstaller: the app icon and the file's version details.
+// PDX_FILE_DESCRIPTION and PDX_FILE_NAME are set by the including .rc.
+#include <winver.h>
+#include "setup_version.h"
+
+1 ICON "paradox.ico"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION PDX_VERSION_COMMA
+PRODUCTVERSION PDX_VERSION_COMMA
+FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+FILEFLAGS 0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+FILESUBTYPE 0
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "thefarawaydev"
+            VALUE "FileDescription", PDX_FILE_DESCRIPTION
+            VALUE "FileVersion", PDX_VERSION_TEXT
+            VALUE "InternalName", PDX_FILE_NAME
+            VALUE "OriginalFilename", PDX_FILE_NAME
+            VALUE "ProductName", "Paradox"
+            VALUE "ProductVersion", PDX_VERSION_TEXT
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

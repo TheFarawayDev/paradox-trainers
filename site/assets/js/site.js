@@ -346,6 +346,9 @@
     var buttons = [];
     if (main) buttons.push(h('a', { class: 'btn primary lg', href: main.url }, icon('download'), 'Download ' + main.name));
     append(panel, h('div', { class: 'btn-row' }, buttons));
+    if (main && /setup.*\.exe$/i.test(main.name)) {
+      append(panel, h('p', { class: 'panel-sub' }, 'This is the installer. Run it and choose Install; it needs no administrator rights.'));
+    }
 
     if (latest.assets.length) {
       var rows = latest.assets.map(function (a) {

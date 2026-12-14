@@ -56,6 +56,8 @@ add_subdirectory(engine)
 # The app (milestone M3): Paradox.exe, the trainer window.
 if(PARADOX_BUILD_APP)
     add_subdirectory(app)
+    # Paradox-Setup.exe and Uninstall.exe.
+    add_subdirectory(installer)
 endif()
 
 if(PARADOX_BUILD_TESTS)
@@ -63,5 +65,6 @@ if(PARADOX_BUILD_TESTS)
     add_subdirectory(engine/tests)
     if(PARADOX_BUILD_APP)
         add_subdirectory(app/tests)
+        add_subdirectory(installer/tests)
     endif()
 endif()

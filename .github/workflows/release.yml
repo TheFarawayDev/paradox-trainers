@@ -1,0 +1,81 @@
+# Builds Paradox on Windows, runs every test, and publishes Paradox-Setup.exe as a release when a
+# version tag is pushed (v0.1.0 for version 0.1.0 in CMakeLists.txt). The website's download page
+# shows the latest release, so a pushed tag is what puts a new installer up for download.
+#
+# Run by hand (Actions > Release > Run workflow) it builds and tests the same way and keeps the
+# installer as a build artifact, without publishing anything.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Check the tag against the version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $m = Select-String -Path CMakeLists.txt -Pattern 'project\(ParadoxPlatform VERSION ([0-9.]+)'
+          $version = $m.Matches[0].Groups[1].Value
+          if ("v$version" -ne $env:GITHUB_REF_NAME) {
+            throw "Tag $env:GITHUB_REF_NAME does not match version $version in CMakeLists.txt"
+          }
+
+      # The tests build their own small target program with cl, so the build runs inside the
+      # Visual Studio command prompt environment.
+      - name: Build and test
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do set "VSROOT=%%i"
+          call "%VSROOT%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1 -Config Release -Tests || exit /b 1
+
+      - name: Checksum and notes
+        shell: pwsh
+        run: |
+          $file = 'build/bin/Release/Paradox-Setup.exe'
+          if (-not (Test-Path $file)) { throw "$file was not built" }
+          $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
+          $m = Select-String -Path CMakeLists.txt -Pattern 'project\(ParadoxPlatform VERSION ([0-9.]+)'
+          $version = $m.Matches[0].Groups[1].Value
+          @(
+            "Paradox $version for Windows 10 and 11, 64-bit.",
+            '',
+            'Run Paradox-Setup.exe and choose Install. It installs for your Windows account and needs no administrator rights. A newer installer replaces an older version and keeps your settings.',
+            '',
+            'SHA-256:',
+            '',
+            "    $hash  Paradox-Setup.exe"
+          ) | Set-Content notes.md -Encoding utf8
+          Get-Content notes.md
+
+      - name: Keep the installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: Paradox-Setup
+          path: build/bin/Release/Paradox-Setup.exe
+          if-no-files-found: error
+
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = $env:GITHUB_REF_NAME.TrimStart('v')
+          gh release create $env:GITHUB_REF_NAME build/bin/Release/Paradox-Setup.exe --title "Paradox $version" --notes-file notes.md --verify-tag

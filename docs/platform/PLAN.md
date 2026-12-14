@@ -158,8 +158,18 @@ paradox-trainers/
   - run all tests (engine, Paradox RE, SR2030 sync tests);
   - check every `trainer.json` with `paradox-re cheats check`;
   - package.
+- Done so far: the installer and the release workflow.
+  - `installer/` builds `Paradox-Setup.exe`, written here with no installer toolkit. The app's
+    files are packed into it with Windows' own compression (`paradox_pack`, resource 100). It
+    installs for the current Windows account (`%LOCALAPPDATA%\Programs\Paradox`, no administrator
+    rights), makes the Start menu shortcut and the entry in Windows' installed apps, and updates
+    an older install in place. `Uninstall.exe` is the same program without the files; it removes
+    exactly the files the installer listed in `install.manifest`, never a whole folder tree.
+    `/S` runs either without a window. Its window is drawn with the app's kit.
+  - `.github/workflows/release.yml` builds, tests and publishes `Paradox-Setup.exe` with its
+    SHA-256 when a version tag is pushed; the website's download page shows the latest release.
 - Release artifacts:
-  - `Paradox-Setup.exe` (or a portable zip);
+  - `Paradox-Setup.exe`;
   - `catalog.json`;
   - one content pack per game (`<id>-<version>.zip` with trainer.json, sigs.ini and plugin);
   - all of them signed (see Signing).

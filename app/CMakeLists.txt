@@ -35,7 +35,7 @@ add_executable(Paradox WIN32
     src/trainer_window.cpp src/trainer_window.h
     src/library_window.cpp src/library_window.h
     src/splash.cpp src/splash.h
-    src/kit/kit.h src/kit/theme.cpp src/kit/widgets.cpp
+    src/kit/kit.h src/kit/theme.cpp src/kit/widgets.cpp src/kit/gfx.h src/kit/gfx.cpp
     src/Paradox.manifest
     res/paradox.rc)
 set_target_properties(Paradox PROPERTIES OUTPUT_NAME "Paradox")
