@@ -153,6 +153,13 @@ private:
     bool addGameRequested_ = false;
     std::string toast_;
     double toastUntil_ = 0;
+    std::string toastDrawn_;               // the toast on screen, to time its fade in
+    double toastDrawnUntil_ = 0, toastShownAt_ = 0;
+    std::vector<float> cardHover_;         // 0..1 per library card (and the add tile), eased on hover
+    bool focusSearch_ = false;             // Ctrl+F: focus the library search on the next frame
+    float settingsScrollTo_ = -1.0f;       // settings page: where the section list is scrolling to
+    void handleShortcuts();
+    void drawAddTile(ImVec2 pos, float w, float h, size_t slot);
     std::string noticeSeen_;
     double noticeSeenUntil_ = 0;
     uint64_t noticeSerial_ = 0;

@@ -753,8 +753,42 @@
     }).catch(function () { /* keep the static list */ });
   }
 
+  /* ---------- screenshot viewer ----------
+     A screenshot link opens the picture in a dialog over the page instead of leaving it. Without
+     <dialog> (or with a modifier key held) the link works as a normal link to the file. */
+  function initViewer(links) {
+    if (typeof HTMLDialogElement === 'undefined') return;
+    var img = h('img', { alt: '' });
+    var caption = h('p', { class: 'viewer-caption' });
+    var close = h('button', { class: 'btn sm', type: 'button', text: 'Close' });
+    var dlg = h('dialog', { class: 'viewer', 'aria-label': 'Screenshot' },
+      h('div', { class: 'viewer-bar' }, caption, close), h('div', { class: 'viewer-img' }, img));
+    document.body.appendChild(dlg);
+    close.addEventListener('click', function () { dlg.close(); });
+    /* a click on the dim area around the picture closes it too */
+    dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
+    Array.prototype.forEach.call(links, function (a) {
+      a.addEventListener('click', function (e) {
+        if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button !== 0) return;
+        var small = a.querySelector('img');
+        var cap = a.parentNode.querySelector('figcaption');
+        e.preventDefault();
+        img.src = a.getAttribute('href');
+        img.alt = small ? small.alt : '';
+        if (small && small.getAttribute('width')) {
+          img.width = Number(small.getAttribute('width'));
+          img.height = Number(small.getAttribute('height'));
+        }
+        caption.textContent = cap ? cap.textContent : '';
+        dlg.showModal();
+      });
+    });
+  }
+
   /* ---------- start ---------- */
   function start() {
+    var shots = document.querySelectorAll('.shot > a');
+    if (shots.length) initViewer(shots);
     var line = document.querySelector('[data-release-line]');
     if (line) initReleaseLine(line);
     var panel = document.querySelector('[data-release-panel]');

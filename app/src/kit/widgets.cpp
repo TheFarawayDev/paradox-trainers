@@ -352,6 +352,42 @@ void GradientRect(ImDrawList* dl, ImVec2 a, ImVec2 b, float rounding, ImU32 c0, 
     }
 }
 
+void DashedRect(ImDrawList* dl, ImVec2 a, ImVec2 b, float rounding, ImU32 col, float dash, float gap, float thickness)
+{
+    if ((col & IM_COL32_A_MASK) == 0 || dash <= 0.0f || gap <= 0.0f) return;
+    // The outline as a closed polyline, then walked: 'left' is what remains of the current dash or gap.
+    dl->PathRect(ImVec2(a.x + 0.5f, a.y + 0.5f), ImVec2(b.x - 0.5f, b.y - 0.5f), rounding);
+    ImVector<ImVec2> pts = dl->_Path;
+    dl->PathClear();
+    if (pts.Size < 2) return;
+    pts.push_back(pts[0]);
+    bool on = true;
+    float left = dash;
+    for (int i = 0; i + 1 < pts.Size; ++i) {
+        const ImVec2 p = pts[i], q = pts[i + 1];
+        const float len = std::sqrt((q.x - p.x) * (q.x - p.x) + (q.y - p.y) * (q.y - p.y));
+        if (len <= 0.0f) continue;
+        const ImVec2 d((q.x - p.x) / len, (q.y - p.y) / len);
+        float t = 0.0f;
+        while (t < len) {
+            const float step = std::min(left, len - t);
+            if (on) {
+                if (dl->_Path.Size == 0) dl->PathLineTo(ImVec2(p.x + d.x * t, p.y + d.y * t));
+                dl->PathLineTo(ImVec2(p.x + d.x * (t + step), p.y + d.y * (t + step)));
+            }
+            t += step;
+            left -= step;
+            if (left <= 0.001f) {
+                if (on) dl->PathStroke(col, 0, thickness);
+                on = !on;
+                left = on ? dash : gap;
+            }
+        }
+    }
+    if (dl->_Path.Size > 1) dl->PathStroke(col, 0, thickness);
+    else dl->PathClear();
+}
+
 void RadialGlow(ImDrawList* dl, ImVec2 c, float radius, ImU32 inner, ImU32 outer, int segments)
 {
     if (radius <= 0.0f || segments < 8) return;

@@ -465,6 +465,7 @@ void LibraryWindow::draw()
                      ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
     ImGui::PopStyleVar(3);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(w::GapSm(), 0.0f));
+    handleShortcuts();
 
     const float W = vp->Size.x, H = vp->Size.y;
     const float titleH = w::Px(56), footerH = w::Px(32);
@@ -504,17 +505,51 @@ void LibraryWindow::draw()
 
     // Toast, bottom right above the footer.
     if (!toast_.empty() && ImGui::GetTime() < toastUntil_) {
+        // It rises in and fades out (still in the render harness).
+        const double now = ImGui::GetTime();
+        if (toast_ != toastDrawn_ || toastUntil_ != toastDrawnUntil_) {
+            toastDrawn_ = toast_;
+            toastDrawnUntil_ = toastUntil_;
+            toastShownAt_ = now;
+        }
+        float in = 1.0f, out = 1.0f;
+        if (!opt_.harness) {
+            in = std::clamp(static_cast<float>(now - toastShownAt_) / 0.20f, 0.0f, 1.0f);
+            out = std::clamp(static_cast<float>(toastUntil_ - now) / 0.30f, 0.0f, 1.0f);
+        }
+        const float inE = 1.0f - (1.0f - in) * (1.0f - in) * (1.0f - in);
         ImFont* sf = th::F().smallText;
         const float tw = std::min(w::TextW(sf, toast_.c_str()), W * 0.6f);
         const float th2 = w::Px(40);
-        const ImVec2 b(vp->Pos.x + W - w::Px(24), vp->Pos.y + H - footerH - w::Px(16));
+        const float rise = std::round((1.0f - inE) * w::Px(8));
+        const ImVec2 b(vp->Pos.x + W - w::Px(24), vp->Pos.y + H - footerH - w::Px(16) + rise);
         const ImVec2 a(b.x - tw - w::Px(32), b.y - th2);
         ImDrawList* fg = ImGui::GetForegroundDrawList();
+        ImGui::PushStyleVar(ImGuiStyleVar_Alpha, inE * out);
         w::RaisedPanel(fg, a, b, w::Radius(), th::Surface2(), 0.8f);
         w::DrawTextFit(fg, sf, ImVec2(a.x + w::Px(16), std::floor(a.y + (th2 - SmallPx()) * 0.5f)), th::Text(), toast_.c_str(), tw);
+        ImGui::PopStyleVar();
     }
     ImGui::PopStyleVar();
     ImGui::End();
+}
+
+// Keys that work on every page: Ctrl+F finds a game, Esc and the mouse's back button go back.
+void LibraryWindow::handleShortcuts()
+{
+    const ImGuiIO& io = ImGui::GetIO();
+    if (trainer_.capturing() || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) return;
+    if (io.KeyCtrl && !io.KeyShift && !io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_F, false)) {
+        page_ = Page::Library;
+        focusSearch_ = true;
+        return;
+    }
+    // Esc first leaves a text field (ImGui does that itself); only then does it go back.
+    const bool typing = io.WantTextInput || ImGui::IsAnyItemActive();
+    const bool back = ImGui::IsMouseClicked(3) || (!typing && ImGui::IsKeyPressed(ImGuiKey_Escape, false));
+    if (!back) return;
+    if (page_ == Page::Game) page_ = Page::Library;
+    else if (page_ == Page::Library && search_[0] != 0) search_[0] = 0;
 }
 
 // ---------------------------------------------------------------- title bar
@@ -539,7 +574,9 @@ void LibraryWindow::drawTitleBar(float width, float h, float sideW)
         const float bw = w::ButtonIconW("Back to library");
         if (w::ButtonIcon("##back", w::Icon::ChevronLeft, "Back to library", w::ButtonKind::Ghost, ImVec2(bw, 0))) page_ = Page::Library;
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal) && trainer_.hasFile())
-            w::Tooltip("The trainer keeps running while you browse; the pill on the right brings you back.");
+            w::Tooltip("The trainer keeps running while you browse; the pill on the right brings you back. Esc also goes back.");
+        else if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+            w::Tooltip("Back to your games. Esc does the same.");
     }
 
     // Right: the running trainer (click to go back to it), or the catalog.
@@ -747,7 +784,7 @@ void LibraryWindow::drawLibrary(float mw, float mh)
     if (!catalogError_.empty()) sub = "The catalog could not be loaded: " + catalogError_;
     else if (installed == 0) sub = "Your games from Steam, Epic Games, GOG and your own list";
     else
-        sub = std::to_string(installed) + (installed == 1 ? " of your games, " : " of your games, ") + std::to_string(withTrainer) +
+        sub = std::to_string(installed) + (installed == 1 ? " game on this PC, " : " games on this PC, ") + std::to_string(withTrainer) +
               " with a trainer";
     drawPageTitle("Library", sub);
     ImGui::Dummy(ImVec2(0, w::Px(24)));
@@ -758,6 +795,7 @@ void LibraryWindow::drawLibrary(float mw, float mh)
     size_t ownedCount = 0;
     for (const LibraryGame& g : games_) ownedCount += ownedInLibrary(g, dev) ? 1 : 0;
     if (ownedCount == 0) {   // nothing to search: the empty state has its own Add game
+        focusSearch_ = false;
         drawNoGames(cw);
         ImGui::EndChild();
         return;
@@ -781,10 +819,24 @@ void LibraryWindow::drawLibrary(float mw, float mh)
     const float searchW = std::max(w::Px(160), std::min(w::Px(360), cw - addW - w::Px(16)));
     ImGui::SetNextItemWidth(searchW);
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(w::Px(12 + 16 + 8), ImGui::GetStyle().FramePadding.y));
+    if (focusSearch_) {
+        ImGui::SetKeyboardFocusHere();
+        focusSearch_ = false;
+    }
     ImGui::InputTextWithHint("##search", "Search games", search_, sizeof(search_));
+    const bool searching = ImGui::IsItemActive();
     ImGui::PopStyleVar();
     w::InsetItem();
     ImDrawList* dl = ImGui::GetWindowDrawList();
+    // The shortcut, as keys at the end of the empty field.
+    if (search_[0] == 0 && !searching && searchW >= w::Px(260)) {
+        const float kw = w::KeycapW("Ctrl") + w::Px(4) + w::KeycapW("F");
+        const ImVec2 kp(tb.x + searchW - w::Px(8) - kw, tb.y + std::round((w::ControlH() - w::Px(24)) * 0.5f) + w::Px(1));
+        ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * 0.7f);
+        const float k1 = w::KeycapAt(dl, kp, "Ctrl");
+        w::KeycapAt(dl, ImVec2(kp.x + k1 + w::Px(4), kp.y), "F");
+        ImGui::PopStyleVar();
+    }
     w::DrawIcon(dl, w::Icon::Search, ImVec2(tb.x + w::Px(12 + 8), std::round(tb.y + w::ControlH() * 0.5f)), w::Col(th::TextMuted()), w::Px(16));
     ImGui::SetCursorScreenPos(ImVec2(tb.x + cw - addW, tb.y));
     if (w::ButtonIcon("##addgame", w::Icon::Plus, "Add game")) addGameRequested_ = true;
@@ -812,12 +864,17 @@ void LibraryWindow::drawLibrary(float mw, float mh)
         const float coverH = std::round(cardW * 4.0f / 3.0f);
         const float metaH = w::Px(12 + 20 + 6 + 20 + 12);
         const ImVec2 g0 = ImGui::GetCursorScreenPos();
-        for (size_t k = 0; k < shown.size(); ++k) {
+        // After the last game (when not searching): a tile that adds one.
+        const bool addTile = search_[0] == 0;
+        const size_t cells = shown.size() + (addTile ? 1 : 0);
+        if (cardHover_.size() != games_.size() + 1) cardHover_.assign(games_.size() + 1, 0.0f);
+        for (size_t k = 0; k < cells; ++k) {
             const int col = static_cast<int>(k % static_cast<size_t>(cols)), row = static_cast<int>(k / static_cast<size_t>(cols));
             const ImVec2 p(g0.x + static_cast<float>(col) * (cardW + gap), g0.y + static_cast<float>(row) * (coverH + metaH + gap));
-            drawCard(games_[shown[k]], shown[k], p, cardW, coverH, metaH);
+            if (k < shown.size()) drawCard(games_[shown[k]], shown[k], p, cardW, coverH, metaH);
+            else drawAddTile(p, cardW, coverH + metaH, games_.size());
         }
-        const int rows = static_cast<int>((shown.size() + static_cast<size_t>(cols) - 1) / static_cast<size_t>(cols));
+        const int rows = static_cast<int>((cells + static_cast<size_t>(cols) - 1) / static_cast<size_t>(cols));
         ImGui::SetCursorScreenPos(g0);
         ImGui::Dummy(ImVec2(cw, static_cast<float>(rows) * (coverH + metaH + gap) - gap + w::Px(8)));
     }
@@ -1012,17 +1069,27 @@ void LibraryWindow::drawNoGames(float cw)
 void LibraryWindow::drawCard(const LibraryGame& g, size_t index, ImVec2 p, float cw, float coverH, float metaH)
 {
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ImVec2 b(p.x + cw, p.y + coverH + metaH);
+    ImVec2 b(p.x + cw, p.y + coverH + metaH);
     ImGui::SetCursorScreenPos(p);
     ImGui::PushID(static_cast<int>(index));
     const bool clicked = ImGui::InvisibleButton("##card", ImVec2(cw, coverH + metaH));
     ImGui::PopID();
     const bool hov = ImGui::IsItemHovered();
     const float r = w::RadiusCard();
-    w::RaisedShadow(dl, p, b, r, hov ? 1.5f : 1.0f);
-    dl->AddRectFilled(p, b, w::Col(hov ? th::Surface2() : th::Surface()), r);
+    // Hover: the card lifts a few pixels and its edge lights up, eased both ways.
+    float ht = hov ? 1.0f : 0.0f;
+    if (index < cardHover_.size()) {
+        float& t = cardHover_[index];
+        t = opt_.harness ? ht : std::clamp(t + (hov ? 1.0f : -1.0f) * ImGui::GetIO().DeltaTime / 0.14f, 0.0f, 1.0f);
+        ht = 1.0f - (1.0f - t) * (1.0f - t) * (1.0f - t);
+    }
+    p.y -= std::round(ht * w::Px(3));
+    b.y = p.y + coverH + metaH;
+    w::RaisedShadow(dl, p, b, r, 1.0f + 0.6f * ht);
+    dl->AddRectFilled(p, b, w::Col(ImLerp(th::Surface(), th::Surface2(), ht)), r);
     drawCover(dl, g, p, ImVec2(b.x, p.y + coverH), r, ImDrawFlags_RoundCornersTop);
-    dl->AddRect(p, b, w::Col(hov ? w::Alpha(th::Accent(), 0.45f) : w::Alpha(kWhite, 0.05f)), r);
+    dl->AddRect(p, b, w::Col(w::Alpha(kWhite, 0.05f)), r);
+    if (ht > 0.0f) dl->AddRect(p, b, w::Col(w::Alpha(th::Accent(), 0.45f * ht)), r);
 
     const std::vector<Badge> badges = libraryBadges(g);
     if (!badges.empty()) {
@@ -1058,6 +1125,49 @@ void LibraryWindow::drawCard(const LibraryGame& g, size_t index, ImVec2 p, float
         if (nameClipped && ImGui::IsMouseHoveringRect(ImVec2(mx, my), ImVec2(mx + mw, my + w::Px(20)))) w::Tooltip(g.entry.name.c_str());
     }
     if (clicked) openGame(g.entry.id);
+}
+
+// The last cell of the grid: add a game Paradox did not find in a store.
+void LibraryWindow::drawAddTile(ImVec2 p, float cw, float h, size_t slot)
+{
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 b(p.x + cw, p.y + h);
+    ImGui::SetCursorScreenPos(p);
+    const bool clicked = ImGui::InvisibleButton("##addtile", ImVec2(cw, h));
+    const bool hov = ImGui::IsItemHovered();
+    float ht = hov ? 1.0f : 0.0f;
+    if (slot < cardHover_.size()) {
+        float& t = cardHover_[slot];
+        t = opt_.harness ? ht : std::clamp(t + (hov ? 1.0f : -1.0f) * ImGui::GetIO().DeltaTime / 0.14f, 0.0f, 1.0f);
+        ht = 1.0f - (1.0f - t) * (1.0f - t) * (1.0f - t);
+    }
+    const float r = w::RadiusCard();
+    dl->AddRectFilled(p, b, w::Col(w::Alpha(th::Surface(), 0.25f + 0.30f * ht)), r);
+    w::DashedRect(dl, p, b, r, w::Col(ImLerp(w::Alpha(th::Sky(), 0.22f), w::Alpha(th::Accent(), 0.70f), ht)), w::Px(6), w::Px(5));
+    // Plus in a ring, then two lines of text, centred as a block.
+    const float ring = w::Px(44);
+    ImFont* nf = th::F().bodyBold;
+    ImFont* sf = th::F().smallText;
+    const float blockH = ring + w::Px(16) + w::Px(20) + w::Px(4) + w::Px(18);
+    const float cx = std::round((p.x + b.x) * 0.5f);
+    float y = std::round(p.y + (h - blockH) * 0.5f);
+    dl->AddCircleFilled(ImVec2(cx, y + ring * 0.5f), ring * 0.5f, w::Col(w::Alpha(th::Surface2(), 0.55f + 0.45f * ht)), 48);
+    dl->AddCircle(ImVec2(cx, y + ring * 0.5f), ring * 0.5f, w::Col(w::Alpha(th::Sky(), 0.14f + 0.20f * ht)), 48);
+    w::DrawIcon(dl, w::Icon::Plus, ImVec2(cx, std::round(y + ring * 0.5f)), w::Col(ImLerp(th::TextMuted(), th::Accent(), ht)), w::Px(18));
+    y += ring + w::Px(16);
+    const char* title = "Add a game";
+    dl->AddText(nf, w::FontPx(nf), ImVec2(std::round(cx - w::TextW(nf, title) * 0.5f), std::floor(y + (w::Px(20) - w::FontPx(nf)) * 0.5f)),
+                w::Col(ImLerp(th::TextMuted(), th::Text(), ht)), title);
+    y += w::Px(24);
+    const char* line = cw >= w::Px(150) ? "Pick its exe file" : "Pick its exe";
+    dl->AddText(sf, SmallPx(), ImVec2(std::round(cx - w::TextW(sf, line) * 0.5f), std::floor(y + (w::Px(18) - SmallPx()) * 0.5f)),
+                w::Col(th::TextDim()), line);
+    if (hov) {
+        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+            w::Tooltip("For a game Paradox did not find in Steam, Epic Games or GOG. Nothing is copied or changed.");
+    }
+    if (clicked) addGameRequested_ = true;
 }
 
 // ---------------------------------------------------------------- game page
@@ -1314,6 +1424,60 @@ void LibraryWindow::drawUpdates(float mw, float mh)
         KeyValue("Catalog", catalog_.updated.empty() ? std::string("not loaded") : catalog_.updated + ", " + std::to_string(catalog_.games.size()) + " entries");
     }
     w::EndCard();
+
+    // The trainers for the user's own games, with the version this copy of Paradox carries.
+    const bool dev = opt_.devArg || settings_.dev;
+    std::vector<const LibraryGame*> mine;
+    for (const LibraryGame& g : games_)
+        if (ownedInLibrary(g, dev) && g.inCatalog && (g.hasTrainer() || g.entry.status == TrainerStatus::Legacy)) mine.push_back(&g);
+    if (!mine.empty()) {
+        ImGui::Dummy(ImVec2(0, w::Gap()));
+        if (w::BeginCard("##yourtrainers", ImVec2(std::min(cw, w::Px(640)), 0))) {
+            const std::string n = std::to_string(mine.size());
+            w::CardHeader("Your trainers", n.c_str());
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            ImFont* bf = th::F().body;
+            ImFont* sf = th::F().smallText;
+            const float spx = SmallPx();
+            const float iw = ImGui::GetContentRegionAvail().x;
+            const float rowH = w::Px(44);
+            const float dateW = w::TextW(sf, "Updated 0000-00-00"), verW = w::Px(88);
+            const bool showDate = iw >= w::Px(420);
+            for (size_t i = 0; i < mine.size(); ++i) {
+                const LibraryGame& g = *mine[i];
+                const ImVec2 o = ImGui::GetCursorScreenPos();
+                ImGui::PushID(static_cast<int>(i));
+                const bool clicked = ImGui::InvisibleButton("##trainerrow", ImVec2(iw, rowH));
+                ImGui::PopID();
+                const bool hov = ImGui::IsItemHovered();
+                if (i > 0) dl->AddLine(ImVec2(o.x, o.y + 0.5f), ImVec2(o.x + iw, o.y + 0.5f), w::Col(w::Alpha(th::Border(), 0.6f)));
+                if (hov) dl->AddRectFilled(ImVec2(o.x - w::Px(8), o.y + 1), ImVec2(o.x + iw + w::Px(8), o.y + rowH), w::Col(w::Alpha(th::Surface2(), 0.55f)), w::RadiusSm());
+                // Cover thumb, name, then version and date in their own columns.
+                const float th3 = w::Px(32), tw3 = w::Px(24);
+                const ImVec2 ta(o.x, o.y + std::round((rowH - th3) * 0.5f));
+                drawCover(dl, g, ta, ImVec2(ta.x + tw3, ta.y + th3), w::RadiusSm(), 0);
+                const float right = (showDate ? dateW + w::Px(24) : 0.0f) + verW;
+                const float nx = ta.x + tw3 + w::Px(12);
+                w::DrawTextFit(dl, bf, ImVec2(nx, std::floor(o.y + (rowH - w::FontPx(bf)) * 0.5f)), th::Text(), g.entry.name.c_str(), o.x + iw - right - w::Px(16) - nx);
+                const float ty = std::floor(o.y + (rowH - spx) * 0.5f);
+                const std::string ver = g.entry.version.empty() ? std::string("-") : "Version " + g.entry.version;
+                const float vx = o.x + iw - right;
+                dl->AddText(sf, spx, ImVec2(vx, ty), w::Col(th::Text()), ver.c_str());
+                if (showDate && !g.entry.updated.empty())
+                    dl->AddText(sf, spx, ImVec2(o.x + iw - dateW, ty), w::Col(th::TextMuted()), ("Updated " + g.entry.updated).c_str());
+                if (hov) {
+                    ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+                        w::Tooltip((ver + (g.entry.updated.empty() ? std::string() : ", updated " + g.entry.updated) + ". Click to open it.").c_str());
+                }
+                if (clicked) {
+                    openGame(g.entry.id);
+                    break;
+                }
+            }
+        }
+        w::EndCard();
+    }
     ImGui::EndChild();
 }
 
@@ -1324,9 +1488,19 @@ void LibraryWindow::drawSettings(float mw, float mh)
     ImGui::BeginChild("##settings", ImVec2(mw, mh), ImGuiChildFlags_AlwaysUseWindowPadding, 0);
     ImGui::PopStyleVar();
     const float cw = std::min(ImGui::GetContentRegionAvail().x, w::Px(720));
-    drawPageTitle("Settings", "Where Paradox keeps your settings, and developer options");
+    const float availW = ImGui::GetContentRegionAvail().x;
+    drawPageTitle("Settings", "Startup, the window, game detection and where your settings are kept");
     ImGui::Dummy(ImVec2(0, w::Px(24)));
+    // Where each card starts, for the section list on the right.
+    struct Section {
+        const char* label;
+        float y;
+    };
+    std::vector<Section> sections;
+    const float firstY = ImGui::GetCursorPosY();
+    auto mark = [&](const char* label) { sections.push_back({label, ImGui::GetCursorPosY()}); };
 
+    mark("Settings folder");
     if (w::BeginCard("##folder", ImVec2(cw, 0))) {
         w::CardHeader("Settings folder", nullptr);
         Paragraph("Hotkeys you change, accepted warnings, your own games (library.json) and these settings (paradox.ini) are saved here.",
@@ -1361,6 +1535,7 @@ void LibraryWindow::drawSettings(float mw, float mh)
     w::EndCard();
     ImGui::Dummy(ImVec2(0, w::Gap()));
 
+    mark("Developer mode");
     if (w::BeginCard("##dev", ImVec2(cw, 0))) {
         w::CardHeader("Developer mode", nullptr);
         const float iw = ImGui::GetContentRegionAvail().x;
@@ -1382,6 +1557,7 @@ void LibraryWindow::drawSettings(float mw, float mh)
     w::EndCard();
     ImGui::Dummy(ImVec2(0, w::Gap()));
 
+    mark("Games and startup");
     if (w::BeginCard("##behaviour", ImVec2(cw, 0))) {
         w::CardHeader("Running games and startup", nullptr);
         drawSettingToggle("##autoopen", "Open the trainer when a game starts",
@@ -1411,6 +1587,7 @@ void LibraryWindow::drawSettings(float mw, float mh)
     w::EndCard();
     ImGui::Dummy(ImVec2(0, w::Gap()));
 
+    mark("Window");
     if (w::BeginCard("##window", ImVec2(cw, 0))) {
         w::CardHeader("Window", nullptr);
         drawSettingToggle("##mintray", "Minimize to the notification area",
@@ -1454,6 +1631,7 @@ void LibraryWindow::drawSettings(float mw, float mh)
     w::EndCard();
     ImGui::Dummy(ImVec2(0, w::Gap()));
 
+    mark("Game detection");
     if (w::BeginCard("##detect", ImVec2(cw, 0))) {
         w::CardHeader("Game detection", "read only");
         auto count = [](size_t n, const char* one, const char* many) { return std::to_string(n) + " " + (n == 1 ? one : many); };
@@ -1480,6 +1658,58 @@ void LibraryWindow::drawSettings(float mw, float mh)
         }
     }
     w::EndCard();
+
+    // Section list, right of the cards when there is room: it stays in view and scrolls to a card.
+    const float railW = w::Px(176);
+    if (availW >= cw + w::Px(40) + railW && ImGui::GetScrollMaxY() > 0.0f) {
+        const float endY = ImGui::GetCursorPosY();
+        const float scroll = ImGui::GetScrollY(), maxScroll = ImGui::GetScrollMaxY();
+        // The section in view: the last one that starts above the upper third; the last one at the end.
+        size_t active = 0;
+        for (size_t i = 0; i < sections.size(); ++i)
+            if (sections[i].y <= scroll + w::Px(160)) active = i;
+        if (scroll >= maxScroll - 1.0f) active = sections.size() - 1;
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        ImFont* sf = th::F().smallText;
+        const float spx = SmallPx();
+        const float itemH = w::Px(28);
+        const ImVec2 wp = ImGui::GetWindowPos();
+        const float rx = wp.x + ImGui::GetStyle().WindowPadding.x + cw + w::Px(40);
+        float ry = wp.y + firstY;   // screen space: fixed while the page scrolls
+        dl->AddText(sf, spx, ImVec2(rx + w::Px(14), std::floor(ry + (w::Px(20) - spx) * 0.5f)), w::Col(th::TextDim()), "On this page");
+        ry += w::Px(28);
+        dl->AddLine(ImVec2(rx + 0.5f, ry), ImVec2(rx + 0.5f, ry + itemH * static_cast<float>(sections.size())), w::Col(th::Border()));
+        for (size_t i = 0; i < sections.size(); ++i) {
+            ImGui::SetCursorScreenPos(ImVec2(rx, ry));
+            ImGui::PushID(static_cast<int>(i));
+            const bool clicked = ImGui::InvisibleButton("##section", ImVec2(railW, itemH));
+            ImGui::PopID();
+            const bool hov = ImGui::IsItemHovered();
+            const bool on = i == active;
+            if (on) dl->AddRectFilled(ImVec2(rx, ry + w::Px(4)), ImVec2(rx + w::Px(2), ry + itemH - w::Px(4)), w::Col(th::Accent()), 1.0f);
+            dl->AddText(sf, spx, ImVec2(rx + w::Px(14), std::floor(ry + (itemH - spx) * 0.5f)),
+                        w::Col(on || hov ? th::Text() : th::TextMuted()), sections[i].label);
+            if (hov) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            if (clicked) settingsScrollTo_ = std::min(maxScroll, std::max(0.0f, sections[i].y - firstY));
+            ry += itemH;
+        }
+        ImGui::SetCursorPosY(endY);
+        ImGui::Dummy(ImVec2(0, 0));
+        // Glide to the chosen card; the wheel or a drag takes over at once.
+        if (settingsScrollTo_ >= 0.0f) {
+            const ImGuiIO& io = ImGui::GetIO();
+            const float target = std::min(settingsScrollTo_, maxScroll);
+            const float next = opt_.harness ? target : scroll + (target - scroll) * std::min(1.0f, io.DeltaTime * 14.0f);
+            if (io.MouseWheel != 0.0f || std::fabs(target - next) < 0.75f) {
+                if (io.MouseWheel == 0.0f) ImGui::SetScrollY(target);
+                settingsScrollTo_ = -1.0f;
+            } else {
+                ImGui::SetScrollY(next);
+            }
+        }
+    } else {
+        settingsScrollTo_ = -1.0f;
+    }
     ImGui::EndChild();
 }
 

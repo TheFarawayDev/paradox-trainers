@@ -136,6 +136,8 @@ void PageGrid(ImDrawList* dl, ImVec2 a, ImVec2 b, float cell, ImVec2 glow);
 // A filled (rounded) rectangle whose colour, alpha included, runs from c0 to c1, left to right
 // or top to bottom. The anti-aliased edge keeps its softness.
 void GradientRect(ImDrawList* dl, ImVec2 a, ImVec2 b, float rounding, ImU32 c0, ImU32 c1, bool vertical = false, ImDrawFlags flags = 0);
+// A dashed outline of a rounded rectangle ("put something here"): dashes of 'dash' px, 'gap' apart.
+void DashedRect(ImDrawList* dl, ImVec2 a, ImVec2 b, float rounding, ImU32 col, float dash, float gap, float thickness = 1.0f);
 // A smooth radial light: 'inner' at the centre fading to 'outer' at 'radius' (vertex colours, no
 // rings).
 void RadialGlow(ImDrawList* dl, ImVec2 center, float radius, ImU32 inner, ImU32 outer, int segments = 64);
