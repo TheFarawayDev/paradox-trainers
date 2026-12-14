@@ -142,6 +142,51 @@ float TextW(ImFont* f, const char* text, const char* end)
     return f->CalcTextSizeA(FontPx(f), FLT_MAX, 0.0f, text, end).x;
 }
 
+void FooterBar(ImDrawList* dl, ImVec2 a, ImVec2 b)
+{
+    dl->AddRectFilled(a, b, Col(Alpha(theme::BgLift(), 0.92f)));
+    dl->AddLine(ImVec2(a.x, a.y + 0.5f), ImVec2(b.x, a.y + 0.5f), Col(Alpha(kWhite, 0.07f)));
+}
+
+bool FooterStatus(const char* id, ImVec2 o, float height, float maxW, ImVec4 dot, const char* name, const char* detail, bool clickable, bool* hovered)
+{
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    ImFont* f = FontOr(theme::F().smallText);
+    const float px = FontPx(f);
+    const bool hasName = name && name[0], hasDetail = detail && detail[0];
+    const float padX = Px(16), dotW = Px(8), gap = Px(8), rule = Px(12);
+    const float nameW = hasName ? TextW(f, name) : 0.0f;
+    float w = padX + dotW + gap + nameW + (hasName && hasDetail ? rule * 2.0f + 1.0f : 0.0f) + (hasDetail ? TextW(f, detail) : 0.0f) + padX;
+    w = std::min(std::ceil(w), std::max(Px(80), maxW));
+    ImGui::SetCursorScreenPos(o);
+    ImGui::InvisibleButton(id, ImVec2(w, height));
+    const bool hov = ImGui::IsItemHovered();
+    const bool clicked = clickable && ImGui::IsItemClicked();
+    if (hovered) *hovered = hov;
+    if (clickable) {
+        // A quiet segment of the bar; it lifts a step under the pointer.
+        dl->AddRectFilled(ImVec2(o.x, o.y + 1.0f), ImVec2(o.x + w, o.y + height), Col(Alpha(theme::Surface2(), hov ? 1.0f : 0.55f)));
+        dl->AddLine(ImVec2(o.x + w - 0.5f, o.y + 1.0f), ImVec2(o.x + w - 0.5f, o.y + height), Col(Alpha(kWhite, 0.07f)));
+        if (hov) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    }
+    const float cy = o.y + height * 0.5f;
+    const float ty = std::floor(o.y + (height - px) * 0.5f);
+    StatusDot(dl, ImVec2(o.x + padX + dotW * 0.5f, cy), dot);
+    float x = o.x + padX + dotW + gap;
+    const float right = o.x + w - padX;
+    if (hasName) {
+        DrawTextFit(dl, f, ImVec2(x, ty), theme::Text(), name, right - x);
+        x += nameW;
+        if (hasDetail && x + rule * 2.0f < right) {
+            const float rx = std::round(x + rule) + 0.5f;
+            dl->AddLine(ImVec2(rx, std::round(cy - Px(6))), ImVec2(rx, std::round(cy + Px(6))), Col(Alpha(kWhite, 0.14f)));
+            x += rule * 2.0f + 1.0f;
+        }
+    }
+    if (hasDetail && x < right) DrawTextFit(dl, f, ImVec2(x, ty), theme::TextMuted(), detail, right - x);
+    return clicked;
+}
+
 float DrawCredit(ImDrawList* dl, ImFont* f, float px, ImVec2 rightTop)
 {
     f = FontOr(f);
@@ -957,11 +1002,16 @@ bool ButtonIcon(const char* id, Icon icon, const char* label, ButtonKind kind, I
     const ImVec4 ink = kind == ButtonKind::Primary ? theme::AccentInk() : theme::Text();   // Col() applies the disabled alpha
     ImFont* f = kind == ButtonKind::Primary ? theme::F().bodyBold : theme::F().body;
     const float px = FontPx(f);
-    const float box = Px(tok::kIconBox);
-    const float contentW = box + Px(8) + TextW(f, label);
+    // A chevron is a narrow glyph: it gets a narrow box and a smaller gap, so it sits by its label.
+    const bool slim = icon == Icon::ChevronLeft || icon == Icon::ChevronRight;
+    const float box = slim ? Px(8) : Px(tok::kIconBox);
+    const float gap = slim ? Px(6) : Px(8);
+    const float contentW = box + gap + TextW(f, label);
     const float x = std::round(p.x + std::max(Px(14), (size.x - contentW) * 0.5f));
-    DrawIcon(dl, icon, ImVec2(x + box * 0.5f, std::round(p.y + size.y * 0.5f)), Col(ink), box);
-    dl->AddText(f, px, ImVec2(x + box + Px(8), std::floor(p.y + (size.y - px) * 0.5f)), Col(ink), label);
+    // The icon is centred on the middle of the lowercase letters, which is 1 px under the middle
+    // of the text's line box.
+    DrawIcon(dl, icon, ImVec2(x + box * 0.5f, std::round(p.y + size.y * 0.5f) + Px(1)), Col(ink), Px(tok::kIconBox));
+    dl->AddText(f, px, ImVec2(x + box + gap, std::floor(p.y + (size.y - px) * 0.5f)), Col(ink), label);
     return r;
 }
 

@@ -585,9 +585,10 @@ void TrainerWindow::drawEmpty(float width)
 }
 
 // ---------------------------------------------------------------- game header
-// Cover tile | big title, round icon buttons            | Remember cheats  Detach  Play
-//            | trainer line
-//            | status pills (full width)
+// Cover tile | big title                                | Remember cheats  Presets  Detach  Play
+//            | status tiles: equal cells as tall as the buttons, ending on the same right edge
+// No process name, version or date here: the page is for people who want the cheats. Those
+// facts are in the "About this trainer" card.
 namespace {
 // Icon buttons for the chrome's secondary actions; the rest are text buttons.
 bool HeroIconFor(const std::string& id, w::Icon* icon)
@@ -607,8 +608,8 @@ void TrainerWindow::drawHero(float width)
     const ImVec2 o = ImGui::GetCursorScreenPos();
     const ImVec2 start = ImGui::GetCursorPos();
 
-    const float titleH = w::Px(40), subH = w::Px(20), pillH = w::Px(28), bigH = w::Px(40);
-    const float blockH = titleH + w::Px(4) + subH + w::Px(12) + pillH;
+    const float titleH = w::Px(40), pillH = w::Px(40), bigH = w::Px(40);
+    const float blockH = titleH + w::Px(16) + pillH;
     const bool hasCover = static_cast<bool>(chrome_.drawCover);
     const float coverS = hasCover ? blockH : 0.0f;
     const float textX = o.x + (hasCover ? coverS + w::Px(20) : 0.0f);
@@ -676,20 +677,7 @@ void TrainerWindow::drawHero(float width)
         ix += iconD + w::GapSm();
     }
 
-    // Trainer line.
-    std::string sub;
-    if (!cf.game.process.empty()) sub = cf.game.process;
-    if (!cf.trainer.version.empty()) sub += (sub.empty() ? "" : "  -  ") + std::string("Trainer ") + cf.trainer.version;
-    if (!cf.trainer.author.empty()) sub += " by " + cf.trainer.author;
-    if (!cf.trainer.updated.empty()) sub += ", updated " + cf.trainer.updated;
-    if (sub.empty()) sub = shortFileLabel(file_);
-    const float subY = top + titleH + w::Px(4);
-    const float subW = right - textX;
-    if (w::DrawTextFit(dl, bf, ImVec2(textX, subY), th::TextMuted(), sub.c_str(), subW) &&
-        ImGui::IsMouseHoveringRect(ImVec2(textX, subY), ImVec2(textX + subW, subY + subH)))
-        w::Tooltip(sub.c_str());
-
-    // Status pills (the status bar of the game page), wrapping to more lines when narrow.
+    // Status tiles (the status bar of the game page): equal cells across the text column.
     struct Pill {
         std::string id, label, value, tip;
         ImVec4 dot;
@@ -703,7 +691,7 @@ void TrainerWindow::drawHero(float width)
         switch (st.state) {
         case EngineState::Attached:
             p.dot = th::Good();
-            p.value = "Attached, pid " + std::to_string(st.pid);
+            p.value = "Attached";
             p.tip = st.message;
             break;
         case EngineState::Waiting:
@@ -751,7 +739,7 @@ void TrainerWindow::drawHero(float width)
             break;
         case BuildCheck::Unknown:
             p.dot = th::TextDim();
-            p.value = "Unknown until attached";
+            p.value = "Checked on attach";
             p.tip = "The game version is checked when Paradox attaches.";
             break;
         }
@@ -802,43 +790,50 @@ void TrainerWindow::drawHero(float width)
     ImFont* sf = th::F().smallText;
     const float spx = SmallPx();
     const float padX = w::Px(12), gapIn = w::Px(8);
-    auto pillWidth = [&](const Pill& p) {
-        const float lw = w::TextW(sf, p.label.c_str()), vw = w::TextW(sf, p.value.c_str());
-        return std::ceil(padX + w::Px(8) + gapIn + lw + w::Px(6) + vw + padX) + 1.0f;
-    };
     const float pillsW = right - textX;
-    float x = textX, y = subY + subH + w::Px(12);
-    for (const Pill& p : pills) {
-        const float lw = w::TextW(sf, p.label.c_str());
-        float pw = pillWidth(p);
-        if (x > textX && x + pw > textX + pillsW) {
-            x = textX;
-            y += pillH + w::GapSm();
-        }
-        pw = std::min(pw, pillsW);
+    const float gap = w::GapSm();
+    const int n = static_cast<int>(pills.size());
+    // As many columns as fit at 176 px each, then balanced: four tiles go 2 + 2, never 3 + 1.
+    int cols = std::clamp(static_cast<int>((pillsW + gap) / (w::Px(176) + gap)), 1, std::max(1, n));
+    const int rows = (std::max(1, n) + cols - 1) / cols;
+    cols = (std::max(1, n) + rows - 1) / rows;
+    const float y0 = top + titleH + w::Px(16);
+    for (int i = 0; i < n; ++i) {
+        const Pill& p = pills[static_cast<size_t>(i)];
+        const float c = static_cast<float>(i % cols), fcols = static_cast<float>(cols);
+        // Edges come from the exact fractions, so the last tile ends on the buttons' right edge.
+        const float x = std::round(textX + (pillsW + gap) * c / fcols);
+        const float x1 = std::round(textX + (pillsW + gap) * (c + 1.0f) / fcols - gap);
+        const float y = y0 + static_cast<float>(i / cols) * (pillH + gap);
+        const float pw = x1 - x;
         ImGui::SetCursorScreenPos(ImVec2(x, y));
         ImGui::PushID(p.id.c_str());
         ImGui::InvisibleButton("##pill", ImVec2(pw, pillH));
         ImGui::PopID();
         const bool hov = ImGui::IsItemHovered();
         const bool clicked = p.clickable && ImGui::IsItemClicked();
-        const ImVec2 a(x, y), b(x + pw, y + pillH);
+        const ImVec2 a(x, y), b(x1, y + pillH);
         const float pr = w::Radius();
-        dl->AddRectFilled(a, b, w::Col(w::Alpha(hov && p.clickable ? th::Surface2() : th::Surface(), 0.72f)), pr);
-        dl->AddRect(a, b, w::Col(w::Alpha(ImVec4(1, 1, 1, 1), 0.08f)), pr);
+        dl->AddRectFilled(a, b, w::Col(w::Alpha(th::Surface(), hov && p.clickable ? 0.86f : 0.72f)), pr);
+        dl->AddRect(a, b, w::Col(w::Alpha(ImVec4(1, 1, 1, 1), hov && p.clickable ? 0.14f : 0.08f)), pr);
         w::StatusDot(dl, ImVec2(x + padX + w::Px(4), y + pillH * 0.5f), p.dot);
         const float ty2 = std::floor(y + (pillH - spx) * 0.5f);
         const float lx = x + padX + w::Px(8) + gapIn;
+        const float lw = w::TextW(sf, p.label.c_str());
         dl->AddText(sf, spx, ImVec2(lx, ty2), w::Col(th::TextMuted()), p.label.c_str());
-        w::DrawTextFit(dl, sf, ImVec2(lx + lw + w::Px(6), ty2), th::Text(), p.value.c_str(), b.x - padX - (lx + lw + w::Px(6)));
+        // The value sits against the right edge, like the rows of the side card.
+        const float vx0 = lx + lw + w::Px(12), vmax = b.x - padX - vx0;
+        const float vw = w::TextW(sf, p.value.c_str());
+        bool cut = false;
+        if (vw <= vmax) dl->AddText(sf, spx, ImVec2(std::round(b.x - padX - vw), ty2), w::Col(th::Text()), p.value.c_str());
+        else cut = w::DrawTextFit(dl, sf, ImVec2(vx0, ty2), th::Text(), p.value.c_str(), vmax);
         if (hov) {
             if (p.clickable) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-            w::Tooltip(p.tip.c_str());
+            w::Tooltip((cut ? p.value + (p.tip.empty() ? "" : "\n" + p.tip) : p.tip).c_str());
         }
         if (clicked) showSignaturesPopup_ = true;
-        x += pw + w::GapSm();
     }
-    float bottom = std::max(y + pillH, o.y + coverS);
+    float bottom = std::max(y0 + static_cast<float>(rows) * pillH + static_cast<float>(rows - 1) * gap, o.y + coverS);
 
     // The right block: on the title row, or (narrow) on its own row under everything.
     if (!rightItems.empty()) {
@@ -1567,36 +1562,48 @@ void TrainerWindow::drawFooter(float width, float height)
 {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 o = ImGui::GetCursorScreenPos();
-    dl->AddRectFilled(o, ImVec2(o.x + width, o.y + height), w::Col(w::Alpha(th::BgDeep(), 0.62f)));
-    dl->AddLine(ImVec2(o.x, o.y + 0.5f), ImVec2(o.x + width, o.y + 0.5f), w::Col(th::Border()));
+    w::FooterBar(dl, o, ImVec2(o.x + width, o.y + height));
     ImFont* sf = th::F().smallText;
     const float spx = SmallPx();
-    const float ty = std::floor(o.y + (height - spx) * 0.5f);
-    const float vw = w::DrawCredit(dl, sf, spx, ImVec2(o.x + width - w::Px(16), ty));
+    const float vw = w::DrawCredit(dl, sf, spx, ImVec2(o.x + width - w::Px(16), std::floor(o.y + (height - spx) * 0.5f)));
+    const float maxW = width - w::Px(16) - vw - w::Px(24);
     if (!engine_) {
-        dl->AddText(sf, spx, ImVec2(o.x + w::Px(16), ty), w::Col(th::TextMuted()), "No cheat file open");
+        w::FooterStatus("##status", o, height, maxW, th::TextDim(), "", "No cheat file open", false);
         return;
     }
+    // The game and what Paradox is doing with it; the full message and the last log line are in
+    // the tooltip.
+    const CheatFile& cf = engine_->file();
+    const std::string name = cf.game.name.empty() ? u8(file_.filename()) : cf.game.name;
     ImVec4 dot = th::TextDim();
+    std::string detail;
     switch (status_.state) {
-    case EngineState::Attached: dot = status_.cheatsBlocked ? th::Bad() : th::Good(); break;
-    case EngineState::Waiting: dot = th::Warn(); break;
+    case EngineState::Attached:
+        dot = status_.cheatsBlocked ? th::Bad() : th::Good();
+        detail = status_.cheatsBlocked ? "Online, cheats off" : "Attached";
+        break;
+    case EngineState::Waiting:
+        dot = th::Warn();
+        detail = "Waiting for the game";
+        break;
     case EngineState::Refused:
-    case EngineState::BadFile: dot = th::Bad(); break;
-    default: break;
+        dot = th::Bad();
+        detail = "Refused";
+        break;
+    case EngineState::BadFile:
+        dot = th::Bad();
+        detail = "Cheat file has errors";
+        break;
+    case EngineState::Detached: detail = "Detached"; break;
+    case EngineState::Stopped: detail = "Stopped"; break;
     }
-    w::StatusDot(dl, ImVec2(o.x + w::Px(20), o.y + height * 0.5f), dot);
-    std::string msg = status_.message;
-    if (!status_.log.empty()) {
-        const std::string& last = status_.log.back();
-        // Log lines start with a time stamp; skip the line when it only repeats the state message.
-        const bool repeats = !msg.empty() && last.size() >= msg.size() && last.compare(last.size() - msg.size(), msg.size(), msg) == 0;
-        if (!last.empty() && !repeats) msg += "   |   " + last;
+    bool hov = false;
+    w::FooterStatus("##status", o, height, maxW, dot, name.c_str(), detail.c_str(), false, &hov);
+    if (hov) {
+        std::string tip = status_.message;
+        if (!status_.log.empty() && !status_.log.back().empty()) tip += (tip.empty() ? "" : "\n") + status_.log.back();
+        if (!tip.empty()) w::Tooltip(tip.c_str());
     }
-    const float maxW = width - w::Px(32) - w::Px(16) - vw - w::Px(24);
-    if (w::DrawTextFit(dl, sf, ImVec2(o.x + w::Px(32), ty), th::TextMuted(), msg.c_str(), maxW) &&
-        ImGui::IsMouseHoveringRect(o, ImVec2(o.x + maxW, o.y + height)))
-        w::Tooltip(msg.c_str());
 }
 
 // ---------------------------------------------------------------- popups

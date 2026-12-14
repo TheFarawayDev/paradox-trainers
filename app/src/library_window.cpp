@@ -310,11 +310,6 @@ void LibraryWindow::syncChrome()
         playA.tip = playA.enabled ? "Start the game through " + t.description + ". Paradox attaches when it is running."
                                   : std::string("Not installed: Paradox did not find this game in Steam, Epic Games or GOG. If it is installed "
                                                 "somewhere else, add it with Add game in the library.");
-        HeroChrome::Action helpA;
-        helpA.id = "help";
-        helpA.label = "Help";
-        helpA.tip = "Questions about this trainer, and a check of your setup.";
-        c.actions.push_back(helpA);
         c.drawAfterBanner = [this](float width) { drawQuickStart(width); };
         if (g->manual && g->source == InstallSource::Manual) {
             HeroChrome::Action rm;
@@ -603,72 +598,18 @@ void LibraryWindow::drawTitleBar(float width, float h, float sideW)
     const bool wideSide = sideW > w::Px(100);
     if (wideSide || width >= w::Px(700)) dl->AddText(bf, bpx, ImVec2(x + mark + w::Px(12), ty), w::Col(th::Text()), "Paradox");
 
-    // Back to library (game page), aligned with the page content.
+    // Back to library (game page): top right, its right edge on the page content's right edge
+    // (the page's padding plus its scrollbar).
     if (page_ == Page::Game) {
-        const float bx = wideSide ? sideW + w::Px(24) : x + mark + w::Px(12) + w::TextW(bf, "Paradox") + w::Px(24);
-        ImGui::SetCursorPos(ImVec2(bx, std::round((h - w::ControlH()) * 0.5f)));
         const float bw = w::ButtonIconW("Back to library");
+        const float pagePad = width - sideW >= w::Px(900) ? w::Px(32) : w::Px(24);
+        const float bx = std::round(width - pagePad - ImGui::GetStyle().ScrollbarSize - bw);
+        ImGui::SetCursorPos(ImVec2(bx, std::round((h - w::ControlH()) * 0.5f)));
         if (w::ButtonIcon("##back", w::Icon::ChevronLeft, "Back to library", w::ButtonKind::Secondary, ImVec2(bw, 0))) page_ = Page::Library;
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal) && trainer_.hasFile())
-            w::Tooltip("The trainer keeps running while you browse; the pill on the right brings you back. Esc also goes back.");
+            w::Tooltip("The trainer keeps running while you browse; the bar at the bottom brings you back. Esc also goes back.");
         else if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
             w::Tooltip("Back to your games. Esc does the same.");
-    }
-
-    // Right: the running trainer (click to go back to it), or the catalog.
-    ImFont* sf = th::F().smallText;
-    const float spx = SmallPx();
-    std::string label, value;
-    ImVec4 dot = th::TextDim();
-    bool clickable = false;
-    std::string target;   // game to open on click ("" = the trainer's)
-    const RunningGame* runningTrainer = nullptr;
-    for (const RunningGame& r : running_)
-        if (r.hasTrainer && !runningTrainer) runningTrainer = &r;
-    if (trainer_.hasFile() && !(page_ == Page::Game && gameId_ == trainerGameId_)) {
-        const EngineStatus& st = trainer_.engineStatus();
-        label = "Trainer";
-        value = trainer_.windowTitle().size() > 10 ? trainer_.windowTitle().substr(10) : std::string("open");
-        value += st.state == EngineState::Attached ? ", attached" : st.state == EngineState::Waiting ? ", waiting" : "";
-        dot = st.state == EngineState::Attached ? th::Good() : st.state == EngineState::Waiting ? th::Warn() : th::TextDim();
-        clickable = true;
-    } else if (!trainer_.hasFile() && runningTrainer) {
-        label = "Running";
-        value = runningTrainer->name;
-        dot = th::Good();
-        clickable = true;
-        target = runningTrainer->gameId;
-    } else {
-        label = "Catalog";
-        size_t visible = games_.size();
-        value = std::to_string(visible) + (visible == 1 ? " game" : " games") + (catalog_.updated.empty() ? "" : ", " + catalog_.updated);
-        dot = catalogError_.empty() ? th::Good() : th::Bad();
-    }
-    const float lw = w::TextW(sf, label.c_str());
-    const float pw = std::min(w::Px(320), std::ceil(w::Px(12 + 8 + 8) + lw + w::Px(6) + w::TextW(sf, value.c_str()) + w::Px(12)));
-    const float pillH = w::ControlH();
-    const ImVec2 a(o.x + width - w::Px(16) - pw, o.y + std::round((h - pillH) * 0.5f));
-    const ImVec2 b(a.x + pw, a.y + pillH);
-    if (page_ != Page::Game || a.x > o.x + sideW + w::Px(220)) {
-        ImGui::SetCursorScreenPos(a);
-        ImGui::InvisibleButton("##trainerpill", ImVec2(pw, pillH));
-        const bool hov = ImGui::IsItemHovered();
-        if (clickable && ImGui::IsItemClicked()) {
-            if (!target.empty()) openGame(target);
-            else if (!trainerGameId_.empty()) openGame(trainerGameId_);
-            else page_ = Page::Game;
-        }
-        w::RaisedPanel(dl, a, b, w::Radius(), hov && clickable ? th::Surface2() : th::Surface(), 0.5f);
-        w::StatusDot(dl, ImVec2(a.x + w::Px(16), a.y + pillH * 0.5f), dot);
-        const float tty = std::floor(a.y + (pillH - spx) * 0.5f);
-        dl->AddText(sf, spx, ImVec2(a.x + w::Px(28), tty), w::Col(th::TextMuted()), label.c_str());
-        w::DrawTextFit(dl, sf, ImVec2(a.x + w::Px(28) + lw + w::Px(6), tty), th::Text(), value.c_str(), b.x - w::Px(12) - (a.x + w::Px(28) + lw + w::Px(6)));
-        if (hov) {
-            if (clickable) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-            w::Tooltip(!target.empty() ? "This game is running. Click to open its trainer."
-                       : clickable     ? "Back to the game whose trainer is running."
-                                       : (catalogError_.empty() ? "Trainers in this copy of Paradox." : catalogError_.c_str()));
-        }
     }
 }
 
@@ -751,31 +692,39 @@ void LibraryWindow::drawFooter(float width, float height)
     }
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 o = ImGui::GetCursorScreenPos();
-    dl->AddRectFilled(o, ImVec2(o.x + width, o.y + height), w::Col(w::Alpha(th::BgDeep(), 0.62f)));
-    dl->AddLine(ImVec2(o.x, o.y + 0.5f), ImVec2(o.x + width, o.y + 0.5f), w::Col(w::Alpha(kWhite, 0.10f)));
+    w::FooterBar(dl, o, ImVec2(o.x + width, o.y + height));
     ImFont* sf = th::F().smallText;
     const float spx = SmallPx();
-    const float ty = std::floor(o.y + (height - spx) * 0.5f);
-    const float vw = w::DrawCredit(dl, sf, spx, ImVec2(o.x + width - w::Px(16), ty));
-    size_t installed = 0;
-    for (const LibraryGame& g : games_) installed += g.installed ? 1 : 0;
-    std::string msg;
-    ImVec4 dot = th::Good();
+    const float vw = w::DrawCredit(dl, sf, spx, ImVec2(o.x + width - w::Px(16), std::floor(o.y + (height - spx) * 0.5f)));
+    const float maxW = width - w::Px(16) - vw - w::Px(24);
+
+    // One thing only: the trainer that is open, else a game that is running. Click to go to it.
+    const RunningGame* run = nullptr;
+    for (const RunningGame& r : running_)
+        if (!run || (r.hasTrainer && !run->hasTrainer)) run = &r;
+    bool hov = false;
     if (!catalogError_.empty()) {
-        msg = "Catalog not loaded: " + catalogError_;
-        dot = th::Bad();
-    } else {
-        msg = std::to_string(games_.size()) + (games_.size() == 1 ? " game" : " games") + " in the library, " + std::to_string(installed) + " installed";
-        if (!detected_.problems.empty()) {
-            msg += "   |   " + detected_.problems.front();
-            dot = th::Warn();
+        w::FooterStatus("##status", o, height, maxW, th::Bad(), "Catalog not loaded", catalogError_.c_str(), false, &hov);
+        if (hov) w::Tooltip(catalogError_.c_str());
+    } else if (trainer_.hasFile()) {
+        const EngineStatus& st = trainer_.engineStatus();
+        const std::string name = trainer_.windowTitle().size() > 10 ? trainer_.windowTitle().substr(10) : std::string("Trainer");
+        const char* detail = st.state == EngineState::Attached ? "Trainer attached" : st.state == EngineState::Waiting ? "Waiting for the game" : "Trainer open";
+        const ImVec4 dot = st.state == EngineState::Attached ? th::Good() : st.state == EngineState::Waiting ? th::Warn() : th::TextDim();
+        if (w::FooterStatus("##status", o, height, maxW, dot, name.c_str(), detail, true, &hov)) {
+            if (!trainerGameId_.empty()) openGame(trainerGameId_);
+            else page_ = Page::Game;
         }
+        if (hov) w::Tooltip("Back to the game whose trainer is open.");
+    } else if (run) {
+        if (w::FooterStatus("##status", o, height, maxW, th::Good(), run->name.c_str(), run->hasTrainer ? "Running, trainer ready" : "Running", true, &hov)) openGame(run->gameId);
+        if (hov) w::Tooltip(run->hasTrainer ? "This game is running. Click to open its trainer." : "This game is running. Click to open its page.");
+    } else if (!detected_.problems.empty()) {
+        w::FooterStatus("##status", o, height, maxW, th::Warn(), "", detected_.problems.front().c_str(), false, &hov);
+        if (hov) w::Tooltip(detected_.problems.front().c_str());
+    } else {
+        w::FooterStatus("##status", o, height, maxW, th::TextDim(), "", "No game running", false);
     }
-    w::StatusDot(dl, ImVec2(o.x + w::Px(20), o.y + height * 0.5f), dot);
-    const float maxW = width - w::Px(32) - w::Px(16) - vw - w::Px(24);
-    if (w::DrawTextFit(dl, sf, ImVec2(o.x + w::Px(32), ty), th::TextMuted(), msg.c_str(), maxW) &&
-        ImGui::IsMouseHoveringRect(o, ImVec2(o.x + maxW, o.y + height)))
-        w::Tooltip(msg.c_str());
 }
 
 // ---------------------------------------------------------------- shared page parts

@@ -144,6 +144,12 @@ void GlassPanel(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius, float alpha = 
 void GlassSheen(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius);
 // A strip of glass across the window (top bar): translucent surface, light bottom edge.
 void GlassBar(ImDrawList* dl, ImVec2 a, ImVec2 b);
+// The bottom bar: the same surface as the title bar, with its hairline on top.
+void FooterBar(ImDrawList* dl, ImVec2 a, ImVec2 b);
+// The bottom bar's one status item, at the bar's left end: a dot, a name, a short rule and a
+// detail in muted text. With 'clickable' it is a segment that lifts under the pointer; returns
+// true when clicked. An empty name shows the detail alone.
+bool FooterStatus(const char* id, ImVec2 o, float height, float maxW, ImVec4 dot, const char* name, const char* detail, bool clickable, bool* hovered = nullptr);
 // The window's backdrop, which the glass panels sit on: the base colour running from light (top)
 // to deep (bottom), and slow coloured lights drifting over it. 'strength' scales the lights.
 void Backdrop(ImDrawList* dl, ImVec2 a, ImVec2 b, float strength = 1.0f);

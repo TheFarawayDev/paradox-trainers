@@ -34,7 +34,7 @@ POSTERS = [
         "title": "Hotkeys on every cheat",
         "text": "Press a key in the game, or use the switch on its row. Keys are yours to change.",
         "shot": "poster-trainer-2x.png",
-        "zoom": 1.2, "x": 0, "y": 196,
+        "zoom": 1.2, "x": 0, "y": 182,
     },
     {
         "name": "poster-presets",
@@ -42,7 +42,7 @@ POSTERS = [
         "title": "Presets you save and apply",
         "text": "Name a set of switches once. One click turns it on and everything else off.",
         "shot": "poster-presets-2x.png",
-        "zoom": 1.8, "x": 128, "y": 290,
+        "zoom": 1.8, "x": 128, "y": 308,
     },
     {
         "name": "poster-checks",

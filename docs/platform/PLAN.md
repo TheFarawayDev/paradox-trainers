@@ -289,10 +289,14 @@ Trainers write to other processes' memory, so antivirus products often flag them
    trainer, else the first of the user's games with one: art behind glass, cover, a few of its
    cheats, Open trainer and Play), a "Your games" label over the grid, a short fade when the page
    changes, and an icon tile on Updates.
-   Then the current look: near-black navy surfaces with thin hairlines and rounded rectangles
-   (controls 8 px, cards 10 px, no pills); reflections (a faint gloss on buttons and cards, glare
-   across covers and a short mirror image under them: `Gloss`, `Glare`, `Reflection`); soft dark
-   shadows under cards, buttons and popups; scrolling pages fade at the edge they run under;
+   Then the current look: near-black navy surfaces with thin hairlines, flat matte fills and
+   rectangles with small radii (controls 4 px, cards 6 px, no pills, no gloss); depth from black
+   shadows under cards, buttons and popups; a short mirror image under a cover (`Reflection`);
+   scrolling pages fade at the edge they run under; the game page header is a title row and a row
+   of equal status tiles as tall as the buttons, with no process name, process id or dates (the
+   page is for people who want the cheats; those facts are in the side card and in tooltips);
+   Back to library sits at the right end of the title bar, on the page content's right edge;
+   the bottom bar shows one thing, the open trainer or the running game (`FooterStatus`);
    buttons in a few shared widths; the mark is two interlocked diamonds (drawn by `BrandMarkAt`,
    and by `tools/brand/logo.py` for the icon `app/res/paradox.ico` and the website); and one azure accent
    (`theme::Accent` for text and icons, `theme::AccentFill` for filled controls), with two faint

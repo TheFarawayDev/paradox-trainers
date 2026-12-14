@@ -284,9 +284,9 @@ try {
     Shot 'badfile-800x560' @('--size', '800x560', (& $q (Join-Path $Root 'app\tests\data\bad\trainer.json')))
 
     # Tooltips (mouse positions are logical px in the 1280x800 layout).
-    Shot 'sigfail-hover-unavailable' @('--size', '1280x800', '--pid', $tpid, '--mouse', '70,509', (& $q $sigfail))
-    Shot 'sigfail-hover-signatures' @('--size', '1280x800', '--pid', $tpid, '--mouse', '420,160', (& $q $sigfail))
-    Shot 'attached-hover-hotkey' (@('--size', '1280x800', '--mouse', '875,349') + $attachedArgs)
+    Shot 'sigfail-hover-unavailable' @('--size', '1280x800', '--pid', $tpid, '--mouse', '70,513', (& $q $sigfail))
+    Shot 'sigfail-hover-signatures' @('--size', '1280x800', '--pid', $tpid, '--mouse', '780,156', (& $q $sigfail))
+    Shot 'attached-hover-hotkey' (@('--size', '1280x800', '--mouse', '875,345') + $attachedArgs)
 
     # The hotkey editor end to end: a captured key goes to the engine and into the per-game ini;
     # a key that another cheat uses is refused with a message on the row.
