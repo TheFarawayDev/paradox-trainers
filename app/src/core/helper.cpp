@@ -45,6 +45,9 @@ const std::map<std::string, std::string>& Synonyms()
         // keys
         {"key", "hotkey"}, {"keybind", "hotkey"}, {"bind", "hotkey"}, {"shortcut", "hotkey"}, {"keyboard", "hotkey"},
         {"rebind", "hotkey"}, {"f1", "hotkey"}, {"f5", "hotkey"}, {"numpad", "hotkey"},
+        // saving cheats
+        {"preset", "presets"}, {"save", "presets"}, {"saved", "presets"}, {"saving", "presets"}, {"profile", "presets"},
+        {"loadout", "presets"}, {"remember", "presets"}, {"restore", "presets"},
         // attaching
         {"connect", "attach"}, {"detect", "attach"}, {"hook", "attach"}, {"recogni", "attach"}, {"recognise", "attach"},
         {"recognize", "attach"}, {"wait", "attach"}, {"waiting", "attach"}, {"attached", "attach"},
@@ -146,6 +149,17 @@ std::vector<HelpTopic> BuildTopics()
                   "List: picks one of a few options. Its key steps to the next option."},
                  {"freeze", "value", "switch", "button", "list", "slider", "set value"},
                  {"undo", "greyed"}});
+    t.push_back({"presets", "Save your cheats and bring them back",
+                 "Presets keep named sets of switches; Remember cheats brings back the ones you used last.",
+                 {"Presets: turn on the switches you want, press Presets at the top of the trainer, type a name and press Save. "
+                  "Apply on a preset turns its switches on and every other switch off.",
+                  "Remember cheats: with it on, the switches that were on come back on by themselves the next time Paradox attaches to "
+                  "the game.",
+                  "Both are kept per game in your settings folder. A switch that needs a warning accepted first, or that is not "
+                  "available in your game version, is skipped and Paradox says so.",
+                  "Numbers you typed and buttons are not part of a preset: they act once and the game changes the value again."},
+                 {"presets", "save cheats", "remember cheats", "keep cheats"},
+                 {"cheat_kinds", "undo"}});
     t.push_back({"greyed", "Why a cheat is greyed out",
                  "A greyed-out cheat cannot run right now; hovering it says why.",
                  {"Hover the cheat to see the reason. The usual ones:",
@@ -396,7 +410,15 @@ std::vector<Finding> diagnose(const HelpContext& c)
     }
 
     const std::string& g = c.gameName;
-    if (!c.hasTrainer) {
+    if (c.inGame) {
+        const std::string key = c.menuKey.empty() ? std::string("Insert") : c.menuKey;
+        if (c.running)
+            Add(f, Severity::Info, g + " is running", "Its trainer runs inside the game. Press Load trainer on the game page if you have not yet, then " +
+                key + " in the game to open the menu.", "start", "open_trainer", "Game page");
+        else
+            Add(f, Severity::Info, "The trainer for " + g + " runs inside the game", "Press Play with trainer on the game page. Paradox starts the game "
+                "and loads the trainer; press " + key + " in the game to open its menu.", "start", "open_trainer", "Game page");
+    } else if (!c.hasTrainer) {
         if (c.trainerStatus == "legacy")
             Add(f, Severity::Info, g + " uses its own launcher", "Its trainer has not moved into the Paradox app yet. Start it from its own "
                 "launcher, as the game page explains.", "request");
@@ -485,6 +507,9 @@ std::string topicLive(const std::string& id, const HelpContext& c)
     const std::string pre = "For " + c.gameName + " right now: ";
     const std::string& s = c.engineState;
     if (id == "start") {
+        if (c.inGame)
+            return pre + (c.running ? "press Load trainer on its page, then " : "press Play with trainer on its page, then ") +
+                   (c.menuKey.empty() ? std::string("Insert") : c.menuKey) + " in the game.";
         if (!c.hasTrainer) return pre + "there is no trainer in the app yet.";
         if (!c.trainerOpen) return pre + "open its page to load the trainer.";
         if (s == "attached") {
@@ -665,7 +690,7 @@ std::vector<std::string> suggestedQuestions(const HelpContext& c, size_t max)
         add("How do I change a hotkey?");
         add("How do I undo a cheat?");
     } else if (c.hasGame()) {
-        if (!c.hasTrainer) add("How do I get a trainer for this game?");
+        if (!c.hasTrainer && !c.inGame) add("How do I get a trainer for this game?");
         if (!c.installed) add("Paradox does not find my game");
         add("How do I get started?");
     } else {

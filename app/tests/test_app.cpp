@@ -258,6 +258,63 @@ TEST(app_settings_remember_cheats)
     CHECK(off.restore.empty());
 }
 
+TEST(app_settings_presets)
+{
+    const auto dir = scratch("ini-presets");
+    const auto file = gameSettingsPath(dir, "test-target");
+    GameSettings s;
+    CHECK(s.savePreset("  Easy start  ", {"god_mode", "freeze_gold", "god_mode"}));
+    CHECK(s.savePreset("All off", {}));
+    CHECK(!s.savePreset("  ", {"x"}));                       // a preset needs a name
+    CHECK(s.savePreset("easy START", {"freeze_gold"}));      // same name, any letter case: replaced
+    REQUIRE(s.presets.size() == 2);
+    CHECK_EQ(s.presets[0].name, std::string("easy START"));
+    CHECK_EQ(s.presets[0].on.size(), size_t{1});
+    CHECK(s.savePreset("Big; one | two = #3", {"b_cheat", "a_cheat"}));   // the file format's characters leave the name
+    CHECK_EQ(s.presets[2].name, std::string("Big  one   two    3"));
+    CHECK_EQ(presetName(std::string(60, 'x')).size(), kMaxPresetName);
+    std::string err;
+    REQUIRE(saveGameSettings(file, s, &err));
+    GameSettings back;
+    REQUIRE(loadGameSettings(file, back, &err));
+    REQUIRE(back.presets.size() == 3);
+    CHECK_EQ(back.presets[0].name, std::string("easy START"));
+    CHECK(back.presets[0].on == std::vector<std::string>{"freeze_gold"});
+    CHECK_EQ(back.presets[1].name, std::string("All off"));
+    CHECK(back.presets[1].on.empty());
+    CHECK(back.presets[2].on == (std::vector<std::string>{"a_cheat", "b_cheat"}));   // sorted, no doubles
+    CHECK(back.other.empty());
+    CHECK(back.findPreset("ALL OFF") != nullptr);
+    CHECK(back.removePreset("all off"));
+    CHECK(!back.removePreset("all off"));
+    CHECK_EQ(back.presets.size(), size_t{2});
+    // The list has a limit.
+    GameSettings many;
+    for (size_t i = 0; i < kMaxPresets; ++i) CHECK(many.savePreset("p" + std::to_string(i), {}));
+    CHECK(!many.savePreset("one more", {}));
+    CHECK(many.savePreset("P3", {"x"}));   // replacing still works when full
+}
+
+TEST(app_settings_preset_plan)
+{
+    const CheatPreset p{"War", {"god_mode", "fast_build", "nuke", "old_cheat", "greyed"}};
+    const std::vector<PresetSwitch> now = {
+        {"god_mode", true, true, false},     // already on: untouched
+        {"fast_build", false, true, false},  // turned on
+        {"nuke", false, true, true},         // has a warning that was not accepted: skipped
+        {"greyed", false, false, false},     // not available in this game version: skipped
+        {"free_money", true, true, false},   // on but not in the preset: turned off
+        {"idle", false, true, false},        // off and not in the preset: untouched
+    };
+    const PresetPlan plan = planPreset(p, now);
+    CHECK(plan.turnOn == std::vector<std::string>{"fast_build"});
+    CHECK(plan.turnOff == std::vector<std::string>{"free_money"});
+    CHECK(plan.skipped == (std::vector<std::string>{"nuke", "greyed", "old_cheat"}));   // old_cheat left the cheat file
+    const PresetPlan none = planPreset({"All off", {}}, now);
+    CHECK(none.turnOn.empty());
+    CHECK(none.turnOff == (std::vector<std::string>{"god_mode", "free_money"}));
+}
+
 TEST(app_settings_tolerant_parser)
 {
     const auto dir = scratch("parse");

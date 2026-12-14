@@ -279,6 +279,7 @@ paradox::app::LibraryOptions LibraryOptionsFrom(const AppArgs& a, const std::fil
     lo.sources = SourcesFrom(a, harness);
     lo.devArg = a.dev;
     lo.harness = harness;
+    if (harness) lo.pluginState = a.pluginState;
     if (harness) {
         // The harness never lists the machine's processes: only the names it is given.
         if (a.processesGiven) {
@@ -602,7 +603,7 @@ int RunWindow(const AppArgs& args, const std::filesystem::path& settings)
     wc.hInstance = inst;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     wc.hIcon = LoadIconW(inst, MAKEINTRESOURCEW(1));
-    wc.hbrBackground = CreateSolidBrush(RGB(0x13, 0x23, 0x3A));
+    wc.hbrBackground = CreateSolidBrush(RGB(0x29, 0x2B, 0x36));
     wc.lpszClassName = L"ParadoxTrainerWindow";
     RegisterClassExW(&wc);
     g_hwnd = CreateWindowExW(0, wc.lpszClassName, L"Paradox", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1280, 800, nullptr, nullptr, inst, nullptr);
@@ -623,7 +624,7 @@ int RunWindow(const AppArgs& args, const std::filesystem::path& settings)
     }
     const BOOL dark = TRUE;
     DwmSetWindowAttribute(g_hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof(dark));
-    const COLORREF caption = RGB(0x13, 0x23, 0x3A);
+    const COLORREF caption = RGB(0x30, 0x32, 0x3F);
     DwmSetWindowAttribute(g_hwnd, 35 /* DWMWA_CAPTION_COLOR */, &caption, sizeof(caption));
 
     Gfx gfx;
@@ -674,6 +675,19 @@ int RunWindow(const AppArgs& args, const std::filesystem::path& settings)
                 return ShellOpen(std::wstring(url.begin(), url.end()), {});
             };
             pf.setStartWithWindows = [](bool on) { return SetStartWithWindows(on); };
+            // In-game trainers. The store is asked to start the game from the loader's worker thread,
+            // which needs COM for the shell.
+            pf.pluginOps = [](std::function<std::string()> start) {
+                return paradox::app::windowsPluginOps([start = std::move(start)]() -> std::string {
+                    const HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+                    std::string err = start();
+                    if (SUCCEEDED(hr)) CoUninitialize();
+                    return err;
+                });
+            };
+            pf.pluginLoaded = [](uint32_t pid, const std::filesystem::path& dll) {
+                return paradox::app::windowsPluginOps({}).loaded(pid, dll) == 1;
+            };
             lib.emplace(LibraryOptionsFrom(args, settings, false), app, std::move(pf));
             g_lib = &*lib;
         }
@@ -682,6 +696,9 @@ int RunWindow(const AppArgs& args, const std::filesystem::path& settings)
         bool wantSplash = lib && lib->startupAnimation() && !args.noSplash && !startMin && WindowsAnimationsOn();
         uint64_t noticeSerial = lib ? lib->noticeSerial() : 0;
         auto lastTick = std::chrono::steady_clock::now();
+        bool motionAllowed = WindowsAnimationsOn();
+        int motionCheck = 0;
+        paradox::ui::w::PinMotion(8.0);   // a pleasant starting arrangement of the lights
 
         bool done = false;
         while (!done) {
@@ -731,6 +748,12 @@ int RunWindow(const AppArgs& args, const std::filesystem::path& settings)
             ImGui_ImplDX11_NewFrame();
             ImGui_ImplWin32_NewFrame();
             ImGui::NewFrame();
+            // The backdrop's lights move unless the user (Settings) or Windows (Animation effects) says no.
+            if (++motionCheck >= 120) {
+                motionCheck = 0;
+                motionAllowed = WindowsAnimationsOn();
+            }
+            paradox::ui::w::AdvanceMotion(ImGui::GetIO().DeltaTime, motionAllowed && (!lib || lib->backgroundAnimation()));
             // The startup animation starts on the first frame (after fonts are built), so its first
             // second is not lost to start-up work.
             if (wantSplash) {
@@ -741,7 +764,7 @@ int RunWindow(const AppArgs& args, const std::filesystem::path& settings)
             else app.draw();
             if (splash.active() && lib) splash.draw(ImGui::GetTime(), lib->splashSteps());
             ImGui::Render();
-            const float clear[4] = {0x13 / 255.0f, 0x23 / 255.0f, 0x3A / 255.0f, 1.0f};
+            const float clear[4] = {0x29 / 255.0f, 0x2B / 255.0f, 0x36 / 255.0f, 1.0f};
             gfx.context->OMSetRenderTargets(1, &gfx.rtv, nullptr);
             gfx.context->ClearRenderTargetView(gfx.rtv, clear);
             ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
@@ -831,6 +854,7 @@ int RunScreenshot(const AppArgs& args, const std::filesystem::path& settings)
         using Clock = std::chrono::steady_clock;
         const auto start = Clock::now();
         std::optional<Clock::time_point> actionsAt;
+        paradox::ui::w::PinMotion(8.0);   // the backdrop stands still in screenshots
         auto renderFrame = [&](bool capture) -> bool {
             io.DeltaTime = 1.0f / 60.0f;
             if (args.mouseX >= 0) io.AddMousePosEvent(args.mouseX * args.scale, args.mouseY * args.scale);
@@ -841,7 +865,7 @@ int RunScreenshot(const AppArgs& args, const std::filesystem::path& settings)
             else app.draw();
             if (args.splashAt >= 0 && lib) splash.drawAt(args.splashAt, lib->splashSteps());
             ImGui::Render();
-            const float clear[4] = {0x13 / 255.0f, 0x23 / 255.0f, 0x3A / 255.0f, 1.0f};
+            const float clear[4] = {0x29 / 255.0f, 0x2B / 255.0f, 0x36 / 255.0f, 1.0f};
             gfx.context->OMSetRenderTargets(1, &gfx.rtv, nullptr);
             gfx.context->ClearRenderTargetView(gfx.rtv, clear);
             ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
@@ -888,6 +912,7 @@ int RunScreenshot(const AppArgs& args, const std::filesystem::path& settings)
                 for (const auto& [id, v] : args.sets)
                     if (const std::string e = app.harnessSet(id, v); !e.empty()) Report("set " + id + ": " + e);
                 if (args.show == "signatures") app.harnessShowSignatures();
+                if (args.show == "presets") app.harnessShowPresets();
                 if (!args.capture.empty()) {
                     app.harnessCapture(args.capture);
                     // A key press for the hotkey editor, through the same path as the keyboard hook.

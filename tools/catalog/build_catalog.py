@@ -19,9 +19,11 @@ Sources, in this order:
          "stores": { "steam": 123 }      optional, overrides the game.* store ids
        }
 
-2. games/catalog_extra.json, for games that have no trainer.json yet (for example a trainer that
-   still ships as its own DLL and launcher). Each entry is written in the catalog format itself;
-   "trainer.cheats" defaults to the number of cheat_names and "path" to null.
+2. games/catalog_extra.json, for games that have no trainer.json (for example an in-game trainer:
+   a DLL the app loads into the game). Each entry is written in the catalog format itself;
+   "trainer.cheats" defaults to the number of cheat_names and "path" to null. An in-game trainer
+   adds "plugin": {"file": "games/<id>/Name.dll", "menu_key": "Insert"} ("file" is relative to the
+   repository root; "menu_key" names the key that opens its menu and defaults to Insert).
 
 The top-level "updated" is the newest trainer "updated" date, so the output only changes when the
 data does. Standard library only; plain ASCII output with LF line endings.
@@ -149,7 +151,22 @@ def _check_entry(entry: dict, where: str) -> dict:
     path = entry.get("path")
     if path is not None:
         _ascii(path, f"{where}: path")
-    return {
+    plugin = entry.get("plugin")
+    if plugin is not None:
+        if not isinstance(plugin, dict) or not isinstance(plugin.get("file"), str) or not plugin["file"]:
+            raise CatalogError(f"{where}: plugin.file is required (the trainer DLL, relative to the repository root)")
+        unknown = sorted(k for k in plugin if k not in ("file", "menu_key"))
+        if unknown:
+            raise CatalogError(f"{where}: unknown plugin key {unknown[0]!r} (known: file, menu_key)")
+        _ascii(plugin["file"], f"{where}: plugin.file")
+        if plugin["file"].startswith(("/", "\\")) or ":" in plugin["file"] or ".." in plugin["file"].replace("\\", "/").split("/"):
+            raise CatalogError(f"{where}: plugin.file must be a path inside the repository")
+        key = plugin.get("menu_key", "Insert")
+        if not isinstance(key, str) or not key:
+            raise CatalogError(f"{where}: plugin.menu_key must be a key name")
+        _ascii(key, f"{where}: plugin.menu_key")
+        plugin = {"file": plugin["file"].replace("\\", "/"), "menu_key": key}
+    out = {
         "id": gid,
         "name": entry["name"],
         "process": entry["process"],
@@ -168,6 +185,9 @@ def _check_entry(entry: dict, where: str) -> dict:
         "summary": summary,
         "cheat_names": list(names),
     }
+    if plugin is not None:
+        out["plugin"] = plugin
+    return out
 
 
 def entry_from_trainer(path: Path, root: Path) -> dict:

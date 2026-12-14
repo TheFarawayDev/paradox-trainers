@@ -460,6 +460,8 @@ void TrainerWindow::draw()
 
     const float W = vp->Size.x, H = vp->Size.y;
     const float titleH = w::Px(56), footerH = w::Px(32);
+    // The same lit backdrop as the library, for a trainer opened on its own.
+    w::Backdrop(ImGui::GetWindowDrawList(), vp->Pos, ImVec2(vp->Pos.x + W, vp->Pos.y + H));
     drawTitleBar(W);
 
     const float padX = W >= w::Px(1000) ? w::Px(32) : w::Px(24);
@@ -530,6 +532,7 @@ void TrainerWindow::drawBody(float cw)
 void TrainerWindow::drawOverlays()
 {
     drawSignaturesPopup();
+    drawPresetsPopup();
     drawWarningDialog();
     // A click anywhere but the chip being edited ends the capture.
     if (captureIndex_ >= 0) {
@@ -544,7 +547,6 @@ void TrainerWindow::drawTitleBar(float width)
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 o = ImGui::GetWindowPos();
     const float h = w::Px(56);
-    w::BackdropWash(dl, o, ImVec2(o.x + width, o.y + w::Px(320)));
     w::GlassBar(dl, o, ImVec2(o.x + width, o.y + h));
     const float mark = w::Px(28);
     const float x = o.x + w::Px(16);
@@ -620,7 +622,7 @@ void TrainerWindow::drawHero(float width)
 
     // Right block on the title row: Remember cheats, Attach / Detach, the primary actions (Play).
     struct RightItem {
-        int kind;   // 0 remember, 1 attach, 2 chrome action
+        int kind;   // 0 remember, 1 attach, 2 chrome action, 3 presets
         size_t action;
         float w;
     };
@@ -629,6 +631,7 @@ void TrainerWindow::drawHero(float width)
     const char* rememberLabel = "Remember cheats";
     ImFont* bf = th::F().body;
     if (canRemember) rightItems.push_back({0, 0, std::round(w::Px(14) + w::Px(16) + w::Px(8) + w::TextW(bf, rememberLabel) + w::Px(12) + w::ToggleW() + w::Px(10))});
+    if (canRemember) rightItems.push_back({3, 0, std::max(w::ButtonIconW("Presets"), w::Px(96))});
     const bool detached = st.state == EngineState::Detached;
     const bool canToggleAttach = st.state != EngineState::BadFile && st.state != EngineState::Stopped;
     const char* attachLabel = detached ? "Attach" : "Detach";
@@ -873,6 +876,11 @@ void TrainerWindow::drawHero(float width)
                                   : "Turn on to have the switches you use come back on the next time Paradox attaches to this game.");
                 }
                 ImGui::PopID();
+            } else if (r.kind == 3) {
+                if (w::ButtonIcon("##presets", w::Icon::Bookmark, "Presets", w::ButtonKind::Secondary, ImVec2(r.w, bigH))) showPresetsPopup_ = true;
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+                    w::Tooltip(settings_.presets.empty() ? "Save the switches that are on as a named preset, and bring them back with one click."
+                                                         : (std::to_string(settings_.presets.size()) + (settings_.presets.size() == 1 ? " saved preset." : " saved presets.")).c_str());
             } else if (r.kind == 1) {
                 if (w::Button((std::string(attachLabel) + "##attach").c_str(), detached ? w::ButtonKind::Primary : w::ButtonKind::Secondary, ImVec2(r.w, bigH))) {
                     if (detached) engine_->attach();
@@ -1557,7 +1565,7 @@ void TrainerWindow::drawFooter(float width, float height)
 {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 o = ImGui::GetCursorScreenPos();
-    dl->AddRectFilled(o, ImVec2(o.x + width, o.y + height), w::Col(th::Bg()));
+    dl->AddRectFilled(o, ImVec2(o.x + width, o.y + height), w::Col(w::Alpha(th::BgDeep(), 0.62f)));
     dl->AddLine(ImVec2(o.x, o.y + 0.5f), ImVec2(o.x + width, o.y + 0.5f), w::Col(th::Border()));
     ImFont* sf = th::F().smallText;
     const float spx = SmallPx();
@@ -1648,6 +1656,162 @@ void TrainerWindow::drawSignaturesPopup()
                     w::Col(s->ok ? th::TextMuted() : th::Bad()), s->status.c_str());
         if (!detail.empty()) DrawWrapped(dl, sf, ImVec2(o.x + textX, y + w::Px(22)), th::TextMuted(), detail, iw - textX);
         ImGui::Dummy(ImVec2(iw, h));
+    }
+    ImGui::PopStyleVar();
+    ImGui::EndPopup();
+}
+
+// Presets: save the switches that are on under a name, and bring a set back with one click.
+std::vector<std::string> TrainerWindow::switchesOn() const
+{
+    std::vector<std::string> on;
+    for (const CheatState& c : status_.cheats) {
+        const RowModel* row = menu_.findRow(c.id);
+        if (row && row->control == Control::Toggle && c.available && c.on) on.push_back(c.id);
+    }
+    return on;
+}
+
+void TrainerWindow::applyPreset(const CheatPreset& preset)
+{
+    if (!engine_) return;
+    std::vector<PresetSwitch> switches;
+    for (const CheatState& c : status_.cheats) {
+        const RowModel* row = menu_.findRow(c.id);
+        if (!row || row->control != Control::Toggle) continue;
+        const auto acc = settings_.warningsAccepted.find(c.id);
+        switches.push_back({c.id, c.on, c.available, !row->warning.empty() && (acc == settings_.warningsAccepted.end() || !acc->second)});
+    }
+    const PresetPlan plan = planPreset(preset, switches);
+    int on = 0, off = 0, failed = 0;
+    for (const std::string& id : plan.turnOff) (engine_->toggle(id, false).ok ? off : failed)++;
+    for (const std::string& id : plan.turnOn) (engine_->toggle(id, true).ok ? on : failed)++;
+    poll(true);
+    std::string note = "Preset " + preset.name + ": ";
+    if (on == 0 && off == 0) note += "the switches already match.";
+    else {
+        if (on) note += std::to_string(on) + (on == 1 ? " switch on" : " switches on");
+        if (off) note += (on ? ", " : "") + std::to_string(off) + " off";
+        note += ".";
+    }
+    const size_t skipped = plan.skipped.size() + static_cast<size_t>(failed);
+    if (skipped) note += " " + std::to_string(skipped) + (skipped == 1 ? " could not be turned on here." : " could not be turned on here.");
+    restoreNote_ = note;
+    restoreNoteUntil_ = ImGui::GetTime() + 8.0;
+}
+
+void TrainerWindow::drawPresetsPopup()
+{
+    if (showPresetsPopup_) {
+        ImGui::OpenPopup("##presets");
+        showPresetsPopup_ = false;
+    }
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    const float pw = std::min(w::Px(460), vp->Size.x - w::Px(48));
+    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSizeConstraints(ImVec2(pw, 0), ImVec2(pw, vp->Size.y - w::Px(96)));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(w::Px(20), w::Px(16)));
+    ImGui::PushStyleColor(ImGuiCol_PopupBg, th::Surface());
+    const bool open = ImGui::BeginPopup("##presets");
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar();
+    if (!open) return;
+    const bool attached = status_.state == EngineState::Attached && !status_.cheatsBlocked;
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(w::GapSm(), 0.0f));
+    ImGui::PushFont(th::F().heading);
+    ImGui::TextUnformatted("Presets");
+    ImGui::PopFont();
+    ImGui::Dummy(ImVec2(0, w::Px(2)));
+    const float iw = ImGui::GetContentRegionAvail().x;
+    ImFont* sf = th::F().smallText;
+    ImFont* bf = th::F().bodyBold;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    {
+        const std::string sub = "A preset is a set of switches. Applying one turns its switches on and every other switch off.";
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        DrawWrapped(dl, sf, p, th::TextMuted(), sub, iw);
+        ImGui::Dummy(ImVec2(iw, WrappedH(sf, sub, iw) + w::Px(12)));
+    }
+
+    // The saved presets.
+    std::string apply, remove;
+    if (settings_.presets.empty()) {
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        const float h = w::Px(56);
+        w::DashedRect(dl, p, ImVec2(p.x + iw, p.y + h), w::Radius(), w::Col(w::Alpha(th::Sky(), 0.28f)), w::Px(5), w::Px(4));
+        const char* none = "No presets yet. Turn on the switches you want, then save them below.";
+        w::DrawTextFit(dl, sf, ImVec2(p.x + w::Px(16), std::floor(p.y + (h - SmallPx()) * 0.5f)), th::TextMuted(), none, iw - w::Px(32));
+        ImGui::Dummy(ImVec2(iw, h));
+    }
+    for (size_t i = 0; i < settings_.presets.size(); ++i) {
+        const CheatPreset& p = settings_.presets[i];
+        ImGui::PushID(static_cast<int>(i));
+        const ImVec2 o = ImGui::GetCursorScreenPos();
+        const float rowH = w::Px(52);
+        if (i > 0) dl->AddLine(ImVec2(o.x, o.y + 0.5f), ImVec2(o.x + iw, o.y + 0.5f), w::Col(th::RowLine()));
+        const float applyW = std::max(w::Px(80), w::ButtonW("Apply")), delW = w::ControlH();
+        const float textW = iw - applyW - delW - w::GapSm() * 2 - w::Px(28);
+        w::DrawIcon(dl, w::Icon::Bookmark, ImVec2(o.x + w::Px(8), o.y + rowH * 0.5f), w::Col(th::Accent()));
+        w::DrawTextFit(dl, bf, ImVec2(o.x + w::Px(28), o.y + w::Px(8)), th::Text(), p.name.c_str(), textW);
+        const std::string count = p.on.empty() ? std::string("Every switch off") : std::to_string(p.on.size()) + (p.on.size() == 1 ? " switch" : " switches");
+        dl->AddText(sf, SmallPx(), ImVec2(o.x + w::Px(28), o.y + w::Px(28)), w::Col(th::TextMuted()), count.c_str());
+        if (!p.on.empty() && ImGui::IsMouseHoveringRect(o, ImVec2(o.x + w::Px(28) + textW, o.y + rowH))) {
+            std::string names;
+            for (const std::string& id : p.on) {
+                const RowModel* row = menu_.findRow(id);
+                names += (names.empty() ? "" : "\n") + (row ? row->name : id + " (not in this trainer any more)");
+            }
+            w::Tooltip(names.c_str());
+        }
+        ImGui::SetCursorScreenPos(ImVec2(o.x + iw - delW - w::GapSm() - applyW, std::round(o.y + (rowH - w::ControlH()) * 0.5f)));
+        ImGui::BeginDisabled(!attached);
+        if (w::Button("Apply", w::ButtonKind::Soft, ImVec2(applyW, 0))) apply = p.name;
+        ImGui::EndDisabled();
+        if (!attached && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal | ImGuiHoveredFlags_AllowWhenDisabled)) w::Tooltip("Attach to the game first.");
+        ImGui::SetCursorScreenPos(ImVec2(o.x + iw - delW, std::round(o.y + (rowH - w::ControlH()) * 0.5f)));
+        if (w::IconButton("##del", w::Icon::Close, "Delete this preset", delW)) remove = p.name;
+        ImGui::SetCursorScreenPos(o);
+        ImGui::Dummy(ImVec2(iw, rowH));
+        ImGui::PopID();
+    }
+
+    // Save the switches that are on now.
+    ImGui::Dummy(ImVec2(0, w::Px(16)));
+    const std::vector<std::string> on = switchesOn();
+    const std::string typed = presetName(presetName_);
+    const bool replaces = settings_.findPreset(typed) != nullptr;
+    const bool full = !replaces && settings_.presets.size() >= kMaxPresets;
+    {
+        const std::string head = !attached ? std::string("Attach to the game to save a preset")
+                                 : (on.empty() ? std::string("Save now: every switch off") : "Save the " + std::to_string(on.size()) + (on.size() == 1 ? " switch that is on now" : " switches that are on now"));
+        dl->AddText(sf, SmallPx(), ImGui::GetCursorScreenPos(), w::Col(th::TextMuted()), head.c_str());
+        ImGui::Dummy(ImVec2(iw, SmallPx() + w::Px(8)));
+    }
+    const char* saveLabel = replaces ? "Replace" : "Save";
+    const float saveW = std::max(w::Px(96), w::ButtonW("Replace"));
+    const ImVec2 ip = ImGui::GetCursorScreenPos();
+    ImGui::BeginDisabled(!attached);
+    ImGui::SetNextItemWidth(iw - saveW - w::GapSm());
+    const bool enter = ImGui::InputTextWithHint("##presetname", "Name, like: Easy start", presetName_, sizeof(presetName_), ImGuiInputTextFlags_EnterReturnsTrue);
+    w::InsetItem();
+    ImGui::EndDisabled();
+    ImGui::SetCursorScreenPos(ImVec2(ip.x + iw - saveW, ip.y));
+    const bool canSave = attached && !typed.empty() && !full && !settingsFile_.empty();
+    ImGui::BeginDisabled(!canSave);
+    const bool save = w::Button(saveLabel, w::ButtonKind::Primary, ImVec2(saveW, 0));
+    ImGui::EndDisabled();
+    if (full && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal | ImGuiHoveredFlags_AllowWhenDisabled)) w::Tooltip("The list is full. Delete a preset first.");
+    if ((save || enter) && canSave && settings_.savePreset(typed, on)) {
+        presetName_[0] = 0;
+        saveSettings();
+    }
+    if (!remove.empty() && settings_.removePreset(remove)) saveSettings();
+    if (!apply.empty()) {
+        if (const CheatPreset* p = settings_.findPreset(apply)) {
+            const CheatPreset copy = *p;
+            applyPreset(copy);
+            ImGui::CloseCurrentPopup();
+        }
     }
     ImGui::PopStyleVar();
     ImGui::EndPopup();

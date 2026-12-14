@@ -66,6 +66,14 @@ std::filesystem::path Catalog::cheatFile(const CatalogEntry& e) const
     return (contentRoot() / rel).lexically_normal();
 }
 
+std::filesystem::path Catalog::pluginFile(const CatalogEntry& e) const
+{
+    if (e.plugin.empty()) return {};
+    const std::filesystem::path rel(std::u8string(reinterpret_cast<const char8_t*>(e.plugin.data()), e.plugin.size()));
+    if (rel.is_absolute()) return rel;
+    return (contentRoot() / rel).lexically_normal();
+}
+
 const CatalogEntry* Catalog::find(std::string_view id) const
 {
     for (const CatalogEntry& e : games)
@@ -140,6 +148,11 @@ bool parseCatalog(std::string_view text, Catalog& out, std::string* err)
             e.categories = count(t->find("categories"));
         }
         e.path = str(g.find("path"));
+        if (const json::Value* p = g.find("plugin"); p && p->isObject()) {
+            e.plugin = str(p->find("file"));
+            e.pluginKey = str(p->find("menu_key"));
+            if (!e.plugin.empty() && e.pluginKey.empty()) e.pluginKey = "Insert";
+        }
         const std::string status = str(g.find("status"));
         if (!parseStatus(status, e.status)) {
             out.warnings.push_back(e.id + ": unknown status \"" + status + "\"");

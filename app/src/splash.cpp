@@ -124,7 +124,9 @@ void Splash::render(double t, double fade, const std::vector<std::string>& steps
     const float layer = 1.0f - static_cast<float>(fade);
     if (layer <= 0.0f) return;
     const ImVec2 o = vp->Pos, sz = vp->Size;
-    dl->AddRectFilled(o, ImVec2(o.x + sz.x, o.y + sz.y), C(th::Bg(), layer));
+    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, layer);
+    w::Backdrop(dl, o, ImVec2(o.x + sz.x, o.y + sz.y), 0.8f);
+    ImGui::PopStyleVar();
     const float cx = std::round(o.x + sz.x * 0.5f), cy = std::round(o.y + sz.y * 0.5f);
     // On the way out everything rises a little as it fades.
     const float lift = std::round(w::Px(12) * static_cast<float>(fade));
@@ -166,7 +168,7 @@ void Splash::render(double t, double fade, const std::vector<std::string>& steps
         dl->AddCircle(ImVec2(p.x + mark * 0.5f, p.y + mark * 0.5f), mark * (0.62f + 0.25f * m), C(th::Accent(), 0.25f * a * (1.0f - m * 0.6f)), 48,
                       w::Px(1.5f));
         dl->AddRectFilled(ImVec2(p.x, p.y + w::Px(2)), ImVec2(p.x + mark, p.y + mark + w::Px(2)), C(ImVec4(0.01f, 0.03f, 0.06f, 1), 0.4f * a), w::RadiusCard());
-        dl->AddRectFilled(p, ImVec2(p.x + mark, p.y + mark), C(th::Accent(), a), w::RadiusCard());
+        dl->AddRectFilled(p, ImVec2(p.x + mark, p.y + mark), C(th::AccentFill(), a), w::RadiusCard());
         dl->AddRectFilled(ImVec2(p.x + w::Px(4), p.y + w::Px(1)), ImVec2(p.x + mark - w::Px(4), p.y + w::Px(2)), C(th::Sky(), 0.6f * a));
         const ImVec2 c(p.x + mark * 0.5f, p.y + mark * 0.5f);
         const float rr = mark * 0.20f, d = mark * 0.11f, sw = std::max(1.5f, mark * 0.07f);

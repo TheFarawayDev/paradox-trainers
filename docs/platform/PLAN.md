@@ -289,6 +289,19 @@ Trainers write to other processes' memory, so antivirus products often flag them
    trainer, else the first of the user's games with one: art behind glass, cover, a few of its
    cheats, Open trainer and Play), a "Your games" label over the grid, a short fade when the page
    changes, and an icon tile on Updates.
+   Then the current look: neutral charcoal surfaces, flat cards with hairline edges and one blue
+   accent (`theme::Accent` for text and icons, `theme::AccentFill` for filled controls), with two
+   soft blue lights behind the window that drift slowly (`w::Backdrop`; `background_animation` in
+   `paradox.ini` turns the movement off, and so does turning Windows animations off).
+   Presets: named sets of switches per game (`[presets]` in the game's ini, at most 24). Applying
+   one turns its switches on and every other switch off; switches that need a warning accepted or
+   are unavailable are skipped and named. Code: `app/src/core/settings.*` (`planPreset`).
+   In-game trainers: a catalog entry may carry `"plugin": {"file", "menu_key"}` for a trainer that
+   is a DLL with its own menu. The app then starts the game through its store, waits for its
+   window and loads the DLL (`app/src/core/plugin.*`, tested only against the test target). No
+   entry of the real catalog uses it yet: Supreme Ruler 2030 stays `legacy` (its own launcher)
+   until that path has been tried on the real game. `build.ps1 -Trainers` builds its DLL next to
+   the app for that test.
 4. M5: Supreme Ruler 2030 moved onto the engine.
 5. M6: CI, release repo, signed manifest.
 6. The second game, picked to prove "no C++ per game". A single-player Unity title is a good

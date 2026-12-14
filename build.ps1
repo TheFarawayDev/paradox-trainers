@@ -5,7 +5,8 @@
 .DESCRIPTION
     Finds CMake from Visual Studio 2022 (Build Tools or any edition), configures the repository
     root into .\build with the "Visual Studio 17 2022" x64 generator and builds it.
-    supremeruler2030\ is a separate project with its own build.ps1 and is not built here.
+    supremeruler2030\ (the in-game trainer for Supreme Ruler 2030) is a separate project with its
+    own build.ps1 and is not built here, unless -Trainers is given.
 
 .PARAMETER Config
     Debug or Release (default Release).
@@ -17,6 +18,11 @@
     Also build the engine tests (PARADOX_BUILD_TESTS=ON) and run them with ctest. The end-to-end
     test starts its own copy of tools\paradox-re\tests\target\target.exe (building it with
     build.bat when it is missing) and stops only that process.
+
+.PARAMETER Trainers
+    Also build the in-game trainers (supremeruler2030\) and put Paradox.dll and sigs.ini next to the
+    app in games\supremeruler2030\, where the app loads them from once the catalog lists the trainer
+    as an in-game one (see games\catalog_extra.json).
 
 .PARAMETER BuildDir
     Build folder (default .\build). If the repository sits in a very deep folder, MSBuild would hit
@@ -34,6 +40,7 @@ param(
     [string]$Config = 'Release',
     [switch]$Clean,
     [switch]$Tests,
+    [switch]$Trainers,
     [string]$BuildDir = ''
 )
 
@@ -146,6 +153,28 @@ Write-Step "Building $Config"
 & $cmake --build $BuildDir --config $Config --parallel -- -nologo
 if ($LASTEXITCODE -ne 0) {
     Stop-Build "Build failed ($Config)." 'Scroll up to the first "error" line for the cause.'
+}
+
+# ---------------------------------------------------------------- in-game trainers
+# Supreme Ruler 2030: its own project, built into <build>\sr2030, then copied next to the app.
+$trainerOut = Join-Path $BuildDir "bin\$Config\games\supremeruler2030"
+if ($Trainers) {
+    $srBuild = Join-Path $Root 'supremeruler2030\build.ps1'
+    if (Test-Path $srBuild) {
+        Write-Step 'Building the Supreme Ruler 2030 in-game trainer'
+        $srDir = Join-Path $BuildDir 'sr2030'
+        & $srBuild -Config $Config -BuildDir $srDir *> $null
+        if ($LASTEXITCODE -ne 0) {
+            Stop-Build 'The Supreme Ruler 2030 trainer did not build.' "Run supremeruler2030\build.ps1 to see why."
+        }
+        New-Item -ItemType Directory -Force $trainerOut | Out-Null
+        foreach ($f in 'Paradox.dll', 'sigs.ini') {
+            $src = Join-Path $srDir "bin\$Config\$f"
+            if (-not (Test-Path $src)) { Stop-Build "The trainer build did not produce $f." '' }
+            Copy-Item -Force $src (Join-Path $trainerOut $f)
+        }
+        Write-Ok "In-game trainer: $trainerOut"
+    }
 }
 
 if ($Tests) {

@@ -78,6 +78,13 @@ bool LibraryGame::hasTrainer() const
     return inCatalog && !cheatFile.empty() && (entry.status == TrainerStatus::Ready || entry.status == TrainerStatus::Beta);
 }
 
+bool LibraryGame::isPlugin() const
+{
+    return inCatalog && !entry.plugin.empty() && (entry.status == TrainerStatus::Ready || entry.status == TrainerStatus::Beta);
+}
+
+bool LibraryGame::hasPlugin() const { return isPlugin() && !pluginDll.empty(); }
+
 Detected detectInstalled(const DetectSources& src, const std::filesystem::path& manualFile)
 {
     Detected d;
@@ -153,6 +160,8 @@ std::vector<LibraryGame> buildLibrary(const Catalog& catalog, const Detected& fo
         g.inCatalog = true;
         g.cheatFile = catalog.cheatFile(e);
         if (!fileExists(g.cheatFile)) g.cheatFile.clear();
+        g.pluginDll = catalog.pluginFile(e);
+        if (!fileExists(g.pluginDll)) g.pluginDll.clear();
         // Store installs first, in the order Steam, Epic, GOG; a game added by hand otherwise.
         if (e.steam && !found.steamLibraries.empty()) {
             if (const auto app = findSteamApp(found.steamLibraries, *e.steam)) {
@@ -248,7 +257,14 @@ std::vector<Badge> libraryBadges(const LibraryGame& g)
             break;
         case TrainerStatus::Ready:
         case TrainerStatus::Beta:
-            if (g.cheatFile.empty())
+            if (g.isPlugin()) {
+                if (!g.hasPlugin())
+                    out.push_back({"Trainer missing", BadgeTone::Warn, "The catalog lists a trainer, but its file is not in this copy of Paradox."});
+                else
+                    out.push_back({g.entry.status == TrainerStatus::Beta ? "Beta trainer" : "Trainer ready", g.entry.status == TrainerStatus::Beta ? BadgeTone::Info : BadgeTone::Good,
+                                   "Runs inside the game. Paradox starts the game and loads the trainer."});
+                out.push_back({"In-game menu", BadgeTone::Info, "This trainer draws its menu inside the game. Press " + g.entry.pluginKey + " there to open it."});
+            } else if (g.cheatFile.empty())
                 out.push_back({"Trainer missing", BadgeTone::Warn, "The catalog lists a trainer, but its cheat file is not in this copy of Paradox."});
             else if (g.installed && g.build == BuildMatch::NotVerified)
                 out.push_back({"Not verified on your game version", BadgeTone::Warn,
@@ -353,6 +369,7 @@ bool loadAppSettings(const std::filesystem::path& file, AppSettings& out, std::s
         if (key == "dev") out.dev = on;
         else if (key == "auto_open_trainer") out.autoOpenTrainer = on;
         else if (key == "startup_animation") out.startupAnimation = on;
+        else if (key == "background_animation") out.backgroundAnimation = on;
         else if (key == "minimize_to_tray") out.minimizeToTray = on;
         else if (key == "close_to_tray") out.closeToTray = on;
         else if (key == "start_with_windows") out.startWithWindows = on;
@@ -379,6 +396,7 @@ bool saveAppSettings(const std::filesystem::path& file, const AppSettings& s, st
     text += std::string("dev = ") + (s.dev ? "1" : "0") + "\r\n";
     text += std::string("auto_open_trainer = ") + (s.autoOpenTrainer ? "1" : "0") + "\r\n";
     text += std::string("startup_animation = ") + (s.startupAnimation ? "1" : "0") + "\r\n";
+    text += std::string("background_animation = ") + (s.backgroundAnimation ? "1" : "0") + "\r\n";
     text += std::string("minimize_to_tray = ") + (s.minimizeToTray ? "1" : "0") + "\r\n";
     text += std::string("close_to_tray = ") + (s.closeToTray ? "1" : "0") + "\r\n";
     text += std::string("start_with_windows = ") + (s.startWithWindows ? "1" : "0") + "\r\n";

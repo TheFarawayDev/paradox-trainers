@@ -16,8 +16,8 @@
         "categories": 5,
         "multiplayer": "plugin"
       },
-      "status": "legacy",
-      "summary": "In-game trainer for countries, diplomacy, units, technology and the map, with multiplayer sync.",
+      "status": "ready",
+      "summary": "In-game trainer for countries, diplomacy, units, technology and the map, with multiplayer sync. Paradox starts the game and loads it.",
       "cheat_names": [
         "Edit treasury",
         "Add money",
@@ -45,7 +45,11 @@
         "Freeze time",
         "Multiplayer sync",
         "Memory scanner"
-      ]
+      ],
+      "plugin": {
+        "file": "games/supremeruler2030/plugin.placeholder",
+        "menu_key": "Insert"
+      }
     },
     {
       "id": "quiet-orbit",

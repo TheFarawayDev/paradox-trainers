@@ -252,10 +252,15 @@ TEST(catalog_fixture_loads)
     CHECK(c.warnings.empty());
     const CatalogEntry* sr = c.find("supremeruler2030");
     REQUIRE(sr);
-    CHECK(sr->status == TrainerStatus::Legacy);
+    CHECK(sr->status == TrainerStatus::Ready);
     CHECK(sr->steam && *sr->steam == 2093410);
     CHECK(sr->path.empty());
     CHECK(c.cheatFile(*sr).empty());
+    // An in-game trainer: a DLL relative to the content root, and the key that opens its menu.
+    CHECK_EQ(sr->plugin, std::string("games/supremeruler2030/plugin.placeholder"));
+    CHECK_EQ(sr->pluginKey, std::string("Insert"));
+    CHECK(fs::exists(c.pluginFile(*sr)));
+    CHECK(c.find("moonwake") && c.find("moonwake")->plugin.empty() && c.pluginFile(*c.find("moonwake")).empty());
     CHECK_EQ(sr->cheats, 26);
     const CatalogEntry* sf = c.find("starfall-colony");
     REQUIRE(sf);
@@ -294,7 +299,8 @@ TEST(catalog_repository_file)
     CHECK(fs::exists(c.cheatFile(*tt)));
     const CatalogEntry* sr = c.find("supremeruler2030");
     REQUIRE(sr);
-    CHECK(sr->status == TrainerStatus::Legacy);
+    CHECK(sr->status == TrainerStatus::Legacy);   // the in-app launcher for it is switched off for now
+    CHECK(sr->plugin.empty());
     CHECK(!sr->hidden);
     CHECK_EQ(sr->multiplayer, std::string("plugin"));
     // The demo cheat file with its x_catalog block still passes the engine's validation.
@@ -360,9 +366,18 @@ TEST(library_from_fixtures)
     const LibraryGame* sr = byId(games, "supremeruler2030");
     REQUIRE(sr);
     CHECK(sr->installed);
-    CHECK(!sr->hasTrainer());
+    CHECK(!sr->hasTrainer());   // not an engine trainer:
+    CHECK(sr->isPlugin());      // an in-game one, and its file is in the fixture
+    CHECK(sr->hasPlugin());
+    CHECK(sr->usable());
     CHECK(sr->cover.empty());
-    CHECK_EQ(join(badgeTexts(*sr)), std::string("Legacy launcher"));
+    CHECK_EQ(join(badgeTexts(*sr)), std::string("Trainer ready|In-game menu"));
+    {
+        LibraryGame missing = *sr;   // the same entry in a copy of Paradox without the DLL
+        missing.pluginDll.clear();
+        CHECK(!missing.hasPlugin() && !missing.usable());
+        CHECK_EQ(join(badgeTexts(missing)), std::string("Trainer missing|In-game menu"));
+    }
 
     const LibraryGame* ir = byId(games, "ironpeak-rally");
     REQUIRE(ir);

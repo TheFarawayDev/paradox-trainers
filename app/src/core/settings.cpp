@@ -68,6 +68,83 @@ std::filesystem::path gameSettingsPath(const std::filesystem::path& root, const 
     return root / L"games" / (safeGameId(gameId) + ".ini");
 }
 
+std::string presetName(const std::string& typed)
+{
+    std::string s;
+    for (const char c : typed) {
+        const unsigned char u = static_cast<unsigned char>(c);
+        s.push_back(u < 0x20 || c == '|' || c == ';' || c == '#' || c == '=' ? ' ' : c);
+    }
+    s = trim(s);
+    if (s.size() > kMaxPresetName) {
+        s.resize(kMaxPresetName);
+        while (!s.empty() && (static_cast<unsigned char>(s.back()) & 0xC0) == 0x80) s.pop_back();   // not inside a UTF-8 character
+        if (!s.empty() && static_cast<unsigned char>(s.back()) >= 0xC0) s.pop_back();
+        s = trim(s);
+    }
+    return s;
+}
+
+namespace {
+
+bool sameName(const std::string& a, const std::string& b)
+{
+    return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](unsigned char x, unsigned char y) { return std::tolower(x) == std::tolower(y); });
+}
+
+}  // namespace
+
+const CheatPreset* GameSettings::findPreset(const std::string& name) const
+{
+    const std::string n = presetName(name);
+    for (const CheatPreset& p : presets)
+        if (sameName(p.name, n)) return &p;
+    return nullptr;
+}
+
+bool GameSettings::savePreset(const std::string& name, std::vector<std::string> on)
+{
+    const std::string n = presetName(name);
+    if (n.empty()) return false;
+    std::sort(on.begin(), on.end());
+    on.erase(std::unique(on.begin(), on.end()), on.end());
+    for (CheatPreset& p : presets)
+        if (sameName(p.name, n)) {
+            p.name = n;
+            p.on = std::move(on);
+            return true;
+        }
+    if (presets.size() >= kMaxPresets) return false;
+    presets.push_back({n, std::move(on)});
+    return true;
+}
+
+bool GameSettings::removePreset(const std::string& name)
+{
+    const std::string n = presetName(name);
+    const size_t before = presets.size();
+    std::erase_if(presets, [&](const CheatPreset& p) { return sameName(p.name, n); });
+    return presets.size() != before;
+}
+
+PresetPlan planPreset(const CheatPreset& preset, const std::vector<PresetSwitch>& switches)
+{
+    PresetPlan plan;
+    auto wanted = [&](const std::string& id) { return std::find(preset.on.begin(), preset.on.end(), id) != preset.on.end(); };
+    for (const PresetSwitch& s : switches) {
+        if (wanted(s.id)) {
+            if (s.on) continue;
+            if (!s.available || s.needsWarning) plan.skipped.push_back(s.id);
+            else plan.turnOn.push_back(s.id);
+        } else if (s.on) {
+            plan.turnOff.push_back(s.id);
+        }
+    }
+    for (const std::string& id : preset.on)
+        if (std::none_of(switches.begin(), switches.end(), [&](const PresetSwitch& s) { return s.id == id; })) plan.skipped.push_back(id);
+    return plan;
+}
+
 void GameSettings::setHotkey(const std::string& cheatId, const std::string& text, const std::string& fileDefault)
 {
     if (text == fileDefault) hotkeys.erase(cheatId);
@@ -105,7 +182,19 @@ bool loadGameSettings(const std::filesystem::path& file, GameSettings& out, std:
         const std::string key = trim(t.substr(0, eq));
         const std::string value = trim(stripComment(t.substr(eq + 1)));
         if (key.empty() || !std::all_of(key.begin(), key.end(), isKeyChar)) continue;
-        if (section == "hotkeys") {
+        if (section == "presets") {
+            // <n> = <name> | <id>, <id>
+            const size_t bar = value.rfind('|');
+            if (bar == std::string::npos) continue;
+            std::vector<std::string> ids;
+            std::string id;
+            std::istringstream list(value.substr(bar + 1));
+            while (std::getline(list, id, ',')) {
+                id = trim(id);
+                if (!id.empty() && std::all_of(id.begin(), id.end(), isKeyChar)) ids.push_back(id);
+            }
+            out.savePreset(value.substr(0, bar), std::move(ids));
+        } else if (section == "hotkeys") {
             out.hotkeys[key] = value;
         } else if (section == "warnings") {
             out.warningsAccepted[key] = value == "1" || value == "true" || value == "yes";
@@ -145,6 +234,15 @@ bool saveGameSettings(const std::filesystem::path& file, const GameSettings& s, 
     if (s.rememberCheats && !s.restore.empty()) {
         os << "\r\n[restore]\r\n";
         for (const auto& [id, v] : s.restore) os << id << " = " << oneLine(v) << "\r\n";
+    }
+    if (!s.presets.empty()) {
+        os << "\r\n[presets]\r\n";
+        size_t n = 0;
+        for (const CheatPreset& p : s.presets) {
+            os << ++n << " = " << presetName(p.name) << " |";
+            for (size_t i = 0; i < p.on.size(); ++i) os << (i ? ", " : " ") << p.on[i];
+            os << "\r\n";
+        }
     }
     for (const auto& [section, keys] : s.other) {
         os << "\r\n[" << section << "]\r\n";

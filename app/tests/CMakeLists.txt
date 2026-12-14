@@ -2,9 +2,12 @@
 #   paradox_app_tests  menu model, number formatting/parsing, hotkey ini, hotkey capture, command
 #                      line; the library: VDF parser, Steam/Epic/GOG detection against the fixture
 #                      tree data/library (never the real machine), catalog, badges and order, manual
-#                      games; no window (uses the engine tests' framework, paradox_testlib)
+#                      games; the in-game trainer launcher (scripted, and for real against the
+#                      test's own target process with paradox_test_plugin.dll); no window (uses
+#                      the engine tests' framework, paradox_testlib)
 #   app_render_library the library page from the fixture catalog and fixture Steam/Epic/GOG roots
-#   app_render_legacy  the Supreme Ruler 2030 info page (legacy launcher) from the same fixtures
+#   app_render_legacy  the Supreme Ruler 2030 page (an in-game trainer) from the same fixtures
+#   app_render_plugin  the same page while the trainer is loaded (--plugin-state, no process)
 #   app_render_running the library with made-up running programs (--processes, never the real list)
 #   app_render_help    the Help page answering a question, with the setup check
 #   app_render_splash  one frame of the startup animation over the library
@@ -15,9 +18,16 @@
 #   app_render_badfile the same with a cheat file that has errors (problems card), no game needed
 set(PARADOX_APP_TEST_WORK "${CMAKE_CURRENT_BINARY_DIR}/work")
 
-add_executable(paradox_app_tests test_app.cpp test_library.cpp test_helper.cpp)
+# A do-nothing DLL for the in-game trainer launcher test, which loads it into its own test target.
+add_library(paradox_test_plugin SHARED plugin_fixture.cpp)
+target_compile_definitions(paradox_test_plugin PRIVATE ${PARADOX_DEFINES})
+target_compile_options(paradox_test_plugin PRIVATE ${PARADOX_CXX_FLAGS} /WX)
+
+add_executable(paradox_app_tests test_app.cpp test_library.cpp test_helper.cpp test_plugin.cpp)
+add_dependencies(paradox_app_tests paradox_test_plugin)
 target_compile_definitions(paradox_app_tests PRIVATE ${PARADOX_DEFINES}
-    PARADOX_REPO_ROOT="${CMAKE_SOURCE_DIR}" PARADOX_TEST_WORK="${PARADOX_APP_TEST_WORK}")
+    PARADOX_REPO_ROOT="${CMAKE_SOURCE_DIR}" PARADOX_TEST_WORK="${PARADOX_APP_TEST_WORK}"
+    PARADOX_TEST_PLUGIN="$<TARGET_FILE:paradox_test_plugin>")
 target_include_directories(paradox_app_tests PRIVATE "${CMAKE_SOURCE_DIR}/engine/tests")
 target_compile_options(paradox_app_tests PRIVATE ${PARADOX_CXX_FLAGS} /WX)
 target_link_libraries(paradox_app_tests PRIVATE paradox_app_core paradox_testlib)
@@ -47,6 +57,9 @@ add_test(NAME app_render_library
 add_test(NAME app_render_legacy
     COMMAND Paradox --screenshot "${PARADOX_APP_TEST_WORK}/render/legacy.png" --size 800x560 --frames 4 --delay 0
             --page game:supremeruler2030 ${PARADOX_LIB_FIXTURE_ARGS})
+add_test(NAME app_render_plugin
+    COMMAND Paradox --screenshot "${PARADOX_APP_TEST_WORK}/render/plugin.png" --size 800x560 --frames 4 --delay 0
+            --page game:supremeruler2030 --processes "SupremeRuler2030.exe" --plugin-state loaded ${PARADOX_LIB_FIXTURE_ARGS})
 add_test(NAME app_render_running
     COMMAND Paradox --screenshot "${PARADOX_APP_TEST_WORK}/render/running.png" --size 800x560 --frames 4 --delay 0
             --processes "Moonwake.exe,QuietOrbit.exe" ${PARADOX_LIB_FIXTURE_ARGS})
@@ -56,7 +69,7 @@ add_test(NAME app_render_help
 add_test(NAME app_render_splash
     COMMAND Paradox --screenshot "${PARADOX_APP_TEST_WORK}/render/splash.png" --size 800x560 --frames 4 --delay 0
             --splash 1.3 ${PARADOX_LIB_FIXTURE_ARGS})
-set_tests_properties(app_render_library app_render_legacy app_render_running app_render_help app_render_splash PROPERTIES TIMEOUT 60)
+set_tests_properties(app_render_library app_render_legacy app_render_plugin app_render_running app_render_help app_render_splash PROPERTIES TIMEOUT 60)
 
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)

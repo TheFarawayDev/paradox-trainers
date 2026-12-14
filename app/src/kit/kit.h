@@ -48,6 +48,12 @@ const Fonts& F();
 float Scale();
 
 ImVec4 Bg();        // window background
+ImVec4 BgLift();    // its lighter top
+ImVec4 BgDeep();    // its deeper bottom
+ImVec4 Accent2();   // periwinkle: where the accent gradient ends (primary buttons, the current page)
+ImVec4 AccentFill();   // the deeper accent for filled controls; AccentInk goes on it
+ImVec4 Violet();    // second light of the backdrop
+ImVec4 Aqua();      // third light of the backdrop
 ImVec4 Surface();   // cards
 ImVec4 Surface2();  // inputs, raised elements
 ImVec4 Border();
@@ -128,8 +134,16 @@ void GlassPanel(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius, float alpha = 
 void GlassSheen(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius);
 // A strip of glass across the window (top bar): translucent surface, light bottom edge.
 void GlassBar(ImDrawList* dl, ImVec2 a, ImVec2 b);
-// A faint baby-blue glow at the top of the window that glass panels sit on.
-void BackdropWash(ImDrawList* dl, ImVec2 a, ImVec2 b);
+// The window's backdrop, which the glass panels sit on: the base colour running from light (top)
+// to deep (bottom), and slow coloured lights drifting over it. 'strength' scales the lights.
+void Backdrop(ImDrawList* dl, ImVec2 a, ImVec2 b, float strength = 1.0f);
+// Small lights that run along the lines of a PageGrid drawn with the same cell and glow point.
+void GridSparks(ImDrawList* dl, ImVec2 a, ImVec2 b, float cell, ImVec2 glow);
+// The clock of the background animation. The app advances it once a frame (not at all when
+// animations are off) or pins it (the render harness), so every animated backdrop agrees.
+void AdvanceMotion(float dt, bool enabled);
+void PinMotion(double seconds);
+double MotionTime();
 // The page grid: hairlines every 'cell' px (the memory-map look), strongest near 'glow' (a point
 // on the page) and fading with distance, with brighter dots where lines cross near it.
 void PageGrid(ImDrawList* dl, ImVec2 a, ImVec2 b, float cell, ImVec2 glow);

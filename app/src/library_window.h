@@ -18,6 +18,7 @@
 #include "core/catalog.h"
 #include "core/helper.h"
 #include "core/library.h"
+#include "core/plugin.h"
 #include "core/running.h"
 #include "imgui.h"
 #include "trainer_window.h"
@@ -40,6 +41,10 @@ struct LibraryPlatform {
     std::function<std::string(const std::string& url)> openUrl;
     // Adds or removes Paradox in Windows' startup list (HKCU Run); returns "" or an error.
     std::function<std::string(bool on)> setStartWithWindows;
+    // In-game trainers: the operations that load one (given how to start the game), and whether
+    // one is loaded in a process. Unset in the render harness, which never opens a process.
+    std::function<PluginOps(std::function<std::string()> startGame)> pluginOps;
+    std::function<bool(uint32_t pid, const std::filesystem::path& dll)> pluginLoaded;
 };
 
 struct LibraryOptions {
@@ -48,6 +53,7 @@ struct LibraryOptions {
     DetectSources sources;
     bool devArg = false;                   // --dev
     bool harness = false;                  // render harness: launching only reports
+    std::string pluginState;               // render harness: draw an in-game trainer as waiting, loaded or failed
     // Running games: the process list provider and how often to ask it (0 = once). The window
     // passes listProcesses every 2 s; the harness a fixed list (--processes), never the machine's.
     ProcessWatcher::Provider processes;
@@ -76,6 +82,7 @@ public:
 
     // Startup animation: whether the user wants it, and the line it shows under the trace.
     bool startupAnimation() const { return settings_.startupAnimation; }
+    bool backgroundAnimation() const { return settings_.backgroundAnimation; }
     std::vector<std::string> splashSteps() const;   // the startup animation's checklist
     const AppSettings& appSettings() const { return settings_; }
     // Work that must go on while the window is hidden in the notification area: running games
@@ -124,6 +131,17 @@ private:
     void drawBackdrop(ImDrawList* dl, const LibraryGame& g, ImVec2 a, ImVec2 b);
     const Texture* texture(const std::filesystem::path& p, bool blurred);
     void play(const LibraryGame& g);
+    // In-game trainers (core/plugin.h): what to show for one, starting a load, and its card.
+    struct PluginView {
+        enum class State : uint8_t { Missing, Idle, Busy, Loaded, Failed } state = State::Idle;
+        PluginStep step = PluginStep::Idle;
+        std::string line, hint;
+        bool running = false;
+    };
+    PluginView pluginView(const LibraryGame& g);
+    void startPlugin(const LibraryGame& g);
+    void pollPlugin();
+    void drawPluginCard(const LibraryGame& g, const PluginView& v);
     void setDev(bool on);
     void rebuild();                        // library list from catalog + detection
     const LibraryGame* current() const;
@@ -171,6 +189,13 @@ private:
     uint64_t processRevision_ = 0;
     bool runningKnown_ = false;            // the first list was matched (no "started" toasts for it)
     std::vector<RunningGame> running_;
+    // In-game trainers.
+    PluginLoader plugin_;
+    PluginStep pluginStepSeen_ = PluginStep::Idle;   // for the message when a load ends
+    std::string pluginSeenGame_;           // the last "is it loaded" answer: game, process, when
+    uint32_t pluginSeenPid_ = 0;
+    bool pluginSeenLoaded_ = false;
+    double pluginSeenAt_ = -1e9;
     // Help page.
     std::string helpGameId_;               // the game the help is about ("" = Paradox in general)
     char ask_[256] = {};

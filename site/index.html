@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://cdn.cloudflare.steamstatic.com; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'none'">
 <title>Paradox - free trainers for PC games</title>
 <meta name="description" content="Paradox is a free trainer app for PC games on Windows 10 and 11. It checks your game version before it writes, syncs multiplayer in supported games and refuses anti-cheat games.">
-<meta name="theme-color" content="#13233A">
+<meta name="theme-color" content="#292B36">
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="canonical" href="https://thefarawaydev.github.io/paradox-trainers/">
@@ -25,9 +25,10 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
+<div class="aurora" aria-hidden="true"><span></span><span></span><i></i></div>
 <header class="site-header">
   <div class="wrap header-row">
-    <a class="brand" href="./" aria-current="page"><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="8" fill="#8EC9F2"/><circle cx="12.5" cy="16" r="6" fill="none" stroke="#0E1A2B" stroke-width="2.6"/><circle cx="19.5" cy="16" r="6" fill="none" stroke="#0E1A2B" stroke-width="2.6"/></svg><span class="brand-name">Paradox</span></a>
+    <a class="brand" href="./" aria-current="page"><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="8" fill="#2F6FEB"/><circle cx="12.5" cy="16" r="6" fill="none" stroke="#FFFFFF" stroke-width="2.6"/><circle cx="19.5" cy="16" r="6" fill="none" stroke="#FFFFFF" stroke-width="2.6"/></svg><span class="brand-name">Paradox</span></a>
     <nav class="site-nav" aria-label="Main">
       <a href="games.html">Games</a>
       <a class="nav-optional" href="changelog.html">Changelog</a>
@@ -36,27 +37,23 @@
     </nav>
   </div>
 </header>
-<main id="main">
+<main id="main" tabindex="-1">
   <section class="hero" aria-labelledby="hero-title">
     <svg class="hero-scene" viewBox="0 0 1440 800" preserveAspectRatio="xMidYMin slice" aria-hidden="true" focusable="false">
   <defs>
-    <pattern id="hs-grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="#D4ECFB" stroke-opacity="0.07" stroke-width="1"/></pattern>
-    <linearGradient id="hs-fade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0.2"/><stop offset="0.45" stop-color="#fff" stop-opacity="0.35"/><stop offset="0.75" stop-color="#fff" stop-opacity="1"/></linearGradient>
     <linearGradient id="hs-fade-v" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="1"/><stop offset="0.8" stop-color="#fff" stop-opacity="1"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
-    <mask id="hs-mask"><rect width="1440" height="800" fill="url(#hs-fade)"/></mask>
     <mask id="hs-mask-v"><rect width="1440" height="800" fill="url(#hs-fade-v)"/></mask>
   </defs>
   <g mask="url(#hs-mask-v)">
-    <rect width="1440" height="800" fill="url(#hs-grid)" mask="url(#hs-mask)"/>
-    <g class="hs-dump" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#95A3B5" fill-opacity="0.13"><text x="1092" y="84">7FF6A2B40000</text><text x="1212" y="84">48 8D 05 1A 3C 02 00 4C</text><text x="1092" y="108">7FF6A2B40010</text><text x="1212" y="108">8B 48 08 49 FF C1 49 8B</text><text x="1092" y="132">7FF6A2B40020</text><text x="1212" y="132">51 10 F2 0F 11 44 0A 18</text><text x="1092" y="156">7FF6A2B40030</text><text x="1212" y="156">0F 1F 44 00 00 48 89 5C</text><text x="1092" y="180">7FF6A2B40040</text><text x="1212" y="180">24 08 57 48 83 EC 20 8B</text><text x="1092" y="204">7FF6A2B40050</text><text x="1212" y="204">F9 48 8B 05 7E 2D 03 00</text><text x="1092" y="228">7FF6A2B40060</text><text x="1212" y="228">48 85 C0 74 0C 8B 48 14</text><text x="1092" y="252">7FF6A2B40070</text><text x="1212" y="252">89 0D 00 00 00 00 C3 90</text><text x="1092" y="276">7FF6A2B40080</text><text x="1212" y="276">48 8D 05 1A 3C 02 00 4C</text><text x="1092" y="300">7FF6A2B40090</text><text x="1212" y="300">8B 48 08 49 FF C1 49 8B</text><text x="1092" y="324">7FF6A2B400A0</text><text x="1212" y="324">51 10 F2 0F 11 44 0A 18</text><text x="1092" y="348">7FF6A2B400B0</text><text x="1212" y="348">0F 1F 44 00 00 48 89 5C</text><text x="1092" y="372">7FF6A2B400C0</text><text x="1212" y="372">24 08 57 48 83 EC 20 8B</text><text x="1092" y="396">7FF6A2B400D0</text><text x="1212" y="396">F9 48 8B 05 7E 2D 03 00</text><text x="1092" y="420">7FF6A2B400E0</text><text x="1212" y="420">48 85 C0 74 0C 8B 48 14</text><text x="1092" y="444">7FF6A2B400F0</text><text x="1212" y="444">89 0D 00 00 00 00 C3 90</text><text x="1092" y="468">7FF6A2B40100</text><text x="1212" y="468">48 8D 05 1A 3C 02 00 4C</text><text x="1092" y="492">7FF6A2B40110</text><text x="1212" y="492">8B 48 08 49 FF C1 49 8B</text><text x="1092" y="516">7FF6A2B40120</text><text x="1212" y="516">51 10 F2 0F 11 44 0A 18</text><text x="1092" y="540">7FF6A2B40130</text><text x="1212" y="540">0F 1F 44 00 00 48 89 5C</text><text x="1092" y="564">7FF6A2B40140</text><text x="1212" y="564">24 08 57 48 83 EC 20 8B</text><text x="1092" y="588">7FF6A2B40150</text><text x="1212" y="588">F9 48 8B 05 7E 2D 03 00</text><text x="1092" y="612">7FF6A2B40160</text><text x="1212" y="612">48 85 C0 74 0C 8B 48 14</text><text x="1092" y="636">7FF6A2B40170</text><text x="1212" y="636">89 0D 00 00 00 00 C3 90</text><text x="1092" y="660">7FF6A2B40180</text><text x="1212" y="660">48 8D 05 1A 3C 02 00 4C</text><text x="1092" y="684">7FF6A2B40190</text><text x="1212" y="684">8B 48 08 49 FF C1 49 8B</text></g>
+    <g class="hs-dump" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#BDBFD0" fill-opacity="0.13"><text x="1092" y="84">7FF6A2B40000</text><text x="1212" y="84">48 8D 05 1A 3C 02 00 4C</text><text x="1092" y="108">7FF6A2B40010</text><text x="1212" y="108">8B 48 08 49 FF C1 49 8B</text><text x="1092" y="132">7FF6A2B40020</text><text x="1212" y="132">51 10 F2 0F 11 44 0A 18</text><text x="1092" y="156">7FF6A2B40030</text><text x="1212" y="156">0F 1F 44 00 00 48 89 5C</text><text x="1092" y="180">7FF6A2B40040</text><text x="1212" y="180">24 08 57 48 83 EC 20 8B</text><text x="1092" y="204">7FF6A2B40050</text><text x="1212" y="204">F9 48 8B 05 7E 2D 03 00</text><text x="1092" y="228">7FF6A2B40060</text><text x="1212" y="228">48 85 C0 74 0C 8B 48 14</text><text x="1092" y="252">7FF6A2B40070</text><text x="1212" y="252">89 0D 00 00 00 00 C3 90</text><text x="1092" y="276">7FF6A2B40080</text><text x="1212" y="276">48 8D 05 1A 3C 02 00 4C</text><text x="1092" y="300">7FF6A2B40090</text><text x="1212" y="300">8B 48 08 49 FF C1 49 8B</text><text x="1092" y="324">7FF6A2B400A0</text><text x="1212" y="324">51 10 F2 0F 11 44 0A 18</text><text x="1092" y="348">7FF6A2B400B0</text><text x="1212" y="348">0F 1F 44 00 00 48 89 5C</text><text x="1092" y="372">7FF6A2B400C0</text><text x="1212" y="372">24 08 57 48 83 EC 20 8B</text><text x="1092" y="396">7FF6A2B400D0</text><text x="1212" y="396">F9 48 8B 05 7E 2D 03 00</text><text x="1092" y="420">7FF6A2B400E0</text><text x="1212" y="420">48 85 C0 74 0C 8B 48 14</text><text x="1092" y="444">7FF6A2B400F0</text><text x="1212" y="444">89 0D 00 00 00 00 C3 90</text><text x="1092" y="468">7FF6A2B40100</text><text x="1212" y="468">48 8D 05 1A 3C 02 00 4C</text><text x="1092" y="492">7FF6A2B40110</text><text x="1212" y="492">8B 48 08 49 FF C1 49 8B</text><text x="1092" y="516">7FF6A2B40120</text><text x="1212" y="516">51 10 F2 0F 11 44 0A 18</text><text x="1092" y="540">7FF6A2B40130</text><text x="1212" y="540">0F 1F 44 00 00 48 89 5C</text><text x="1092" y="564">7FF6A2B40140</text><text x="1212" y="564">24 08 57 48 83 EC 20 8B</text><text x="1092" y="588">7FF6A2B40150</text><text x="1212" y="588">F9 48 8B 05 7E 2D 03 00</text><text x="1092" y="612">7FF6A2B40160</text><text x="1212" y="612">48 85 C0 74 0C 8B 48 14</text><text x="1092" y="636">7FF6A2B40170</text><text x="1212" y="636">89 0D 00 00 00 00 C3 90</text><text x="1092" y="660">7FF6A2B40180</text><text x="1212" y="660">48 8D 05 1A 3C 02 00 4C</text><text x="1092" y="684">7FF6A2B40190</text><text x="1212" y="684">8B 48 08 49 FF C1 49 8B</text></g>
   </g>
   <g class="hs-ruler">
-    <path d="M0 20H1440 M0 20v8 M24 20v4 M48 20v4 M72 20v4 M96 20v4 M120 20v4 M144 20v4 M168 20v4 M192 20v4 M216 20v4 M240 20v8 M264 20v4 M288 20v4 M312 20v4 M336 20v4 M360 20v4 M384 20v4 M408 20v4 M432 20v4 M456 20v4 M480 20v8 M504 20v4 M528 20v4 M552 20v4 M576 20v4 M600 20v4 M624 20v4 M648 20v4 M672 20v4 M696 20v4 M720 20v8 M744 20v4 M768 20v4 M792 20v4 M816 20v4 M840 20v4 M864 20v4 M888 20v4 M912 20v4 M936 20v4 M960 20v8 M984 20v4 M1008 20v4 M1032 20v4 M1056 20v4 M1080 20v4 M1104 20v4 M1128 20v4 M1152 20v4 M1176 20v4 M1200 20v8 M1224 20v4 M1248 20v4 M1272 20v4 M1296 20v4 M1320 20v4 M1344 20v4 M1368 20v4 M1392 20v4 M1416 20v4 M1440 20v8" fill="none" stroke="#95A3B5" stroke-opacity="0.2"/>
-    <g font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#95A3B5" fill-opacity="0.3"><text x="244" y="44">0x0F00</text><text x="484" y="44">0x1E00</text><text x="724" y="44">0x2D00</text><text x="964" y="44">0x3C00</text><text x="1204" y="44">0x4B00</text></g>
+    <path d="M0 20H1440 M0 20v8 M24 20v4 M48 20v4 M72 20v4 M96 20v4 M120 20v4 M144 20v4 M168 20v4 M192 20v4 M216 20v4 M240 20v8 M264 20v4 M288 20v4 M312 20v4 M336 20v4 M360 20v4 M384 20v4 M408 20v4 M432 20v4 M456 20v4 M480 20v8 M504 20v4 M528 20v4 M552 20v4 M576 20v4 M600 20v4 M624 20v4 M648 20v4 M672 20v4 M696 20v4 M720 20v8 M744 20v4 M768 20v4 M792 20v4 M816 20v4 M840 20v4 M864 20v4 M888 20v4 M912 20v4 M936 20v4 M960 20v8 M984 20v4 M1008 20v4 M1032 20v4 M1056 20v4 M1080 20v4 M1104 20v4 M1128 20v4 M1152 20v4 M1176 20v4 M1200 20v8 M1224 20v4 M1248 20v4 M1272 20v4 M1296 20v4 M1320 20v4 M1344 20v4 M1368 20v4 M1392 20v4 M1416 20v4 M1440 20v8" fill="none" stroke="#BDBFD0" stroke-opacity="0.2"/>
+    <g font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#BDBFD0" fill-opacity="0.3"><text x="244" y="44">0x0F00</text><text x="484" y="44">0x1E00</text><text x="724" y="44">0x2D00</text><text x="964" y="44">0x3C00</text><text x="1204" y="44">0x4B00</text></g>
   </g>
-  <path class="hs-trace" d="M0 628 L48 622 L84 630 L120 610 L156 616 L192 596 L228 602 L264 582 L300 588 L336 570 L372 574 L408 558 L444 562 L480 548 L520 544 L560 540 L1440 540" fill="none" stroke="#8EC9F2" stroke-width="1.5" stroke-linejoin="round" pathLength="1000"/>
-  <circle class="hs-dot" cx="560" cy="540" r="3.5" fill="#8EC9F2"/>
-  <text class="hs-label" x="572" y="528" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#95A3B5">frozen at 9,999</text>
+  <path class="hs-trace" d="M0 628 L48 622 L84 630 L120 610 L156 616 L192 596 L228 602 L264 582 L300 588 L336 570 L372 574 L408 558 L444 562 L480 548 L520 544 L560 540 L1440 540" fill="none" stroke="#82B4FF" stroke-width="1.5" stroke-linejoin="round" pathLength="1000"/>
+  <circle class="hs-dot" cx="560" cy="540" r="3.5" fill="#82B4FF"/>
+  <text class="hs-label" x="572" y="528" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#BDBFD0">frozen at 9,999</text>
 </svg>
     <div class="wrap">
       <div class="hero-grid">
@@ -125,41 +122,41 @@
       </div>
       <ol class="pipeline">
         <li><div class="stage-art"><svg viewBox="0 0 240 132" role="img" aria-labelledby="st1"><title id="st1">The game process, with its build checked against the trainer</title>
-  <rect x="12" y="10" width="216" height="112" rx="8" fill="#0E1A2B" stroke="#2A3D58"/>
-  <path d="M12 34H228" stroke="#2A3D58"/>
-  <g fill="#2A3D58"><circle cx="26" cy="22" r="3"/><circle cx="38" cy="22" r="3"/><circle cx="50" cy="22" r="3"/></g>
-  <text x="26" y="58" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#E8EEF5">SupremeRuler2030.exe</text>
-  <text x="26" y="78" font-family="Cascadia Mono, Consolas, monospace" font-size="10" fill="#95A3B5">v12.1.1376  PE 6B09C8BC</text>
-  <path d="M28 99l4 4 8-9" fill="none" stroke="#6CC9A0" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-  <text x="48" y="104" font-family="Segoe UI, system-ui, sans-serif" font-size="12" fill="#6CC9A0">Known build</text>
+  <rect x="12" y="10" width="216" height="112" rx="8" fill="#22242D" stroke="#545667"/>
+  <path d="M12 34H228" stroke="#545667"/>
+  <g fill="#545667"><circle cx="26" cy="22" r="3"/><circle cx="38" cy="22" r="3"/><circle cx="50" cy="22" r="3"/></g>
+  <text x="26" y="58" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#F6F6FB">SupremeRuler2030.exe</text>
+  <text x="26" y="78" font-family="Cascadia Mono, Consolas, monospace" font-size="10" fill="#BDBFD0">v12.1.1376  PE 6B09C8BC</text>
+  <path d="M28 99l4 4 8-9" fill="none" stroke="#4ADE94" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="48" y="104" font-family="Segoe UI, system-ui, sans-serif" font-size="12" fill="#4ADE94">Known build</text>
 </svg></div><h3>Your game starts</h3><p>Paradox sees the game process and reads its build from the exe header, so it knows which version you run.</p></li>
         <li><div class="stage-art"><svg viewBox="0 0 240 132" role="img" aria-labelledby="st2"><title id="st2">A byte signature with wildcards, matched in the game code</title>
-  <text x="14" y="22" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#95A3B5">[g_game] pattern</text>
-  <rect x="14" y="34" width="20" height="26" rx="4" fill="#0E1A2B" stroke="#2A3D58"/><text x="24" y="51" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="10" fill="#E8EEF5">48</text><rect x="38" y="34" width="20" height="26" rx="4" fill="#0E1A2B" stroke="#2A3D58"/><text x="48" y="51" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="10" fill="#E8EEF5">8D</text><rect x="62" y="34" width="20" height="26" rx="4" fill="#0E1A2B" stroke="#2A3D58"/><text x="72" y="51" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="10" fill="#E8EEF5">05</text><rect x="86" y="34" width="20" height="26" rx="4" fill="#0E1A2B" stroke="#8EC9F2" stroke-dasharray="3 2"/><text x="96" y="51" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="10" fill="#8EC9F2">?</text><rect x="110" y="34" width="20" height="26" rx="4" fill="#0E1A2B" stroke="#8EC9F2" stroke-dasharray="3 2"/><text x="120" y="51" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="10" fill="#8EC9F2">?</text><rect x="134" y="34" width="20" height="26" rx="4" fill="#0E1A2B" stroke="#8EC9F2" stroke-dasharray="3 2"/><text x="144" y="51" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="10" fill="#8EC9F2">?</text><rect x="158" y="34" width="20" height="26" rx="4" fill="#0E1A2B" stroke="#8EC9F2" stroke-dasharray="3 2"/><text x="168" y="51" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="10" fill="#8EC9F2">?</text><rect x="182" y="34" width="20" height="26" rx="4" fill="#0E1A2B" stroke="#2A3D58"/><text x="192" y="51" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="10" fill="#E8EEF5">4C</text><rect x="206" y="34" width="20" height="26" rx="4" fill="#0E1A2B" stroke="#2A3D58"/><text x="216" y="51" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="10" fill="#E8EEF5">8B</text>
-  <path d="M86 66v10H182v-10" fill="none" stroke="#8EC9F2" stroke-opacity="0.6"/>
-  <text x="134" y="90" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="10" fill="#95A3B5">rip-relative address</text>
-  <path d="M16 113l4 4 8-9" fill="none" stroke="#6CC9A0" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-  <text x="36" y="118" font-family="Segoe UI, system-ui, sans-serif" font-size="12" fill="#6CC9A0">Found in the game code</text>
+  <text x="14" y="22" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#BDBFD0">[g_game] pattern</text>
+  <rect x="14" y="34" width="20" height="26" rx="4" fill="#22242D" stroke="#545667"/><text x="24" y="51" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="10" fill="#F6F6FB">48</text><rect x="38" y="34" width="20" height="26" rx="4" fill="#22242D" stroke="#545667"/><text x="48" y="51" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="10" fill="#F6F6FB">8D</text><rect x="62" y="34" width="20" height="26" rx="4" fill="#22242D" stroke="#545667"/><text x="72" y="51" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="10" fill="#F6F6FB">05</text><rect x="86" y="34" width="20" height="26" rx="4" fill="#22242D" stroke="#82B4FF" stroke-dasharray="3 2"/><text x="96" y="51" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="10" fill="#82B4FF">?</text><rect x="110" y="34" width="20" height="26" rx="4" fill="#22242D" stroke="#82B4FF" stroke-dasharray="3 2"/><text x="120" y="51" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="10" fill="#82B4FF">?</text><rect x="134" y="34" width="20" height="26" rx="4" fill="#22242D" stroke="#82B4FF" stroke-dasharray="3 2"/><text x="144" y="51" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="10" fill="#82B4FF">?</text><rect x="158" y="34" width="20" height="26" rx="4" fill="#22242D" stroke="#82B4FF" stroke-dasharray="3 2"/><text x="168" y="51" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="10" fill="#82B4FF">?</text><rect x="182" y="34" width="20" height="26" rx="4" fill="#22242D" stroke="#545667"/><text x="192" y="51" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="10" fill="#F6F6FB">4C</text><rect x="206" y="34" width="20" height="26" rx="4" fill="#22242D" stroke="#545667"/><text x="216" y="51" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="10" fill="#F6F6FB">8B</text>
+  <path d="M86 66v10H182v-10" fill="none" stroke="#82B4FF" stroke-opacity="0.6"/>
+  <text x="134" y="90" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="10" fill="#BDBFD0">rip-relative address</text>
+  <path d="M16 113l4 4 8-9" fill="none" stroke="#4ADE94" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="36" y="118" font-family="Segoe UI, system-ui, sans-serif" font-size="12" fill="#4ADE94">Found in the game code</text>
 </svg></div><h3>It finds the code</h3><p>Byte signatures, with wildcards for the parts that change between builds, locate the code the trainer needs.</p></li>
         <li><div class="stage-art"><svg viewBox="0 0 240 132" role="img" aria-labelledby="st3"><title id="st3">An address chain resolved to the treasury value</title>
-  <text x="14" y="20" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#95A3B5">address chain</text>
-  <rect x="14" y="30" width="62" height="28" rx="6" fill="#0E1A2B" stroke="#2A3D58"/><text x="45.0" y="48" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="10" fill="#E8EEF5">[g_game]</text><rect x="84" y="30" width="40" height="28" rx="6" fill="#0E1A2B" stroke="#2A3D58"/><text x="104.0" y="48" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="10" fill="#E8EEF5">+0x8</text><rect x="132" y="30" width="44" height="28" rx="6" fill="#0E1A2B" stroke="#2A3D58"/><text x="154.0" y="48" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="10" fill="#E8EEF5">+0x10</text><rect x="184" y="30" width="44" height="28" rx="6" fill="#0E1A2B" stroke="#2A3D58"/><text x="206.0" y="48" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="10" fill="#E8EEF5">+0x18</text><path d="M76  44h6" stroke="#8EC9F2" stroke-width="1.2"/><path d="M124  44h6" stroke="#8EC9F2" stroke-width="1.2"/><path d="M176  44h6" stroke="#8EC9F2" stroke-width="1.2"/>
-  <path d="M206 58v18H120v8" fill="none" stroke="#8EC9F2" stroke-opacity="0.6"/>
-  <rect x="24" y="86" width="192" height="32" rx="6" fill="#15243A" stroke="#8EC9F2" stroke-opacity="0.5"/>
-  <text x="36" y="106" font-family="Segoe UI, system-ui, sans-serif" font-size="11" fill="#95A3B5">treasury, f64</text>
-  <text x="204" y="106" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#E8EEF5">25,000,000</text>
+  <text x="14" y="20" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#BDBFD0">address chain</text>
+  <rect x="14" y="30" width="62" height="28" rx="6" fill="#22242D" stroke="#545667"/><text x="45.0" y="48" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="10" fill="#F6F6FB">[g_game]</text><rect x="84" y="30" width="40" height="28" rx="6" fill="#22242D" stroke="#545667"/><text x="104.0" y="48" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="10" fill="#F6F6FB">+0x8</text><rect x="132" y="30" width="44" height="28" rx="6" fill="#22242D" stroke="#545667"/><text x="154.0" y="48" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="10" fill="#F6F6FB">+0x10</text><rect x="184" y="30" width="44" height="28" rx="6" fill="#22242D" stroke="#545667"/><text x="206.0" y="48" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="10" fill="#F6F6FB">+0x18</text><path d="M76  44h6" stroke="#82B4FF" stroke-width="1.2"/><path d="M124  44h6" stroke="#82B4FF" stroke-width="1.2"/><path d="M176  44h6" stroke="#82B4FF" stroke-width="1.2"/>
+  <path d="M206 58v18H120v8" fill="none" stroke="#82B4FF" stroke-opacity="0.6"/>
+  <rect x="24" y="86" width="192" height="32" rx="6" fill="#30323F" stroke="#82B4FF" stroke-opacity="0.5"/>
+  <text x="36" y="106" font-family="Segoe UI, system-ui, sans-serif" font-size="11" fill="#BDBFD0">treasury, f64</text>
+  <text x="204" y="106" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#F6F6FB">25,000,000</text>
 </svg></div><h3>It resolves the values</h3><p>Each value is an address chain. Paradox follows the pointers to the live number, such as your treasury.</p></li>
         <li><div class="stage-art"><svg viewBox="0 0 240 132" role="img" aria-labelledby="st4"><title id="st4">A menu row: Freeze treasury, switched on, with the hotkey F1</title>
-  <rect x="12" y="18" width="216" height="44" rx="8" fill="#0E1A2B" stroke="#2A3D58"/>
-  <text x="26" y="45" font-family="Segoe UI, system-ui, sans-serif" font-size="12" fill="#E8EEF5">Freeze treasury</text>
-  <rect x="136" y="29" width="36" height="22" rx="11" fill="#8EC9F2"/>
-  <circle cx="161" cy="40" r="8" fill="#0E1A2B"/>
-  <rect x="182" y="28" width="34" height="24" rx="4" fill="#0E1A2B" stroke="#2A3D58"/><path d="M183 51h32" stroke="#2A3D58" stroke-width="2"/>
-  <text x="199" y="44" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#E8EEF5">F1</text>
-  <rect x="12" y="72" width="216" height="44" rx="8" fill="#0E1A2B" stroke="#2A3D58" stroke-opacity="0.6"/>
-  <text x="26" y="99" font-family="Segoe UI, system-ui, sans-serif" font-size="12" fill="#95A3B5">Add 1,000,000</text>
-  <rect x="182" y="82" width="34" height="24" rx="4" fill="#0E1A2B" stroke="#2A3D58"/><path d="M183 105h32" stroke="#2A3D58" stroke-width="2"/>
-  <text x="199" y="98" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#E8EEF5">F2</text>
+  <rect x="12" y="18" width="216" height="44" rx="8" fill="#22242D" stroke="#545667"/>
+  <text x="26" y="45" font-family="Segoe UI, system-ui, sans-serif" font-size="12" fill="#F6F6FB">Freeze treasury</text>
+  <rect x="136" y="29" width="36" height="22" rx="11" fill="#2F6FEB"/>
+  <circle cx="161" cy="40" r="8" fill="#FFFFFF"/>
+  <rect x="182" y="28" width="34" height="24" rx="4" fill="#22242D" stroke="#545667"/><path d="M183 51h32" stroke="#545667" stroke-width="2"/>
+  <text x="199" y="44" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#F6F6FB">F1</text>
+  <rect x="12" y="72" width="216" height="44" rx="8" fill="#22242D" stroke="#545667" stroke-opacity="0.6"/>
+  <text x="26" y="99" font-family="Segoe UI, system-ui, sans-serif" font-size="12" fill="#BDBFD0">Add 1,000,000</text>
+  <rect x="182" y="82" width="34" height="24" rx="4" fill="#22242D" stroke="#545667"/><path d="M183 105h32" stroke="#545667" stroke-width="2"/>
+  <text x="199" y="98" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#F6F6FB">F2</text>
 </svg></div><h3>You get a menu</h3><p>Toggles, number fields and hotkeys. A cheat whose code was not found stays off, with the reason shown.</p></li>
       </ol>
       <ol class="steps">
@@ -189,25 +186,25 @@
         <figure class="mp-art"><svg class="sync-art" viewBox="0 0 520 420" role="img" aria-labelledby="sync-t sync-d">
   <title id="sync-t">One edit, applied on every PC</title>
   <desc id="sync-d">A player adds 10 billion to a treasury. The edit goes to every player running Paradox 1.1.0 and is applied on each PC. A player on 1.0.0 is not synced. Games with anti-cheat are refused.</desc>
-  <defs><marker id="sync-arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z" fill="#8EC9F2"/></marker></defs>
-  <rect x="170" y="14" width="180" height="30" rx="6" fill="#15243A" stroke="#8EC9F2" stroke-opacity="0.6"/>
-  <text x="260" y="34" text-anchor="middle" font-family="Segoe UI, system-ui, sans-serif" font-size="12" fill="#E8EEF5">Add $10B to treasury</text>
-  <path d="M260 44v18" stroke="#8EC9F2" stroke-width="1.4" marker-end="url(#sync-arr)"/>
-  <g><rect x="208" y="66" width="104" height="54" rx="6" fill="#0E1A2B" stroke="#2A3D58"/><path d="M208 82H312" stroke="#2A3D58"/><text x="260" y="100" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#E8EEF5">you  1.1.0</text><path d="M252 120v6M268 120v6M242 126h36" stroke="#2A3D58" stroke-width="1.5"/><path d="M230 138l4 4 8-9" fill="none" stroke="#6CC9A0" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><text x="244" y="143" font-family="Segoe UI, system-ui, sans-serif" font-size="11" fill="#6CC9A0">sent</text></g>
-  <g fill="none" stroke="#8EC9F2" stroke-width="1.4">
+  <defs><marker id="sync-arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z" fill="#82B4FF"/></marker></defs>
+  <rect x="170" y="14" width="180" height="30" rx="6" fill="#30323F" stroke="#82B4FF" stroke-opacity="0.6"/>
+  <text x="260" y="34" text-anchor="middle" font-family="Segoe UI, system-ui, sans-serif" font-size="12" fill="#F6F6FB">Add $10B to treasury</text>
+  <path d="M260 44v18" stroke="#82B4FF" stroke-width="1.4" marker-end="url(#sync-arr)"/>
+  <g><rect x="208" y="66" width="104" height="54" rx="6" fill="#22242D" stroke="#545667"/><path d="M208 82H312" stroke="#545667"/><text x="260" y="100" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#F6F6FB">you  1.1.0</text><path d="M252 120v6M268 120v6M242 126h36" stroke="#545667" stroke-width="1.5"/><path d="M230 138l4 4 8-9" fill="none" stroke="#4ADE94" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><text x="244" y="143" font-family="Segoe UI, system-ui, sans-serif" font-size="11" fill="#4ADE94">sent</text></g>
+  <g fill="none" stroke="#82B4FF" stroke-width="1.4">
     <path d="M220 150C170 190 96 196 92 236" marker-end="url(#sync-arr)"/>
     <path d="M260 150V236" marker-end="url(#sync-arr)"/>
-    <path d="M300 150C350 190 424 196 428 236" stroke="#E57A7A" stroke-opacity="0.7" stroke-dasharray="4 4"/>
+    <path d="M300 150C350 190 424 196 428 236" stroke="#FF6B81" stroke-opacity="0.7" stroke-dasharray="4 4"/>
   </g>
-  <path d="M378 192l10 10M388 192l-10 10" stroke="#E57A7A" stroke-width="1.6" stroke-linecap="round"/>
-  <g><rect x="40" y="244" width="104" height="54" rx="6" fill="#0E1A2B" stroke="#2A3D58"/><path d="M40 260H144" stroke="#2A3D58"/><text x="92" y="278" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#E8EEF5">PC 2  1.1.0</text><path d="M84 298v6M100 298v6M74 304h36" stroke="#2A3D58" stroke-width="1.5"/><path d="M62 316l4 4 8-9" fill="none" stroke="#6CC9A0" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><text x="76" y="321" font-family="Segoe UI, system-ui, sans-serif" font-size="11" fill="#6CC9A0">in sync</text></g>
-  <g><rect x="208" y="244" width="104" height="54" rx="6" fill="#0E1A2B" stroke="#2A3D58"/><path d="M208 260H312" stroke="#2A3D58"/><text x="260" y="278" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#E8EEF5">PC 3  1.1.0</text><path d="M252 298v6M268 298v6M242 304h36" stroke="#2A3D58" stroke-width="1.5"/><path d="M230 316l4 4 8-9" fill="none" stroke="#6CC9A0" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><text x="244" y="321" font-family="Segoe UI, system-ui, sans-serif" font-size="11" fill="#6CC9A0">in sync</text></g>
-  <g opacity="0.5"><rect x="376" y="244" width="104" height="54" rx="6" fill="#0E1A2B" stroke="#2A3D58"/><path d="M376 260H480" stroke="#2A3D58"/><text x="428" y="278" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#E8EEF5">PC 4  1.0.0</text><path d="M420 298v6M436 298v6M410 304h36" stroke="#2A3D58" stroke-width="1.5"/><path d="M398 311l8 8M406 311l-8 8" stroke="#E57A7A" stroke-width="1.6" stroke-linecap="round"/><text x="412" y="321" font-family="Segoe UI, system-ui, sans-serif" font-size="11" fill="#E57A7A">not synced</text></g>
-  <path d="M24 352H496" stroke="#2A3D58"/>
+  <path d="M378 192l10 10M388 192l-10 10" stroke="#FF6B81" stroke-width="1.6" stroke-linecap="round"/>
+  <g><rect x="40" y="244" width="104" height="54" rx="6" fill="#22242D" stroke="#545667"/><path d="M40 260H144" stroke="#545667"/><text x="92" y="278" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#F6F6FB">PC 2  1.1.0</text><path d="M84 298v6M100 298v6M74 304h36" stroke="#545667" stroke-width="1.5"/><path d="M62 316l4 4 8-9" fill="none" stroke="#4ADE94" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><text x="76" y="321" font-family="Segoe UI, system-ui, sans-serif" font-size="11" fill="#4ADE94">in sync</text></g>
+  <g><rect x="208" y="244" width="104" height="54" rx="6" fill="#22242D" stroke="#545667"/><path d="M208 260H312" stroke="#545667"/><text x="260" y="278" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#F6F6FB">PC 3  1.1.0</text><path d="M252 298v6M268 298v6M242 304h36" stroke="#545667" stroke-width="1.5"/><path d="M230 316l4 4 8-9" fill="none" stroke="#4ADE94" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><text x="244" y="321" font-family="Segoe UI, system-ui, sans-serif" font-size="11" fill="#4ADE94">in sync</text></g>
+  <g opacity="0.5"><rect x="376" y="244" width="104" height="54" rx="6" fill="#22242D" stroke="#545667"/><path d="M376 260H480" stroke="#545667"/><text x="428" y="278" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#F6F6FB">PC 4  1.0.0</text><path d="M420 298v6M436 298v6M410 304h36" stroke="#545667" stroke-width="1.5"/><path d="M398 311l8 8M406 311l-8 8" stroke="#FF6B81" stroke-width="1.6" stroke-linecap="round"/><text x="412" y="321" font-family="Segoe UI, system-ui, sans-serif" font-size="11" fill="#FF6B81">not synced</text></g>
+  <path d="M24 352H496" stroke="#545667"/>
   <g transform="translate(24 368)">
-    <path d="M14 2l11 4v9c0 8-5 13-11 16-6-3-11-8-11-16V6z" fill="none" stroke="#95A3B5" stroke-width="1.5" stroke-linejoin="round"/>
-    <path d="M2 30L26 2" stroke="#E57A7A" stroke-width="1.6" stroke-linecap="round"/>
-    <text x="40" y="21" font-family="Segoe UI, system-ui, sans-serif" font-size="12" fill="#95A3B5">Anti-cheat loaded: Paradox does not attach, online or not</text>
+    <path d="M14 2l11 4v9c0 8-5 13-11 16-6-3-11-8-11-16V6z" fill="none" stroke="#BDBFD0" stroke-width="1.5" stroke-linejoin="round"/>
+    <path d="M2 30L26 2" stroke="#FF6B81" stroke-width="1.6" stroke-linecap="round"/>
+    <text x="40" y="21" font-family="Segoe UI, system-ui, sans-serif" font-size="12" fill="#BDBFD0">Anti-cheat loaded: Paradox does not attach, online or not</text>
   </g>
 </svg></figure>
       </div>
@@ -225,17 +222,17 @@
       </div>
       <div class="cards three">
         <article class="card">
-          <svg class="rule-mark" viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path d="M20 5l11 4v9c0 8-5 13-11 16-6-3-11-8-11-16V9z" fill="none" stroke="#95A3B5" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 32L32 8" stroke="#E57A7A" stroke-width="1.6" stroke-linecap="round"/></svg>
+          <svg class="rule-mark" viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path d="M20 5l11 4v9c0 8-5 13-11 16-6-3-11-8-11-16V9z" fill="none" stroke="#BDBFD0" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 32L32 8" stroke="#FF6B81" stroke-width="1.6" stroke-linecap="round"/></svg>
           <h3>No anti-cheat games</h3>
           <p>Paradox will not attach while an anti-cheat system is loaded, such as EasyAntiCheat, BattlEye, Vanguard, nProtect, XIGNCODE, PunkBuster or Ricochet. Competitive online games are not supported.</p>
         </article>
         <article class="card">
-          <svg class="rule-mark" viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path d="M11 5h13l7 7v23H11z" fill="none" stroke="#95A3B5" stroke-width="1.5" stroke-linejoin="round"/><path d="M24 5v7h7" fill="none" stroke="#95A3B5" stroke-width="1.5" stroke-linejoin="round"/><path d="M16 24h10" stroke="#8EC9F2" stroke-width="1.6" stroke-linecap="round"/></svg>
+          <svg class="rule-mark" viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path d="M11 5h13l7 7v23H11z" fill="none" stroke="#BDBFD0" stroke-width="1.5" stroke-linejoin="round"/><path d="M24 5v7h7" fill="none" stroke="#BDBFD0" stroke-width="1.5" stroke-linejoin="round"/><path d="M16 24h10" stroke="#82B4FF" stroke-width="1.6" stroke-linecap="round"/></svg>
           <h3>No game files</h3>
           <p>Paradox ships no game files and does not bypass DRM or copy protection. It only changes the memory of a game you own and have already started.</p>
         </article>
         <article class="card">
-          <svg class="rule-mark" viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path d="M10 20a10 10 0 1 0 3-7.1" fill="none" stroke="#95A3B5" stroke-width="1.5" stroke-linecap="round"/><path d="M12 7v6h6" fill="none" stroke="#95A3B5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="20" cy="20" r="2.5" fill="#8EC9F2"/></svg>
+          <svg class="rule-mark" viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path d="M10 20a10 10 0 1 0 3-7.1" fill="none" stroke="#BDBFD0" stroke-width="1.5" stroke-linecap="round"/><path d="M12 7v6h6" fill="none" stroke="#BDBFD0" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="20" cy="20" r="2.5" fill="#82B4FF"/></svg>
           <h3>Puts everything back</h3>
           <p>A cheat whose code Paradox cannot find in your game version stays off, instead of writing to the wrong place. Turning a cheat off restores the original values and code.</p>
         </article>
@@ -254,7 +251,7 @@
         <a class="btn" href="games.html">All games</a>
       </div>
       <ul class="games-mini" data-games-mini>
-        <li><a class="mini-link" href="games.html#supremeruler2030"><div class="game-cover" aria-hidden="true"><img class="cover-img" src="assets/img/cover-supremeruler2030.svg" width="240" height="320" alt="" loading="lazy"></div><div class="info"><b>Supreme Ruler 2030</b><span>Trainer v1.1.0, synced multiplayer</span><span class="badge warn">Standalone launcher</span></div></a></li>
+        <li><a class="mini-link" href="games.html#supremeruler2030"><div class="game-cover" aria-hidden="true"><img class="cover-img" src="assets/img/cover-supremeruler2030.svg" width="240" height="320" alt="" loading="lazy" data-steam-app="2093410"></div><div class="info"><b>Supreme Ruler 2030</b><span>Trainer v1.1.0, synced multiplayer</span><span class="badge warn">Standalone launcher</span></div></a></li>
         <li class="more"><span>More games are on the way</span></li>
       </ul>
     </div>
@@ -329,7 +326,7 @@
 <footer class="site-footer">
   <div class="wrap">
     <div class="footer-row">
-      <div class="footer-brand"><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="8" fill="#8EC9F2"/><circle cx="12.5" cy="16" r="6" fill="none" stroke="#0E1A2B" stroke-width="2.6"/><circle cx="19.5" cy="16" r="6" fill="none" stroke="#0E1A2B" stroke-width="2.6"/></svg><b>Paradox</b><span>by thefarawaydev</span></div>
+      <div class="footer-brand"><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="8" fill="#2F6FEB"/><circle cx="12.5" cy="16" r="6" fill="none" stroke="#FFFFFF" stroke-width="2.6"/><circle cx="19.5" cy="16" r="6" fill="none" stroke="#FFFFFF" stroke-width="2.6"/></svg><b>Paradox</b><span>by thefarawaydev</span></div>
       <ul class="footer-links">
         <li><a href="download.html">Download</a></li>
         <li><a href="games.html">Games</a></li>
@@ -339,7 +336,7 @@
       </ul>
     </div>
     <div class="footer-legal">
-      <span>Not affiliated with any game publisher. Game names belong to their owners.</span>
+      <span>Not affiliated with any game publisher. Game names and cover art belong to their owners.</span>
     </div>
   </div>
 </footer>

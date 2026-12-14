@@ -1,12 +1,16 @@
 {
   "format": 1,
-  "x_note": "Catalog entries for games that have no games/<id>/trainer.json yet. tools/catalog/build_catalog.py merges them into games/catalog.json. Supreme Ruler 2030 still ships as its own Paradox.dll + ParadoxLauncher (supremeruler2030/) until milestone M5 moves it onto the engine.",
+  "x_note": "Catalog entries for games that have no games/<id>/trainer.json. tools/catalog/build_catalog.py merges them into games/catalog.json. Supreme Ruler 2030 still ships as its own Paradox.dll + ParadoxLauncher (supremeruler2030/). The app can also load it itself (an in-game trainer, see docs/platform/PLAN.md): that is switched off here until it has been tried in the game. To switch it on, set status to ready and add \"plugin\": {\"file\": \"games/supremeruler2030/Paradox.dll\", \"menu_key\": \"Insert\"}, then build with .\\build.ps1 -Trainers.",
   "games": [
     {
       "id": "supremeruler2030",
       "name": "Supreme Ruler 2030",
       "process": "SupremeRuler2030.exe",
-      "stores": { "steam": 2093410, "epic": null, "gog": null },
+      "stores": {
+        "steam": 2093410,
+        "epic": null,
+        "gog": null
+      },
       "trainer": {
         "version": "1.1.0",
         "updated": "2026-12-12",

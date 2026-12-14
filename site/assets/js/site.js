@@ -1,5 +1,6 @@
-/* Paradox website: the live parts (latest release, game catalog). Release data comes from the
-   GitHub releases API; the page shows only the files themselves, not the repository.
+/* Paradox website: the live parts (latest release, game catalog, cover art). Release data comes
+   from the GitHub releases API; the page shows only the files themselves, not the repository.
+   Cover art comes from Steam's public image server and is never copied into this site.
    Every page works without this script; it only fills in data. No dependencies, no tracking. */
 (function () {
   'use strict';
@@ -303,8 +304,52 @@
     blocked: { label: 'Single player only', short: 'Single player', order: 2,
       tip: 'Cheats turn off while the game is in an online session.' }
   };
-  /* Hand-made cover art; every other game gets a cover drawn from its id. */
+  /* Hand-made cover art; every other game gets a cover drawn from its id. Both are the first
+     picture and the fallback: a game with a Steam app id shows its real cover once that loads. */
   var COVERS = { supremeruler2030: 'assets/img/cover-supremeruler2030.svg' };
+
+  /* ---------- real cover art from Steam ----------
+     The portrait library cover (600 x 900) for a Steam app id. It is preloaded off screen and
+     put on the page only after it has loaded, so a blocked or missing picture never shows as a
+     broken image: the local drawing just stays. One request per app id per page. */
+  var STEAM_COVER = 'https://cdn.cloudflare.steamstatic.com/steam/apps/{id}/library_600x900.jpg';
+  var steamArt = {};
+  function steamCover(appId, done) {
+    var id = String(appId === null || appId === undefined ? '' : appId);
+    if (!/^[1-9]\d{0,9}$/.test(id)) return;
+    var entry = steamArt[id];
+    if (!entry) {
+      entry = steamArt[id] = { state: 'loading', url: STEAM_COVER.replace('{id}', id), waiting: [] };
+      var probe = new Image();
+      probe.referrerPolicy = 'no-referrer';
+      probe.onload = function () {
+        entry.state = probe.naturalWidth > 0 ? 'ok' : 'failed';
+        var waiting = entry.waiting; entry.waiting = [];
+        if (entry.state === 'ok') waiting.forEach(function (fn) { fn(entry.url); });
+      };
+      probe.onerror = function () { entry.state = 'failed'; entry.waiting = []; };
+      probe.src = entry.url;
+    }
+    if (entry.state === 'ok') done(entry.url);
+    else if (entry.state === 'loading') entry.waiting.push(done);
+  }
+  /* Swaps a cover picture (an <img>, or the wrapper around a drawn cover) for the real one. */
+  function upgradeCover(el, appId) {
+    steamCover(appId, function (url) {
+      var img = el;
+      if (el.tagName !== 'IMG') {
+        img = el.querySelector('img');
+        if (!img) { img = h('img', { class: 'cover-img', alt: '', decoding: 'async' }); clear(el); el.appendChild(img); }
+      }
+      img.referrerPolicy = 'no-referrer';
+      img.removeAttribute('loading');
+      img.width = 600; img.height = 900;
+      img.src = url;
+      img.classList.add('is-art');
+      var box = img.parentNode;
+      if (box && box.classList && box.classList.contains('game-cover')) box.classList.add('has-art');
+    });
+  }
   /* Cheat groups, taken from the pages of each trainer. A catalog entry can also carry its own
      "cheat_groups" ({ "Group": ["Cheat", ...] }); anything not in a group is listed under "Other". */
   var GROUPS = {
@@ -340,7 +385,7 @@
     (kids || []).forEach(function (c) { if (c) el.appendChild(c); });
     return el;
   }
-  var C = { navy: '#0E1A2B', lift: '#13233A', top: '#1A2D47', accent: '#8EC9F2', hover: '#A9D8F7', text: '#E8EEF5', muted: '#95A3B5', border: '#2A3D58' };
+  var C = { navy: '#22242D', lift: '#292B36', top: '#30323F', accent: '#82B4FF', hover: '#E6EEFF', text: '#F6F6FB', muted: '#BDBFD0', border: '#545667' };
   function f1(n) { return Math.round(n * 10) / 10; }
   function hexPath(cx, cy, r) {
     var d = '';
@@ -435,7 +480,9 @@
     return svg;
   }
   function cover(game, cls) {
-    return h('div', { class: 'game-cover' + (cls ? ' ' + cls : ''), 'aria-hidden': 'true' }, coverArt(game));
+    var box = h('div', { class: 'game-cover' + (cls ? ' ' + cls : ''), 'aria-hidden': 'true' }, coverArt(game));
+    if (game.stores && game.stores.steam) upgradeCover(box, game.stores.steam);
+    return box;
   }
 
   function storesList(stores) {
@@ -789,6 +836,10 @@
   function start() {
     var shots = document.querySelectorAll('.shot > a');
     if (shots.length) initViewer(shots);
+    /* covers written into the page: the featured game and the home page list */
+    Array.prototype.forEach.call(document.querySelectorAll('img[data-steam-app]'), function (img) {
+      upgradeCover(img, img.getAttribute('data-steam-app'));
+    });
     var line = document.querySelector('[data-release-line]');
     if (line) initReleaseLine(line);
     var panel = document.querySelector('[data-release-panel]');

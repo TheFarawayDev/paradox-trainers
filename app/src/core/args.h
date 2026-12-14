@@ -38,6 +38,7 @@ struct AppArgs {
     std::string processes;        // harness: running processes ("A.exe,B.exe"); never the real list
     bool processesGiven = false;
     std::string ask;              // harness: a question for the Help page
+    std::string pluginState;      // harness: draw in-game trainers as waiting, loaded or failed
     double splashAt = -1;         // harness: draw the startup animation at this time (seconds)
     bool noSplash = false;        // window: skip the startup animation
     bool minimized = false;       // window: start minimized (the Windows startup entry passes it)

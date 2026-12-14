@@ -55,6 +55,7 @@ struct LibraryGame {
     CatalogEntry entry;                    // for games not in the catalog: id, name, process only
     bool inCatalog = false;
     std::filesystem::path cheatFile;       // the trainer.json to open ("" = none)
+    std::filesystem::path pluginDll;       // an in-game trainer's DLL ("" = none, or the file is missing)
     bool installed = false;
     InstallSource source = InstallSource::None;
     std::filesystem::path installDir, exe; // exe "" when it was not found
@@ -66,6 +67,9 @@ struct LibraryGame {
     bool manual = false;                   // added with "Add game" (can be removed)
 
     bool hasTrainer() const;               // a trainer the engine can run (ready or beta with a file)
+    bool isPlugin() const;                 // the catalog lists an in-game trainer for it (ready or beta)
+    bool hasPlugin() const;                // ... and its DLL is in this copy of Paradox
+    bool usable() const { return hasTrainer() || hasPlugin(); }
 };
 
 // One entry per visible catalog game (hidden ones only when dev), plus manual games that match no
@@ -109,11 +113,13 @@ std::vector<TrainerBuild> readTrainerBuilds(const std::filesystem::path& cheatFi
 //   dev = 1                  show hidden catalog entries
 //   auto_open_trainer = 1    open a game's page when it starts and has a trainer (default on)
 //   startup_animation = 1    play the short animation when Paradox opens (default on)
+//   background_animation = 1 the slow lights behind the window move (default on)
 //   tips_seen = a, b         games whose quick-start guide was dismissed
 struct AppSettings {
     bool dev = false;
     bool autoOpenTrainer = true;
     bool startupAnimation = true;
+    bool backgroundAnimation = true;
     // Window: hide to the notification area on minimize / on close (Paradox keeps running, cheats
     // and hotkeys keep working), start with Windows (the Run key), start minimized.
     bool minimizeToTray = false;

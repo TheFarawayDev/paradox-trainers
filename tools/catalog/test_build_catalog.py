@@ -88,6 +88,21 @@ class BuildTests(TreeCase):
         self.assertEqual(g["summary"], "A demo.")
         self.assertEqual(g["stores"], {"steam": None, "epic": "Fern", "gog": None})
 
+    def test_extra_plugin_entry(self):
+        base = {"id": "alpha", "name": "Alpha", "process": "Alpha.exe",
+                "trainer": {"version": "2.0.0", "updated": "2026-05-06", "author": "me", "multiplayer": "plugin"},
+                "status": "ready", "summary": "In the game.", "cheat_names": ["A"]}
+        self.add_extra([dict(base, plugin={"file": "games\\alpha\\Alpha.dll"})])
+        g = bc.build(self.root)["games"][0]
+        self.assertEqual(g["plugin"], {"file": "games/alpha/Alpha.dll", "menu_key": "Insert"})   # forward slashes, default key
+        self.assertEqual(list(g)[-1], "plugin")
+        self.add_extra([dict(base)])
+        self.assertNotIn("plugin", bc.build(self.root)["games"][0])                              # only in-game trainers have it
+        for bad in ({"file": ""}, {"file": "../x.dll"}, {"file": "C:/x.dll"}, {"file": "a.dll", "key": "F1"}, {"file": "a.dll", "menu_key": ""}):
+            self.add_extra([dict(base, plugin=bad)])
+            with self.assertRaises(bc.CatalogError):
+                bc.build(self.root)
+
     def test_extra_entries_and_sorting(self):
         self.add_trainer(trainer_doc(gid="zeta", name="Zeta", x_catalog={"summary": "Z."}))
         self.add_extra([{
@@ -172,7 +187,9 @@ class RepositoryTests(unittest.TestCase):
         games = {g["id"]: g for g in bc.build(REPO)["games"]}
         self.assertTrue(games["test-target"]["hidden"])
         sr = games["supremeruler2030"]
-        self.assertEqual(sr["status"], "legacy")
+        self.assertEqual(sr["status"], "legacy")   # the in-app launcher for it is switched off for now
+        self.assertNotIn("plugin", sr)
+        self.assertIsNone(sr["path"])
         self.assertEqual(sr["stores"]["steam"], 2093410)
         self.assertEqual(sr["process"], "SupremeRuler2030.exe")
         self.assertEqual(sr["trainer"]["version"], "1.1.0")

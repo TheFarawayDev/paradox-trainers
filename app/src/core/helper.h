@@ -31,6 +31,8 @@ struct HelpContext {
     // The game the help is about ("" name = none).
     std::string gameId, gameName, process;
     bool inCatalog = false, installed = false, hasTrainer = false;
+    bool inGame = false;          // an in-game trainer: Paradox loads it, its menu is in the game
+    std::string menuKey;          // the key that opens that menu ("Insert")
     std::string trainerStatus;    // ready, beta, legacy, planned ("" = not in the catalog)
     std::string multiplayer;      // plugin, local, blocked ("" = unknown)
     std::string installSource;    // "Steam", "Epic Games", "GOG", "Added by you", ""

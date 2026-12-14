@@ -85,6 +85,38 @@ HelpContext AttachedContext()
 }  // namespace
 
 // ------------------------------------------------------------------ running games
+TEST(helper_answers_saving_cheats)
+{
+    HelpContext c;
+    for (const char* q : {"how do I save my cheats", "can it remember my cheats", "presets", "save a loadout"}) {
+        const std::vector<Answer> a = ask(q, c);
+        REQUIRE(!a.empty());
+        REQUIRE(a.front().topic);
+        CHECK_MSG(a.front().topic->id == "presets", std::string(q) + " -> " + a.front().topic->id);
+    }
+}
+
+TEST(helper_in_game_trainer_says_how_to_start)
+{
+    HelpContext c;
+    c.gameId = "sr";
+    c.gameName = "Supreme Ruler 2030";
+    c.inCatalog = c.installed = true;
+    c.inGame = true;
+    c.menuKey = "Insert";
+    c.trainerStatus = "ready";
+    std::vector<Finding> f = diagnose(c);
+    REQUIRE(!f.empty());
+    bool said = false;
+    for (const Finding& x : f) said = said || (x.title.find("runs inside the game") != std::string::npos && x.detail.find("Insert") != std::string::npos);
+    CHECK(said);
+    c.running = true;
+    f = diagnose(c);
+    said = false;
+    for (const Finding& x : f) said = said || x.detail.find("Load trainer") != std::string::npos;
+    CHECK(said);
+}
+
 TEST(running_parse_process_list)
 {
     const auto l = parseProcessList(" Moonwake.exe , HarborTycoon.exe:4242;; \"Quiet Orbit.exe\" ");
@@ -407,11 +439,13 @@ TEST(app_settings_new_keys)
     REQUIRE(loadAppSettings(file, s));
     CHECK(s.autoOpenTrainer);
     CHECK(s.startupAnimation);
+    CHECK(s.backgroundAnimation);
     CHECK(s.tipsSeen.empty());
-    test::writeText(file, "[app]\r\nauto_open_trainer = 0\r\nstartup_animation = off\r\ntips_seen = moonwake, harbor-tycoon,moonwake\r\n");
+    test::writeText(file, "[app]\r\nauto_open_trainer = 0\r\nstartup_animation = off\r\nbackground_animation = 0\r\ntips_seen = moonwake, harbor-tycoon,moonwake\r\n");
     REQUIRE(loadAppSettings(file, s));
     CHECK(!s.autoOpenTrainer);
     CHECK(!s.startupAnimation);
+    CHECK(!s.backgroundAnimation);
     REQUIRE(s.tipsSeen.size() == 2);
     CHECK(s.tipSeen("harbor-tycoon"));
     CHECK(!s.tipSeen("quiet-orbit"));
@@ -423,6 +457,7 @@ TEST(app_settings_new_keys)
     REQUIRE(loadAppSettings(file, back));
     CHECK(!back.autoOpenTrainer);
     CHECK(back.startupAnimation);
+    CHECK(!back.backgroundAnimation);
     CHECK_EQ(back.tipsSeen.size(), size_t{3});
 }
 

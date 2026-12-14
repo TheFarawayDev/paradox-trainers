@@ -60,12 +60,12 @@ void PushButtonColors(ButtonKind kind, int& colors)
     colors = 0;
     switch (kind) {
     case ButtonKind::Primary: {
-        const ImVec4 a = theme::Accent();
-        ImGui::PushStyleColor(ImGuiCol_Button, a);
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::AccentHover());
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive, theme::AccentPressed());
+        const ImVec4 a = theme::AccentFill();
+        ImGui::PushStyleColor(ImGuiCol_Button, kNone);   // Button() draws the fill itself
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, kNone);
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, kNone);
         ImGui::PushStyleColor(ImGuiCol_Text, theme::AccentInk());
-        ImGui::PushStyleColor(ImGuiCol_Border, Mix(a, kWhite, 0.25f));
+        ImGui::PushStyleColor(ImGuiCol_Border, Mix(a, kWhite, 0.20f));
         colors = 5;
         break;
     }
@@ -103,7 +103,7 @@ void PushButtonColors(ButtonKind kind, int& colors)
     }
 }
 
-const ImVec4 kShadowDark(3 / 255.0f, 8 / 255.0f, 16 / 255.0f, 1.0f);
+const ImVec4 kShadowDark(8 / 255.0f, 8 / 255.0f, 12 / 255.0f, 1.0f);
 
 }  // namespace
 
@@ -228,7 +228,7 @@ void RaisedShadow(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius, float depth)
 {
     // Dark, down-right: three layers that grow and fade (about 0.45 alpha in the darkest spot).
     const float d = std::max(1.0f, S(4.0f) * depth);
-    const float darkA[3] = {0.10f, 0.14f, 0.22f};
+    const float darkA[3] = {0.07f, 0.10f, 0.16f};
     for (int i = 0; i < 3; ++i) {
         const float k = static_cast<float>(3 - i) / 3.0f;   // 1, 0.67, 0.33
         const float off = d * k, grow = d * k * 0.5f;
@@ -263,7 +263,7 @@ void InsetEdges(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius)
 
 void InsetField(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius)
 {
-    dl->AddRectFilled(a, b, Col(theme::Inset()), radius);
+    dl->AddRectFilled(a, b, Col(Alpha(theme::Inset(), 0.85f)), radius);
     InsetEdges(dl, a, b, radius);
 }
 
@@ -274,8 +274,10 @@ void InsetItem()
 
 void GlassPanel(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius, float alpha, ImDrawFlags corners)
 {
-    dl->AddRectFilled(a, b, Col(Alpha(theme::Surface(), alpha)), radius, corners);
-    dl->AddRect(a, b, Col(Alpha(theme::Sky(), 0.10f)), radius, corners);
+    // Nearly solid, as a card: a little of what is behind still comes through.
+    dl->AddRectFilled(a, b, Col(Alpha(theme::Surface(), std::min(1.0f, 0.62f + alpha * 0.36f))), radius, corners);
+    GradientRect(dl, a, b, radius, Col(Alpha(kWhite, 0.03f)), Col(Alpha(kWhite, 0.0f)), true, corners);
+    dl->AddRect(a, b, Col(Alpha(kWhite, 0.09f)), radius, corners);
     if (corners == 0 || (corners & ImDrawFlags_RoundCornersTop) == ImDrawFlags_RoundCornersTop) GlassSheen(dl, a, b, radius);
 }
 
@@ -286,22 +288,112 @@ void GlassSheen(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius)
     const float x0 = a.x + radius, x1 = b.x - radius;
     if (x1 <= x0) return;
     const float mid = std::round((x0 + x1) * 0.5f);
-    const ImU32 none = Col(Alpha(theme::Sky(), 0.0f)), lit = Col(Alpha(theme::Sky(), 0.22f));
+    const ImU32 none = Col(Alpha(theme::Sky(), 0.0f)), lit = Col(Alpha(theme::Sky(), 0.16f));
     dl->AddRectFilledMultiColor(ImVec2(x0, y), ImVec2(mid, y + 1.0f), none, lit, lit, none);
     dl->AddRectFilledMultiColor(ImVec2(mid, y), ImVec2(x1, y + 1.0f), lit, none, none, lit);
 }
 
 void GlassBar(ImDrawList* dl, ImVec2 a, ImVec2 b)
 {
-    dl->AddRectFilled(a, b, Col(Alpha(theme::Surface(), 0.62f)));
+    dl->AddRectFilled(a, b, Col(Alpha(theme::BgLift(), 0.80f)));
     dl->AddLine(ImVec2(a.x, b.y - 0.5f), ImVec2(b.x, b.y - 0.5f), Col(Alpha(kWhite, 0.08f)));
     dl->AddLine(ImVec2(a.x, b.y + 0.5f), ImVec2(b.x, b.y + 0.5f), Col(Alpha(kShadowDark, 0.35f)));
 }
 
-void BackdropWash(ImDrawList* dl, ImVec2 a, ImVec2 b)
+namespace {
+double g_motion = 0.0;
+}
+void AdvanceMotion(float dt, bool enabled)
 {
-    const ImU32 top = Col(Alpha(theme::Accent(), 0.07f)), none = Col(Alpha(theme::Accent(), 0.0f));
-    dl->AddRectFilledMultiColor(a, b, top, Col(Alpha(theme::Accent(), 0.03f)), none, none);
+    if (enabled && dt > 0.0f) g_motion += std::min(dt, 0.1f);
+}
+void PinMotion(double seconds) { g_motion = seconds; }
+double MotionTime() { return g_motion; }
+
+void Backdrop(ImDrawList* dl, ImVec2 a, ImVec2 b, float strength)
+{
+    const float W = b.x - a.x, H = b.y - a.y;
+    if (W <= 0.0f || H <= 0.0f) return;
+    const ImU32 top = Col(theme::BgLift()), bottom = Col(theme::BgDeep());
+    dl->AddRectFilledMultiColor(a, b, top, top, bottom, bottom);
+    // Soft blue lights on slow, unequal loops (43 to 71 s), so the picture never quite repeats.
+    struct Light {
+        ImVec4 col;
+        float cx, cy;      // home, as a fraction of the area
+        float dx, dy;      // how far it drifts
+        float r;           // radius, as a fraction of the longer side
+        float period, phase, alpha;
+    };
+    const Light lights[] = {
+        {ImVec4(0.239f, 0.482f, 1.000f, 1.0f), 0.86f, 0.02f, 0.10f, 0.09f, 0.62f, 53.0f, 0.0f, 0.24f},   // blue, top right
+        {ImVec4(0.498f, 0.714f, 1.000f, 1.0f), 0.12f, 0.94f, 0.11f, 0.10f, 0.58f, 67.0f, 2.1f, 0.13f},   // sky blue, bottom left
+        {ImVec4(0.239f, 0.482f, 1.000f, 1.0f), 0.52f, 0.58f, 0.18f, 0.14f, 0.42f, 43.0f, 4.0f, 0.06f},   // blue, wandering
+        {ImVec4(0.498f, 0.714f, 1.000f, 1.0f), 0.98f, 0.96f, 0.07f, 0.09f, 0.40f, 71.0f, 1.0f, 0.07f},   // sky blue, bottom right
+    };
+    const float R = std::max(W, H);
+    const float t = static_cast<float>(g_motion);
+    dl->PushClipRect(a, b, true);
+    for (const Light& l : lights) {
+        const float ang = t / l.period * 6.2831853f + l.phase;
+        const ImVec2 c(a.x + (l.cx + l.dx * std::sin(ang)) * W, a.y + (l.cy + l.dy * std::cos(ang * 0.83f + l.phase)) * H);
+        const float r = l.r * R * (1.0f + 0.07f * std::sin(ang * 1.31f));
+        RadialGlow(dl, c, r, Col(Alpha(l.col, l.alpha * strength)), Col(Alpha(l.col, 0.0f)), 48);
+    }
+    dl->PopClipRect();
+}
+
+void GridSparks(ImDrawList* dl, ImVec2 a, ImVec2 b, float cell, ImVec2 glow)
+{
+    if (cell < 4.0f || b.x <= a.x || b.y <= a.y) return;
+    const double t = g_motion;
+    const float W = b.x - a.x, H = b.y - a.y;
+    const float len = cell * 3.0f;
+    const ImVec4 sky = theme::Sky();
+    // As bright as the grid is there: the lines fade with distance from the glow point.
+    const float reach = std::max(W, H) * 0.75f;
+    auto fade = [&](float x, float y) { const float q = std::clamp(1.0f - std::hypot(x - glow.x, y - glow.y) / reach, 0.0f, 1.0f); return q * q; };
+    auto hash = [](uint32_t x) {
+        x ^= x >> 16; x *= 0x7feb352dU; x ^= x >> 15; x *= 0x846ca68bU; x ^= x >> 16;
+        return x;
+    };
+    dl->PushClipRect(a, b, true);
+    for (uint32_t i = 0; i < 6; ++i) {
+        // Each spark runs one lane per cycle, then picks another lane.
+        const double period = 9.0 + 2.3 * i;
+        const double u = t / period + 0.37 * i;
+        const uint32_t cycle = static_cast<uint32_t>(u);
+        const float f = static_cast<float>(u - std::floor(u));
+        const uint32_t h = hash(i * 131u + cycle * 977u + 7u);
+        const bool horizontal = (i % 2u) == 0u;
+        const bool forward = (h & 1u) != 0u;
+        const float span = (horizontal ? W : H) + len * 2.0f;
+        const float lanes = std::max(1.0f, std::floor((horizontal ? H : W) / cell));
+        const float lane = static_cast<float>((h >> 8) % static_cast<uint32_t>(lanes));
+        const float along = (forward ? f : 1.0f - f) * span - len;
+        float k = std::sin(f * 3.1415927f);   // fades in and out over the run
+        ImU32 head = 0;
+        const ImU32 tail = Col(Alpha(sky, 0.0f));
+        if (horizontal) {
+            const float y = std::round(a.y + std::fmod(glow.y - a.y, cell) + lane * cell);
+            const float x = a.x + along;
+            k *= fade(x, y);
+            head = Col(Alpha(sky, 0.5f * k));
+            const float x0 = forward ? x - len : x + len;
+            if (forward) dl->AddRectFilledMultiColor(ImVec2(x0, y), ImVec2(x, y + 1.0f), tail, head, head, tail);
+            else dl->AddRectFilledMultiColor(ImVec2(x, y), ImVec2(x0, y + 1.0f), head, tail, tail, head);
+            dl->AddRectFilled(ImVec2(x - 1.0f, y - 1.0f), ImVec2(x + 2.0f, y + 2.0f), Col(Alpha(sky, 0.85f * k)), 1.0f);
+        } else {
+            const float x = std::round(a.x + std::fmod(glow.x - a.x, cell) + lane * cell);
+            const float y = a.y + along;
+            k *= fade(x, y);
+            head = Col(Alpha(sky, 0.5f * k));
+            const float y0 = forward ? y - len : y + len;
+            if (forward) dl->AddRectFilledMultiColor(ImVec2(x, y0), ImVec2(x + 1.0f, y), tail, tail, head, head);
+            else dl->AddRectFilledMultiColor(ImVec2(x, y), ImVec2(x + 1.0f, y0), head, head, tail, tail);
+            dl->AddRectFilled(ImVec2(x - 1.0f, y - 1.0f), ImVec2(x + 2.0f, y + 2.0f), Col(Alpha(sky, 0.85f * k)), 1.0f);
+        }
+    }
+    dl->PopClipRect();
 }
 
 void PageGrid(ImDrawList* dl, ImVec2 a, ImVec2 b, float cell, ImVec2 glow)
@@ -319,7 +411,7 @@ void PageGrid(ImDrawList* dl, ImVec2 a, ImVec2 b, float cell, ImVec2 glow)
             if (yb <= ya) continue;
             const float k = fade(std::hypot(x - glow.x, (ya + yb) * 0.5f - glow.y));
             if (k <= 0.01f) continue;
-            dl->AddLine(ImVec2(std::round(x) + 0.5f, ya), ImVec2(std::round(x) + 0.5f, yb), Col(Alpha(sky, 0.055f * k)));
+            dl->AddLine(ImVec2(std::round(x) + 0.5f, ya), ImVec2(std::round(x) + 0.5f, yb), Col(Alpha(sky, 0.05f * k)));
         }
     }
     for (float y = y0; y <= b.y; y += cell) {
@@ -329,10 +421,10 @@ void PageGrid(ImDrawList* dl, ImVec2 a, ImVec2 b, float cell, ImVec2 glow)
             if (xb <= xa) continue;
             const float k = fade(std::hypot((xa + xb) * 0.5f - glow.x, y - glow.y));
             if (k <= 0.01f) continue;
-            dl->AddLine(ImVec2(xa, std::round(y) + 0.5f), ImVec2(xb, std::round(y) + 0.5f), Col(Alpha(sky, 0.055f * k)));
+            dl->AddLine(ImVec2(xa, std::round(y) + 0.5f), ImVec2(xb, std::round(y) + 0.5f), Col(Alpha(sky, 0.05f * k)));
             const float kd = fade(std::hypot(x - glow.x, y - glow.y) * 1.6f);
             if (kd > 0.05f && x >= a.x) dl->AddRectFilled(ImVec2(std::round(x) - 0.5f, std::round(y) - 0.5f), ImVec2(std::round(x) + 1.5f, std::round(y) + 1.5f),
-                                                          Col(Alpha(sky, 0.22f * kd)));
+                                                          Col(Alpha(sky, 0.20f * kd)));
         }
     }
 }
@@ -438,8 +530,8 @@ bool BeginCard(const char* id, ImVec2 size)
 {
     ImGuiChildFlags flags = ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding;
     if (size.y == 0.0f) flags |= ImGuiChildFlags_AutoResizeY;
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, Alpha(theme::Surface(), 0.68f));
-    ImGui::PushStyleColor(ImGuiCol_Border, Alpha(theme::Sky(), 0.10f));
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, Alpha(theme::Surface(), 0.94f));
+    ImGui::PushStyleColor(ImGuiCol_Border, Alpha(kWhite, 0.09f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(Pad(), Pad()));
     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, RadiusCard());
     ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 1.0f);
@@ -447,8 +539,12 @@ bool BeginCard(const char* id, ImVec2 size)
     ImGui::PopStyleVar(3);
     ImGui::PopStyleColor(2);
     if (open) {
+        // Glass: a little light in the upper part of the pane, and a lit top edge.
         ImGuiWindow* win = ImGui::GetCurrentWindow();
-        GlassSheen(win->DrawList, win->Pos, ImVec2(win->Pos.x + win->Size.x, win->Pos.y + win->Size.y), RadiusCard());
+        const ImVec2 wa = win->Pos, wb(win->Pos.x + win->Size.x, win->Pos.y + win->Size.y);
+        GradientRect(win->DrawList, ImVec2(wa.x + 1, wa.y + 1), ImVec2(wb.x - 1, wb.y - 1), RadiusCard() - 1.0f, Col(Alpha(kWhite, 0.03f)),
+                     Col(Alpha(kWhite, 0.0f)), true);
+        GlassSheen(win->DrawList, wa, wb, RadiusCard());
     }
     return open;
 }
@@ -490,7 +586,7 @@ float BadgeAt(ImDrawList* dl, ImVec2 pos, const char* text, ImVec4 color)
 void BrandMarkAt(ImDrawList* dl, ImVec2 p, float size)
 {
     const float r = Radius();
-    dl->AddRectFilled(p, ImVec2(p.x + size, p.y + size), Col(theme::Accent()), r);
+    dl->AddRectFilled(p, ImVec2(p.x + size, p.y + size), Col(theme::AccentFill()), r);
     const ImVec2 c(p.x + size * 0.5f, p.y + size * 0.5f);
     const float rr = size * 0.20f, d = size * 0.11f, th = std::max(1.5f, size * 0.07f);
     const ImU32 ink = Col(theme::AccentInk());
@@ -679,6 +775,17 @@ bool Button(const char* label, ButtonKind kind, ImVec2 size)
     }
     int colors = 0;
     PushButtonColors(kind, colors);
+    if (kind == ButtonKind::Primary) {
+        // The accent fill, with a slight run of tone. It is drawn here, under ImGui's (transparent) one;
+        // hover comes from the last frame, which is soon enough for a colour.
+        const ImGuiID id = ImGui::GetID(label);
+        const ImGuiContext& g = *ImGui::GetCurrentContext();
+        const bool active = g.ActiveId == id, hovered = g.HoveredIdPreviousFrame == id;
+        const ImVec4 c0 = active ? theme::AccentPressed() : hovered ? theme::AccentHover() : theme::AccentFill();
+        const ImVec4 c1 = active ? theme::AccentPressed() : hovered ? Mix(theme::Accent2(), kWhite, 0.10f) : theme::Accent2();
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        GradientRect(ImGui::GetWindowDrawList(), p, ImVec2(p.x + size.x, p.y + size.y), ImGui::GetStyle().FrameRounding, Col(c0), Col(c1));
+    }
     const bool bold = kind == ButtonKind::Primary || kind == ButtonKind::Soft;
     if (bold) ImGui::PushFont(theme::F().bodyBold);
     const bool r = ImGui::Button(label, size);
@@ -739,7 +846,7 @@ bool Toggle(const char* id, bool on)
     const ImVec2 tq(tp.x + trackW, tp.y + trackH);
     // Off: an inset groove. On: the accent fills it.
     ImVec4 offTrack = theme::Inset();
-    ImVec4 onTrack = hovered ? theme::AccentHover() : theme::Accent();
+    ImVec4 onTrack = hovered ? theme::AccentHover() : theme::AccentFill();
     if (hovered) offTrack = Mix(offTrack, kWhite, 0.04f);
     dl->AddRectFilled(tp, tq, Col(Mix(offTrack, onTrack, e)), trackH * 0.5f);
     if (e < 1.0f) {
@@ -867,15 +974,15 @@ bool SliderBar(const char* id, double* v, double min, double max, double step, f
     InsetField(dl, bb.Min, bb.Max, r);
     // The filled part ends under the handle's middle.
     if (hx > bb.Min.x + Px(2)) {
-        const ImVec4 fill = hovered || held ? theme::AccentHover() : theme::Accent();
-        dl->AddRectFilled(ImVec2(bb.Min.x + Px(2), bb.Min.y + Px(2)), ImVec2(hx, bb.Max.y - Px(2)), Col(Alpha(fill, 0.85f)), r - Px(1),
+        const ImVec4 fill = hovered || held ? theme::AccentHover() : theme::AccentFill();
+        dl->AddRectFilled(ImVec2(bb.Min.x + Px(2), bb.Min.y + Px(2)), ImVec2(hx, bb.Max.y - Px(2)), Col(fill), r - Px(1),
                           ImDrawFlags_RoundCornersLeft);
     }
     const ImVec2 ha(std::round(hx - handleW * 0.5f), bb.Min.y + Px(4)), hb(ha.x + handleW, bb.Max.y - Px(4));
     dl->AddRectFilled(ImVec2(ha.x + S(1), ha.y + S(1.5f)), ImVec2(hb.x + S(1), hb.y + S(1.5f)), Col(Alpha(kShadowDark, 0.40f)), RadiusSm());
     dl->AddRectFilled(ha, hb, Col(held ? theme::Text() : kWhite), RadiusSm());
     const float gx = std::round((ha.x + hb.x) * 0.5f), gy = std::round((ha.y + hb.y) * 0.5f);
-    const ImU32 grip = Col(Alpha(theme::AccentInk(), 0.45f));
+    const ImU32 grip = Col(Alpha(theme::AccentFill(), 0.60f));
     dl->AddLine(ImVec2(gx - Px(2), gy - Px(5)), ImVec2(gx - Px(2), gy + Px(5)), grip, 1.0f);
     dl->AddLine(ImVec2(gx + Px(2), gy - Px(5)), ImVec2(gx + Px(2), gy + Px(5)), grip, 1.0f);
     ImGui::RenderNavCursor(bb, tid);
@@ -916,7 +1023,7 @@ bool OnOff(const char* id, bool on)
     const float tw = half - inset;
     const ImVec2 ta(std::round(pos.x + inset + e * (wdt - inset * 2.0f - tw)), pos.y + inset), tb(ta.x + tw, pos.y + h - inset);
     const ImVec4 offThumb = Mix(theme::Surface2(), kWhite, hovered && !on ? 0.10f : 0.06f);
-    const ImVec4 onThumb = hovered && on ? theme::AccentHover() : theme::Accent();
+    const ImVec4 onThumb = hovered && on ? theme::AccentHover() : theme::AccentFill();
     const ImVec4 thumb = Mix(offThumb, onThumb, e);
     dl->AddRectFilled(ImVec2(ta.x, ta.y + S(1)), ImVec2(tb.x, tb.y + S(1)), Col(Alpha(kShadowDark, 0.35f)), r - inset);
     dl->AddRectFilled(ta, tb, Col(thumb), r - inset);

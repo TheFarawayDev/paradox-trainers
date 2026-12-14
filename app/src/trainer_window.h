@@ -92,6 +92,7 @@ public:
     std::string harnessPress(const std::string& cheatId);
     std::string harnessSet(const std::string& cheatId, const std::string& number);
     void harnessShowSignatures() { showSignaturesPopup_ = true; }
+    void harnessShowPresets() { showPresetsPopup_ = true; }
     void harnessCapture(const std::string& cheatId);
 
 private:
@@ -127,6 +128,7 @@ private:
     void drawSideCards(float width);
     void drawFooter(float width, float height);
     void drawSignaturesPopup();
+    void drawPresetsPopup();
     void drawWarningDialog();
 
     // Commands (with warnings and error reporting).
@@ -142,6 +144,9 @@ private:
     // follows the switches (also those turned with hotkeys).
     void setRememberCheats(bool on);
     void syncRemember();
+    // Presets: named sets of switches, kept with the game's settings.
+    std::vector<std::string> switchesOn() const;
+    void applyPreset(const CheatPreset& preset);
 
     const CheatState* cheatState(size_t cheatIndex) const;
     const ValueState* valueState(const std::string& name) const;
@@ -165,6 +170,8 @@ private:
     std::string captureMessage_;
     bool captureArmed_ = false;            // the click that started the capture has been released
     bool showSignaturesPopup_ = false;
+    bool showPresetsPopup_ = false;
+    char presetName_[64] = {};
     Pending pending_;
     bool openWarning_ = false;
     HeroChrome chrome_;

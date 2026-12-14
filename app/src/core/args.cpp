@@ -57,9 +57,10 @@ const char* usageText()
            "                [--steam-root <dir>] [--epic-file <file>] [--gog-file <file>]\n"
            "Render harness: --screenshot <out.png> [--size WxH] [--scale <s>] [--frames <n>]\n"
            "                [--delay <ms>] [--mouse X,Y] [--toggle <id>] [--press <id>]\n"
-           "                [--set <id>=<number>] [--show signatures] [--capture <id> [--key <keys>]]\n"
+           "                [--set <id>=<number>] [--show signatures|presets] [--capture <id> [--key <keys>]]\n"
            "                [--hotkeys] [--page library|updates|help|settings|credits|game:<id>] [--search <text>]\n"
            "                [--processes <a.exe,b.exe>] [--ask <question>] [--splash <seconds>]\n"
+           "                [--plugin-state waiting|loaded|failed]\n"
            "Window: [--no-splash] skips the startup animation once. [--minimized] starts minimized.\n";
 }
 
@@ -125,6 +126,11 @@ AppArgs parseArgs(const std::vector<std::wstring>& args)
             }
         } else if (arg == L"--ask") {
             if (next(v)) a.ask = narrow(v);
+        } else if (arg == L"--plugin-state") {
+            if (next(v)) {
+                a.pluginState = narrow(v);
+                if (a.pluginState != "waiting" && a.pluginState != "loaded" && a.pluginState != "failed") fail("--plugin-state knows: waiting, loaded, failed");
+            }
         } else if (arg == L"--splash") {
             if (next(v)) {
                 double t = 0;
@@ -178,7 +184,7 @@ AppArgs parseArgs(const std::vector<std::wstring>& args)
             }
         } else if (arg == L"--show") {
             if (next(v)) {
-                if (v != L"signatures") fail("--show knows: signatures");
+                if (v != L"signatures" && v != L"presets") fail("--show knows: signatures, presets");
                 a.show = narrow(v);
             }
         } else if (arg == L"--capture") {

@@ -25,6 +25,11 @@ object: `status`, `hidden`, `summary`, `stores`) and from `catalog_extra.json`, 
 trainers that have no cheat file yet (Supreme Ruler 2030 keeps its own launcher until M5). The
 build copies this folder next to Paradox.exe (`bin\<config>\games`).
 
+An entry of `catalog_extra.json` may also carry `"plugin": {"file": "games/<id>/<name>.dll",
+"menu_key": "Insert"}` for a trainer that is a DLL with its own menu inside the game. With it and
+`"status": "ready"`, the app starts the game and loads that DLL. Nothing in the real catalog uses
+this yet; it has only been run against the test target.
+
 `supremeruler2030/` (the Supreme Ruler 2030 trainer) moves into `games/supremeruler2030/` at
 milestone M5 of the [platform plan](../docs/platform/PLAN.md). Until then it stays at the
 repository root and keeps building with its own `build.ps1`.

@@ -1,7 +1,8 @@
 # Paradox.exe: the game library and trainer window (milestones M3 and M4 of docs/platform/PLAN.md).
 #   paradox_app_core  window-independent logic: menu model, settings (hotkey ini), command line,
 #                     hotkey capture, the catalog, game detection (Steam VDF, Epic, GOG, manual)
-#                     and the library model, running-game matching and the helper (answers and the
+#                     and the library model, running-game matching, the in-game trainer launcher
+#                     (plugin) and the helper (answers and the
 #                     setup check); unit-tested by app/tests without a window
 #   Paradox           Win32 + D3D11 + Dear ImGui exe (static CRT), with an offscreen render harness
 #                     (--screenshot) used by app/tools/screenshots.ps1 and the app_render test
@@ -21,6 +22,7 @@ add_library(paradox_app_core STATIC
     src/core/detect.cpp src/core/detect.h
     src/core/library.cpp src/core/library.h
     src/core/running.cpp src/core/running.h
+    src/core/plugin.cpp src/core/plugin.h
     src/core/helper.cpp src/core/helper.h)
 target_include_directories(paradox_app_core PUBLIC "${PARADOX_APP_DIR}")
 target_compile_definitions(paradox_app_core PRIVATE ${PARADOX_DEFINES})

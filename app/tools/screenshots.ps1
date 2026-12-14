@@ -221,6 +221,17 @@ try {
         Write-Host "  x remember cheats: unexpected ini:`n$remIni" -ForegroundColor Red
         $failures++
     }
+    # Presets: two saved sets of switches, shown in the Presets popup of the attached trainer.
+    $PreSettings = Join-Path $OutDir 'preset-settings'
+    Remove-Item $PreSettings -Recurse -Force -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Force (Join-Path $PreSettings 'games') | Out-Null
+    Set-Content -Path (Join-Path $PreSettings 'games\test-target.ini') -Encoding ascii -Value "[presets]`r`n1 = Easy start | freeze_gold, freeze_treasury`r`n2 = All off |`r`n"
+    Shot 'game-presets-1280x800' (@('--size', '1280x800', '--show', 'presets') + $ttArgs) $PreSettings
+    Shot 'game-presets-800x560' (@('--size', '800x560', '--show', 'presets') + $ttArgs) $PreSettings
+    # An in-game trainer's page in the fixture library (fixed states; no process is opened).
+    Shot 'plugin-waiting-1280x800' (@('--size', '1280x800', '--delay', '0', '--page', 'game:supremeruler2030', '--plugin-state', 'waiting') + $LibArgs) $LibSettings
+    Shot 'plugin-loaded-1280x800' (@('--size', '1280x800', '--delay', '0', '--page', 'game:supremeruler2030', '--processes', 'SupremeRuler2030.exe', '--plugin-state', 'loaded') + $LibArgs) $LibSettings
+    Shot 'plugin-failed-800x560' (@('--size', '800x560', '--delay', '0', '--page', 'game:supremeruler2030', '--processes', 'SupremeRuler2030.exe', '--plugin-state', 'failed') + $LibArgs) $LibSettings
     # Running games (a made-up process list; the harness never reads the real one), the Help page
     # about the attached test target, and the startup animation at three moments.
     Shot 'library-running-1280x800' (@('--size', '1280x800', '--delay', '0', '--processes', 'StarfallColony.exe,QuietOrbit.exe') + $LibArgs) $LibSettings

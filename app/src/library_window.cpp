@@ -404,30 +404,28 @@ void LibraryWindow::drawBackdrop(ImDrawList* dl, const LibraryGame& g, ImVec2 a,
         const float f = std::min(1.0f, imgAspect / bandAspect);
         const float v0 = 0.08f, v1 = std::min(1.0f, v0 + f);
         const float hx = 0.5f / static_cast<float>(t->width);
-        dl->AddImage(t->id, a, fb, ImVec2(hx, v0), ImVec2(1 - hx, v1), w::Col(w::Alpha(kWhite, 0.92f)));
+        const int iv = dl->VtxBuffer.Size;
+        dl->AddImage(t->id, a, fb, ImVec2(hx, v0), ImVec2(1 - hx, v1), w::Col(w::Alpha(kWhite, 0.85f)));
+        // The lower vertices go transparent: the art melts into the window's backdrop.
+        for (int i = iv; i < dl->VtxBuffer.Size; ++i)
+            if (dl->VtxBuffer[i].pos.y > a.y + artH * 0.5f) dl->VtxBuffer[i].col &= ~IM_COL32_A_MASK;
     } else {
         // No cover: the game's hue, as on its placeholder cover.
         const float hue = HueOf(g.entry.id);
-        const int v0 = dl->VtxBuffer.Size;
-        dl->AddRectFilled(a, fb, IM_COL32_WHITE);
-        ImGui::ShadeVertsLinearColorGradientKeepAlpha(dl, v0, dl->VtxBuffer.Size, a, ImVec2(fb.x, fb.y), w::Col(Hsl(hue, 0.45f, 0.32f)),
-                                                      w::Col(Hsl(hue, 0.35f, 0.12f)));
+        w::GradientRect(dl, a, fb, 0.0f, w::Col(w::Alpha(Hsl(hue, 0.55f, 0.42f), 0.55f)), w::Col(w::Alpha(Hsl(hue, 0.55f, 0.30f), 0.0f)), true);
     }
-    // Navy veil: light at the top right, heavier on the left (behind the title), full at the bottom.
-    const ImU32 clear = w::Col(w::Alpha(th::Bg(), 0.12f)), left = w::Col(w::Alpha(th::Bg(), 0.55f));
-    dl->AddRectFilledMultiColor(a, fb, left, clear, clear, left);
-    const float mid = std::round(a.y + artH * 0.30f);
-    const ImU32 bgMid = w::Col(w::Alpha(th::Bg(), 0.25f)), bgEnd = w::Col(th::Bg());
-    dl->AddRectFilledMultiColor(ImVec2(a.x, mid), fb, w::Col(w::Alpha(th::Bg(), 0.0f)), w::Col(w::Alpha(th::Bg(), 0.0f)), bgEnd, bgEnd);
-    (void)bgMid;
-    if (fb.y < b.y) dl->AddRectFilled(ImVec2(a.x, fb.y), b, bgEnd);
+    // Veil behind the title: heavier on the left, gone at the bottom, where the backdrop takes over.
+    const ImU32 none = w::Col(w::Alpha(th::Bg(), 0.0f));
+    dl->AddRectFilledMultiColor(a, fb, w::Col(w::Alpha(th::Bg(), 0.50f)), w::Col(w::Alpha(th::Bg(), 0.10f)), none, none);
     w::PageGrid(dl, a, b, w::Px(32), ImVec2(b.x - w::Px(160), a.y));
+    w::GridSparks(dl, a, b, w::Px(32), ImVec2(b.x - w::Px(160), a.y));
 }
 
 // ============================================================================ frame
 void LibraryWindow::draw()
 {
     updateRunning();
+    pollPlugin();
     bumpNotice();
     // Actions the trainer's header asked for on the last frame.
     if (const std::string a = trainer_.takeHeroAction(); !a.empty()) {
@@ -471,11 +469,16 @@ void LibraryWindow::draw()
     const float titleH = w::Px(56), footerH = w::Px(32);
     const float sideW = W >= w::Px(1000) ? w::Px(232) : w::Px(64);
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    w::BackdropWash(dl, vp->Pos, ImVec2(vp->Pos.x + W, vp->Pos.y + w::Px(360)));
+    w::Backdrop(dl, vp->Pos, ImVec2(vp->Pos.x + W, vp->Pos.y + H));
 
-    // The grid under every page (the game page draws it over its art), glowing from the top right.
-    w::PageGrid(dl, ImVec2(vp->Pos.x + sideW, vp->Pos.y + titleH), ImVec2(vp->Pos.x + W, vp->Pos.y + H - footerH), w::Px(32),
-                ImVec2(vp->Pos.x + W - w::Px(160), vp->Pos.y + titleH));
+    // The grid under every page (the game page draws it over its art), glowing from the top right,
+    // with a few small lights running along its lines.
+    {
+        const ImVec2 ga(vp->Pos.x + sideW, vp->Pos.y + titleH), gb(vp->Pos.x + W, vp->Pos.y + H - footerH);
+        const ImVec2 glow(vp->Pos.x + W - w::Px(160), vp->Pos.y + titleH);
+        w::PageGrid(dl, ga, gb, w::Px(32), glow);
+        w::GridSparks(dl, ga, gb, w::Px(32), glow);
+    }
     drawSidebar(0, titleH, sideW, H - titleH - footerH);
     const float mainW = W - sideW, mainH = std::max(1.0f, H - titleH - footerH);
     // A short fade and rise when the page changes (not in the render harness, which shoots the
@@ -642,8 +645,8 @@ void LibraryWindow::drawSidebar(float x, float y, float sw, float sh)
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 o = ImGui::GetWindowPos();
     const ImVec2 a(o.x + x, o.y + y), b(o.x + x + sw, o.y + y + sh);
-    dl->AddRectFilled(a, b, w::Col(w::Alpha(th::Surface(), 0.45f)));
-    dl->AddLine(ImVec2(b.x - 0.5f, a.y), ImVec2(b.x - 0.5f, b.y), w::Col(w::Alpha(kWhite, 0.06f)));
+    dl->AddRectFilled(a, b, w::Col(w::Alpha(th::BgDeep(), 0.45f)));
+    dl->AddLine(ImVec2(b.x - 0.5f, a.y), ImVec2(b.x - 0.5f, b.y), w::Col(w::Alpha(kWhite, 0.10f)));
     const bool wide = sw > w::Px(100);
     const float pad = wide ? w::Px(16) : w::Px(12);
     struct Item {
@@ -675,9 +678,10 @@ void LibraryWindow::drawSidebar(float x, float y, float sw, float sh)
         }
         if (on) {
             w::RaisedShadow(dl, ia, ib, w::Radius(), 0.5f);
-            dl->AddRectFilled(ia, ib, w::Col(hov ? th::AccentHover() : th::Accent()), w::Radius());
+            w::GradientRect(dl, ia, ib, w::Radius(), w::Col(hov ? th::AccentHover() : th::AccentFill()), w::Col(th::Accent2()));
+            dl->AddRect(ia, ib, w::Col(w::Alpha(kWhite, 0.14f)), w::Radius());
         } else if (hov) {
-            dl->AddRectFilled(ia, ib, w::Col(w::Alpha(th::Surface2(), 0.8f)), w::Radius());
+            dl->AddRectFilled(ia, ib, w::Col(w::Alpha(kWhite, 0.08f)), w::Radius());
         }
         const ImVec4 ink = on ? th::AccentInk() : (hov ? th::Text() : th::TextMuted());
         const float icon = w::Px(16);
@@ -714,8 +718,8 @@ void LibraryWindow::drawFooter(float width, float height)
     }
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 o = ImGui::GetCursorScreenPos();
-    dl->AddRectFilled(o, ImVec2(o.x + width, o.y + height), w::Col(th::Bg()));
-    dl->AddLine(ImVec2(o.x, o.y + 0.5f), ImVec2(o.x + width, o.y + 0.5f), w::Col(th::Border()));
+    dl->AddRectFilled(o, ImVec2(o.x + width, o.y + height), w::Col(w::Alpha(th::BgDeep(), 0.62f)));
+    dl->AddLine(ImVec2(o.x, o.y + 0.5f), ImVec2(o.x + width, o.y + 0.5f), w::Col(w::Alpha(kWhite, 0.10f)));
     ImFont* sf = th::F().smallText;
     const float spx = SmallPx();
     const float ty = std::floor(o.y + (height - spx) * 0.5f);
@@ -778,7 +782,7 @@ void LibraryWindow::drawLibrary(float mw, float mh)
     for (const LibraryGame& g : games_) {
         if (!g.installed) continue;
         ++installed;
-        if (g.hasTrainer() || (g.inCatalog && g.entry.status == TrainerStatus::Legacy)) ++withTrainer;
+        if (g.usable() || (g.inCatalog && g.entry.status == TrainerStatus::Legacy)) ++withTrainer;
     }
     std::string sub;
     if (!catalogError_.empty()) sub = "The catalog could not be loaded: " + catalogError_;
@@ -884,7 +888,7 @@ void LibraryWindow::drawLibrary(float mw, float mh)
 const LibraryGame* LibraryWindow::featuredGame(bool dev) const
 {
     auto usable = [&](const LibraryGame& g) {
-        return ownedInLibrary(g, dev) && g.inCatalog && (g.hasTrainer() || g.entry.status == TrainerStatus::Legacy);
+        return ownedInLibrary(g, dev) && g.inCatalog && (g.usable() || g.entry.status == TrainerStatus::Legacy);
     };
     for (const RunningGame& r : running_)
         if (const LibraryGame* g = gameById(r.gameId); g && usable(*g)) return g;
@@ -915,13 +919,13 @@ void LibraryWindow::drawFeatured(const LibraryGame& g, float cw)
         const float hue = HueOf(g.entry.id);
         w::GradientRect(dl, a, b, r, w::Col(Hsl(hue, 0.42f, 0.30f)), w::Col(Hsl(hue, 0.40f, 0.14f)));
     }
-    // Veil: navy, heavy behind the text on the left, lighter to the right; then the grid and glass edge.
-    w::GradientRect(dl, a, b, r, w::Col(w::Alpha(th::Bg(), 0.90f)), w::Col(w::Alpha(th::Bg(), 0.42f)));
-    w::GradientRect(dl, a, b, r, w::Col(w::Alpha(th::Bg(), 0.0f)), w::Col(w::Alpha(th::Bg(), 0.35f)), true);
+    // Veil: the card colour, heavy behind the text on the left, lighter to the right; then the grid and edge.
+    w::GradientRect(dl, a, b, r, w::Col(w::Alpha(th::Surface(), 0.90f)), w::Col(w::Alpha(th::Surface(), 0.42f)));
+    w::GradientRect(dl, a, b, r, w::Col(w::Alpha(th::Surface(), 0.0f)), w::Col(w::Alpha(th::Surface(), 0.20f)), true);
     dl->PushClipRect(ImVec2(a.x + r, a.y + 1), ImVec2(b.x - r, b.y - 1), true);
     w::PageGrid(dl, a, b, w::Px(24), ImVec2(b.x - w::Px(80), a.y));
     dl->PopClipRect();
-    dl->AddRect(a, b, w::Col(w::Alpha(th::Sky(), 0.14f)), r);
+    dl->AddRect(a, b, w::Col(w::Alpha(kWhite, 0.10f)), r);
     w::GlassSheen(dl, a, b, r);
 
     // Cover.
@@ -945,10 +949,14 @@ void LibraryWindow::drawFeatured(const LibraryGame& g, float cw)
     const RunningGame* run = findRunning(running_, g.entry.id);
     const bool mine = trainer_.hasFile() && trainerGameId_ == g.entry.id;
     const bool attached = mine && trainer_.engineStatus().state == EngineState::Attached;
+    const bool plug = g.isPlugin();
+    const PluginView pv = plug ? pluginView(g) : PluginView{};
     std::string eyebrow;
     ImVec4 eyeCol = th::TextMuted();
     if (attached) eyebrow = "Running, trainer attached", eyeCol = th::Good();
-    else if (run) eyebrow = "Running now", eyeCol = th::Good();
+    else if (plug && pv.state == PluginView::State::Loaded) eyebrow = "Running, trainer loaded", eyeCol = th::Good();
+    else if (plug && pv.state == PluginView::State::Busy) eyebrow = pv.line, eyeCol = th::Accent();
+    else if (run) eyebrow = plug ? "Running without its trainer" : "Running now", eyeCol = th::Good();
     else if (g.entry.status == TrainerStatus::Legacy) eyebrow = "Trainer with its own launcher";
     else if (g.entry.status == TrainerStatus::Beta) eyebrow = "Beta trainer";
     else eyebrow = "Trainer ready";
@@ -988,9 +996,17 @@ void LibraryWindow::drawFeatured(const LibraryGame& g, float cw)
     ImGui::SetCursorScreenPos(ImVec2(tx, btnY));
     ImGui::PushID("##featured");
     const char* label = attached || mine ? "Show trainer" : (g.entry.status == TrainerStatus::Legacy ? "How to use it" : "Open trainer");
-    if (w::Button(label, w::ButtonKind::Primary)) openGame(g.entry.id);
+    bool loadNow = false;   // an in-game trainer: the button starts the load, then shows its page
+    if (plug) {
+        loadNow = pv.state == PluginView::State::Idle || pv.state == PluginView::State::Failed;
+        label = pv.state == PluginView::State::Busy ? "Show progress" : (pv.state == PluginView::State::Loaded || !loadNow ? "Trainer page" : (run ? "Load trainer" : "Play with trainer"));
+    }
+    if (w::Button(label, w::ButtonKind::Primary)) {
+        if (loadNow) startPlugin(g);
+        openGame(g.entry.id);
+    }
     // Play only where the trainer runs in Paradox: a legacy trainer's own launcher starts the game.
-    if (!run && g.entry.status != TrainerStatus::Legacy && launchTarget(g).kind != LaunchTarget::Kind::None) {
+    if (!run && !plug && g.entry.status != TrainerStatus::Legacy && launchTarget(g).kind != LaunchTarget::Kind::None) {
         ImGui::SameLine(0.0f, w::GapSm());
         if (w::ButtonIcon("##featured_play", w::Icon::Play, "Play", w::ButtonKind::Secondary)) play(g);
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) w::Tooltip(("Start " + g.entry.name + " through " + launchTarget(g).description + ".").c_str());
@@ -1170,6 +1186,215 @@ void LibraryWindow::drawAddTile(ImVec2 p, float cw, float h, size_t slot)
     if (clicked) addGameRequested_ = true;
 }
 
+// ============================================================================ in-game trainers
+namespace {
+
+std::string MenuKey(const LibraryGame& g) { return g.entry.pluginKey.empty() ? std::string("Insert") : g.entry.pluginKey; }
+
+}  // namespace
+
+LibraryWindow::PluginView LibraryWindow::pluginView(const LibraryGame& g)
+{
+    PluginView v;
+    const RunningGame* run = findRunning(running_, g.entry.id);
+    v.running = run != nullptr;
+    const std::string loadedLine = "The trainer is loaded. Press " + MenuKey(g) + " in the game to open its menu.";
+    if (!g.hasPlugin()) {
+        v.state = PluginView::State::Missing;
+        v.line = "The trainer's file is not in this copy of Paradox.";
+        v.hint = "Get a fresh copy of Paradox to use this trainer.";
+        return v;
+    }
+    if (opt_.harness) {
+        // Fixed states for screenshots; the harness never opens a process.
+        if (opt_.pluginState == "waiting") {
+            v.state = PluginView::State::Busy;
+            v.step = PluginStep::WaitingForGame;
+            v.line = "Waiting for the game window... 12 s";
+        } else if (opt_.pluginState == "loaded") {
+            v.state = PluginView::State::Loaded;
+            v.step = PluginStep::Loaded;
+            v.line = loadedLine;
+        } else if (opt_.pluginState == "failed") {
+            v.state = PluginView::State::Failed;
+            v.step = PluginStep::Failed;
+            v.line = "Could not load the trainer into the game: cannot open the game process: Access is denied (5)";
+            v.hint = "The game runs with more rights than Paradox. Start the game normally (not as administrator), or run Paradox as administrator.";
+        }
+    } else {
+        if (plugin_.gameId() == g.entry.id) {
+            const PluginStatus st = plugin_.status();
+            switch (st.step) {
+            case PluginStep::StartingGame:
+            case PluginStep::WaitingForGame:
+            case PluginStep::Settling:
+            case PluginStep::Loading:
+                v.state = PluginView::State::Busy;
+                v.step = st.step;
+                v.line = st.message;
+                break;
+            case PluginStep::Loaded:
+                if (run && run->pid == st.pid) {
+                    v.state = PluginView::State::Loaded;
+                    v.step = st.step;
+                    v.line = loadedLine;
+                }
+                break;
+            case PluginStep::Failed:
+                v.state = PluginView::State::Failed;
+                v.step = st.step;
+                v.line = st.message;
+                v.hint = st.hint;
+                break;
+            case PluginStep::Cancelled:
+                v.line = st.message;
+                break;
+            case PluginStep::Idle: break;
+            }
+        }
+        if (v.state == PluginView::State::Idle && run && platform_.pluginLoaded) {
+            // Loaded earlier (before Paradox started, or by an older launcher)? Ask now and then.
+            const double now = ImGui::GetTime();
+            if (pluginSeenGame_ != g.entry.id || pluginSeenPid_ != run->pid || now - pluginSeenAt_ > 5.0) {
+                pluginSeenGame_ = g.entry.id;
+                pluginSeenPid_ = run->pid;
+                pluginSeenAt_ = now;
+                pluginSeenLoaded_ = platform_.pluginLoaded(run->pid, g.pluginDll);
+            }
+            if (pluginSeenLoaded_) {
+                v.state = PluginView::State::Loaded;
+                v.step = PluginStep::Loaded;
+                v.line = loadedLine;
+            }
+        }
+    }
+    if (v.line.empty())
+        v.line = run ? g.entry.name + " is running without the trainer." : (g.installed ? "Ready. The game is not running." : "The game is not installed on this PC.");
+    return v;
+}
+
+void LibraryWindow::startPlugin(const LibraryGame& g)
+{
+    if (!g.hasPlugin() || plugin_.busy()) return;
+    if (opt_.harness || !platform_.pluginOps) {
+        toast("The render harness does not start games.");
+        return;
+    }
+    const LaunchTarget t = launchTarget(g);
+    PluginRequest req;
+    req.exeName = g.entry.process;
+    req.dll = g.pluginDll;
+    req.gameName = g.entry.name;
+    req.mayStartGame = t.kind != LaunchTarget::Kind::None;
+    auto launch = platform_.launch;
+    plugin_.reset();
+    pluginStepSeen_ = PluginStep::StartingGame;
+    pluginSeenAt_ = -1e9;
+    plugin_.start(g.entry.id, std::move(req), platform_.pluginOps([launch, t]() -> std::string {
+        return launch ? launch(t) : std::string("this copy of Paradox cannot start games");
+    }));
+}
+
+// Says so once when a load ends.
+void LibraryWindow::pollPlugin()
+{
+    if (plugin_.gameId().empty()) return;
+    const PluginStatus st = plugin_.status();
+    if (st.step == pluginStepSeen_) return;
+    pluginStepSeen_ = st.step;
+    const LibraryGame* g = gameById(plugin_.gameId());
+    if (st.step == PluginStep::Loaded && g) {
+        toast((st.alreadyLoaded ? "The trainer was already loaded. Press " : "Trainer loaded. Press ") + MenuKey(*g) + " in " + g->entry.name + " to open its menu.", 8.0);
+        pluginSeenAt_ = -1e9;
+    } else if (st.step == PluginStep::Failed) {
+        toast(st.message, 8.0);
+    }
+}
+
+void LibraryWindow::drawPluginCard(const LibraryGame& g, const PluginView& v)
+{
+    using State = PluginView::State;
+    w::CardHeader("In-game trainer", v.state == State::Loaded ? "Loaded" : (v.state == State::Busy ? "Working" : nullptr));
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float iw = ImGui::GetContentRegionAvail().x;
+
+    // Status: a dot, one line, and advice when something went wrong.
+    {
+        const ImVec4 tone = v.state == State::Loaded ? th::Good()
+                            : (v.state == State::Failed || v.state == State::Missing ? th::Warn() : (v.state == State::Busy ? th::Accent() : th::TextDim()));
+        const ImVec2 sp = ImGui::GetCursorScreenPos();
+        ImFont* bf = th::F().body;
+        const float textX = w::Px(20);
+        const float h = std::max(w::Px(22), WrappedH(bf, v.line, iw - textX));
+        dl->AddRectFilled(sp, ImVec2(sp.x + iw, sp.y + h + w::Px(20)), w::Col(w::Alpha(th::Inset(), 0.50f)), w::Radius());
+        dl->AddRect(sp, ImVec2(sp.x + iw, sp.y + h + w::Px(20)), w::Col(w::Alpha(tone, 0.30f)), w::Radius());
+        w::StatusDot(dl, ImVec2(sp.x + w::Px(16), sp.y + w::Px(10) + w::Px(11)), tone, 4.0f);
+        DrawWrapped(dl, bf, ImVec2(sp.x + w::Px(12) + textX, sp.y + w::Px(10) + w::Px(1)), th::Text(), v.line, iw - textX - w::Px(24));
+        if (v.state == State::Busy) {
+            // A light running along the bottom edge while it works (still in the harness).
+            const float t = opt_.harness ? 0.35f : static_cast<float>(std::fmod(ImGui::GetTime() * 0.6, 1.0));
+            const float bw = iw * 0.28f, bx = sp.x + (iw + bw) * t - bw;
+            const float y = sp.y + h + w::Px(20) - w::Px(2);
+            dl->PushClipRect(ImVec2(sp.x + w::Radius(), y), ImVec2(sp.x + iw - w::Radius(), y + w::Px(2)), true);
+            w::GradientRect(dl, ImVec2(bx, y), ImVec2(bx + bw * 0.5f, y + w::Px(2)), 0.0f, w::Col(w::Alpha(th::Accent(), 0.0f)), w::Col(th::Accent()), true);
+            w::GradientRect(dl, ImVec2(bx + bw * 0.5f, y), ImVec2(bx + bw, y + w::Px(2)), 0.0f, w::Col(th::Accent()), w::Col(w::Alpha(th::Accent(), 0.0f)), true);
+            dl->PopClipRect();
+        }
+        ImGui::Dummy(ImVec2(iw, h + w::Px(20)));
+        if (!v.hint.empty()) {
+            ImGui::Dummy(ImVec2(0, w::Px(8)));
+            Paragraph(v.hint, th::TextMuted());
+        }
+    }
+    ImGui::Dummy(ImVec2(0, w::Px(16)));
+
+    // The three steps, ticked off as the load goes.
+    const std::string store = g.installed ? std::string(installSourceName(g.source)) : std::string("its store");
+    const std::string steps[] = {
+        "Press Play with trainer. Paradox starts " + g.entry.name + " through " + store + " and waits for its window.",
+        "The trainer loads into the game by itself. If the game is already running, press Load trainer instead.",
+        "In the game, press " + MenuKey(g) + " to show or hide the trainer menu.",
+    };
+    int done = 0, active = -1;   // steps finished, and the one in progress
+    if (v.state == State::Busy) {
+        done = v.step == PluginStep::Loading ? 1 : 0;
+        active = done;
+    } else if (v.state == State::Loaded) {
+        done = 2;
+        active = 2;
+    }
+    for (int i = 0; i < 3; ++i) {
+        const ImVec2 sp = ImGui::GetCursorScreenPos();
+        const float numW = w::Px(32);
+        const ImVec2 c(sp.x + w::Px(11), sp.y + w::Px(11));
+        ImFont* sf = th::F().smallText;
+        if (i < done) {
+            dl->AddCircleFilled(c, w::Px(11), w::Col(w::Alpha(th::Good(), 0.20f)), 24);
+            w::DrawIcon(dl, w::Icon::Check, c, w::Col(th::Good()), w::Px(12));
+        } else {
+            const bool on = i == active;
+            dl->AddCircleFilled(c, w::Px(11), w::Col(on ? th::AccentFill() : w::Alpha(th::Accent(), 0.16f)), 24);
+            const std::string num = std::to_string(i + 1);
+            dl->AddText(sf, SmallPx(), ImVec2(std::round(c.x - w::TextW(sf, num.c_str()) * 0.5f), std::floor(c.y - SmallPx() * 0.5f)),
+                        w::Col(on ? th::AccentInk() : th::Accent()), num.c_str());
+        }
+        const float h = std::max(w::Px(22), WrappedH(th::F().body, steps[i], iw - numW));
+        DrawWrapped(dl, th::F().body, ImVec2(sp.x + numW, sp.y + w::Px(1)), i < done ? th::TextMuted() : th::Text(), steps[i], iw - numW);
+        ImGui::Dummy(ImVec2(iw, h + w::Px(10)));
+    }
+    ImGui::Dummy(ImVec2(0, w::Px(6)));
+    Paragraph("The menu and its cheats live inside the game. The trainer keeps its settings and log in its own folder.", th::TextMuted(),
+              th::F().smallText);
+    if (g.hasPlugin()) {
+        ImGui::Dummy(ImVec2(0, w::Px(8)));
+        if (w::ButtonIcon("##pluginfolder", w::Icon::Folder, "Open trainer folder", w::ButtonKind::Ghost)) {
+            const std::string err = opt_.harness ? std::string("the render harness does not open folders")
+                                                 : (platform_.openFolder ? platform_.openFolder(g.pluginDll.parent_path()) : std::string());
+            if (!err.empty()) toast("Could not open the folder: " + err);
+        }
+    }
+}
+
 // ---------------------------------------------------------------- game page
 void LibraryWindow::drawGamePage(float mw, float mh)
 {
@@ -1218,8 +1443,20 @@ void LibraryWindow::drawInfoPage(const LibraryGame& g, float width)
     };
     std::vector<Btn> btns;
     const bool legacy = g.inCatalog && g.entry.status == TrainerStatus::Legacy;
+    const bool plug = g.isPlugin();
+    const PluginView pv = plug ? pluginView(g) : PluginView{};
     if (g.installed) btns.push_back({"folder", "Open game folder", false, true, "Open " + pathToUtf8(g.installDir.filename()) + " in Explorer.", w::Icon::Folder});
-    if (!legacy) {
+    if (plug) {
+        // One main button: start the game with the trainer, load it into a running game, or stop waiting.
+        const LaunchTarget t = launchTarget(g);
+        if (pv.state == PluginView::State::Busy)
+            btns.push_back({"plugin_cancel", "Cancel", false, true, "Stop waiting. Nothing is loaded into the game.", w::Icon::Close});
+        else if (pv.state != PluginView::State::Loaded && pv.running)
+            btns.push_back({"plugin", "Load trainer", true, pv.state != PluginView::State::Missing, "Load the trainer into the running game.", w::Icon::Download});
+        else if (pv.state != PluginView::State::Loaded)
+            btns.push_back({"plugin", "Play with trainer", true, pv.state != PluginView::State::Missing && t.kind != LaunchTarget::Kind::None,
+                            t.kind != LaunchTarget::Kind::None ? "Start the game through " + t.description + " and load the trainer." : "Not installed.", w::Icon::Play});
+    } else if (!legacy) {
         const LaunchTarget t = launchTarget(g);
         btns.push_back({"play", "Play", true, t.kind != LaunchTarget::Kind::None,
                         t.kind != LaunchTarget::Kind::None ? "Start the game through " + t.description + "." : "Not installed.", w::Icon::Play});
@@ -1268,6 +1505,10 @@ void LibraryWindow::drawInfoPage(const LibraryGame& g, float width)
         if (pressed) {
             if (b.id == "play") {
                 play(g);
+            } else if (b.id == "plugin") {
+                startPlugin(g);
+            } else if (b.id == "plugin_cancel") {
+                plugin_.cancel();
             } else if (b.id == "folder") {
                 std::string err = opt_.harness ? std::string("the render harness does not open folders")
                                                : (platform_.openFolder ? platform_.openFolder(g.installDir) : std::string());
@@ -1305,7 +1546,9 @@ void LibraryWindow::drawInfoPage(const LibraryGame& g, float width)
     const float x0 = ImGui::GetCursorPosX(), y0 = ImGui::GetCursorPosY();
 
     if (w::BeginCard("##howto", ImVec2(leftW, 0))) {
-        if (legacy) {
+        if (plug) {
+            drawPluginCard(g, pv);
+        } else if (legacy) {
             w::CardHeader("Uses its own launcher for now", nullptr);
             Paragraph("This trainer still ships as its own in-game DLL and launcher, because it needs a game plugin (for example to keep "
                       "multiplayer games in sync). It moves into the Paradox app in a later update. Until then:",
@@ -1350,7 +1593,7 @@ void LibraryWindow::drawInfoPage(const LibraryGame& g, float width)
         ImGui::SetCursorPosX(x0);
         if (w::BeginCard("##features", ImVec2(leftW, 0))) {
             const std::string hint = std::to_string(g.entry.cheatNames.size()) + " features";
-            w::CardHeader(legacy ? "What the trainer does" : "Planned features", hint.c_str());
+            w::CardHeader(legacy || plug ? "What the trainer does" : "Planned features", hint.c_str());
             const float iw = ImGui::GetContentRegionAvail().x;
             const int cols = iw >= w::Px(560) ? 3 : (iw >= w::Px(340) ? 2 : 1);
             const float colW = std::floor((iw - w::Px(16) * static_cast<float>(cols - 1)) / static_cast<float>(cols));
@@ -1377,6 +1620,10 @@ void LibraryWindow::drawInfoPage(const LibraryGame& g, float width)
         w::CardHeader(g.inCatalog ? "About this trainer" : "About this game", nullptr);
         if (g.inCatalog) {
             KeyValue("Status", StatusText(g.entry.status));
+            if (plug) {
+                KeyValue("Runs", "Inside the game");
+                KeyValue("Menu key", MenuKey(g));
+            }
             if (!g.entry.version.empty()) KeyValue("Version", g.entry.version);
             if (!g.entry.updated.empty()) KeyValue("Updated", g.entry.updated);
             if (!g.entry.author.empty()) KeyValue("Author", g.entry.author);
@@ -1429,7 +1676,7 @@ void LibraryWindow::drawUpdates(float mw, float mh)
     const bool dev = opt_.devArg || settings_.dev;
     std::vector<const LibraryGame*> mine;
     for (const LibraryGame& g : games_)
-        if (ownedInLibrary(g, dev) && g.inCatalog && (g.hasTrainer() || g.entry.status == TrainerStatus::Legacy)) mine.push_back(&g);
+        if (ownedInLibrary(g, dev) && g.inCatalog && (g.usable() || g.entry.status == TrainerStatus::Legacy)) mine.push_back(&g);
     if (!mine.empty()) {
         ImGui::Dummy(ImVec2(0, w::Gap()));
         if (w::BeginCard("##yourtrainers", ImVec2(std::min(cw, w::Px(640)), 0))) {
@@ -1572,6 +1819,13 @@ void LibraryWindow::drawSettings(float mw, float mh)
                           "when Windows animations are turned off.",
                           settings_.startupAnimation, false, [this] {
                               settings_.startupAnimation = !settings_.startupAnimation;
+                              saveSettings();
+                          });
+        ImGui::Dummy(ImVec2(0, w::Px(16)));
+        drawSettingToggle("##bganim", "Background animation", "The lights behind the window drift slowly. Turn it off for a still background. "
+                          "It also stands still when Windows animations are turned off.",
+                          settings_.backgroundAnimation, false, [this] {
+                              settings_.backgroundAnimation = !settings_.backgroundAnimation;
                               saveSettings();
                           });
         ImGui::Dummy(ImVec2(0, w::Px(16)));
@@ -1814,6 +2068,7 @@ void LibraryWindow::bumpNotice()
 void LibraryWindow::tick()
 {
     updateRunning();
+    pollPlugin();
     if (trainer_.hasFile()) trainer_.pollNow();
     bumpNotice();
 }
@@ -1881,6 +2136,11 @@ void LibraryWindow::updateRunning()
         if (trainer_.hasFile() && trainerGameId_ == r.gameId && !findRunning(running_, r.gameId)) toast(r.name + " closed. Every cheat is off.");
     }
     for (const RunningGame& r : change.started) {
+        if (const LibraryGame* pg = gameById(r.gameId); pg && pg->hasPlugin()) {
+            // An in-game trainer: say where to load it, unless a load is already waiting for this game.
+            if (!(plugin_.busy() && plugin_.gameId() == r.gameId)) toast(r.name + " started. Load its trainer from its page in the Library.");
+            continue;
+        }
         if (!r.hasTrainer) continue;
         if (trainer_.hasFile() && trainerGameId_ == r.gameId) {
             toast(r.name + " started. The trainer is attaching.");
@@ -1923,6 +2183,7 @@ void LibraryWindow::drawRunningBand(float cw)
         std::string sub;
         const char* label = "Details";
         w::ButtonKind kind = w::ButtonKind::Ghost;
+        bool loadPlugin = false;
         if (attached) {
             sub = "Running now. Its trainer is attached.";
             label = "Show trainer";
@@ -1931,6 +2192,16 @@ void LibraryWindow::drawRunningBand(float cw)
             sub = "Running now. The trainer is attaching.";
             label = "Show trainer";
             kind = w::ButtonKind::Secondary;
+        } else if (g->isPlugin()) {
+            const PluginView pv = pluginView(*g);
+            if (pv.state == PluginView::State::Loaded) sub = "Running now. Its trainer is loaded: press " + MenuKey(*g) + " in the game.";
+            else if (pv.state == PluginView::State::Busy) sub = pv.line;
+            else {
+                sub = "Running now, without its trainer.";
+                label = "Load trainer";
+                kind = w::ButtonKind::Primary;
+                loadPlugin = pv.state != PluginView::State::Missing;
+            }
         } else if (r.hasTrainer) {
             sub = "Running now. Open the trainer to use its " + std::to_string(g->entry.cheats) + (g->entry.cheats == 1 ? " cheat." : " cheats.");
             label = "Open trainer";
@@ -1951,7 +2222,10 @@ void LibraryWindow::drawRunningBand(float cw)
 
         ImGui::SetCursorScreenPos(ImVec2(b.x - w::Px(16) - bw, std::round(a.y + (rowH - w::ControlH()) * 0.5f)));
         ImGui::PushID(r.gameId.c_str());
-        if (w::Button(label, kind)) openGame(r.gameId);
+        if (w::Button(label, kind)) {
+            if (loadPlugin) startPlugin(*g);
+            openGame(r.gameId);
+        }
         ImGui::PopID();
         ImGui::SetCursorScreenPos(a);
         ImGui::Dummy(ImVec2(cw, rowH + w::Px(12)));
@@ -2021,6 +2295,8 @@ HelpContext LibraryWindow::helpContext(const std::string& gameId) const
         c.inCatalog = g->inCatalog;
         c.installed = g->installed;
         c.hasTrainer = g->hasTrainer();
+        c.inGame = g->isPlugin();
+        c.menuKey = g->entry.pluginKey;
         c.trainerStatus = g->inCatalog ? trainerStatusName(g->entry.status) : "";
         c.multiplayer = g->entry.multiplayer;
         c.installSource = installSourceName(g->source);
