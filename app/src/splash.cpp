@@ -18,7 +18,11 @@ constexpr double kNameIn = 0.30, kLetterGap = 0.045, kLetterLen = 0.34;   // the
 constexpr double kTraceIn = 0.45, kTraceLen = 0.95;
 constexpr double kFreezeAt = 0.62;                 // share of the trace width where it goes flat
 constexpr double kStepsIn = 1.1, kStepGap = 0.2, kStepLen = 0.3;   // the checklist, one line after another
-constexpr double kFadeIn = 2.2, kFadeLen = 0.55;   // the layer fades while the brand moves to the title bar
+constexpr double kFadeIn = 2.2, kFadeLen = 0.6;    // the way out: the brand moves to the title bar
+// On the way out the panel and the list go first, over a backdrop that is still solid; the
+// backdrop then clears to show the app. The two never show through each other.
+constexpr float kContentOut = 0.40f;   // share of the way out by which the panel and list are gone
+constexpr float kVeilFrom = 0.30f;     // share of the way out at which the backdrop starts to clear
 constexpr double kSkipFade = 0.22;
 
 float Clamp01(double v) { return static_cast<float>(std::min(1.0, std::max(0.0, v))); }
@@ -121,10 +125,12 @@ void Splash::render(double t, double fade, const std::vector<std::string>& steps
 {
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     ImDrawList* dl = ImGui::GetForegroundDrawList();
-    const float layer = 1.0f - static_cast<float>(fade);
-    if (layer <= 0.0f) return;
+    const float out = static_cast<float>(fade);
+    const float veil = 1.0f - Clamp01((out - kVeilFrom) / (1.0f - kVeilFrom));   // the backdrop and its grid
+    const float layer = 1.0f - Clamp01(out / kContentOut);                       // the panel and the list
+    if (out >= 1.0f) return;
     const ImVec2 o = vp->Pos, sz = vp->Size;
-    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, layer);
+    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, veil);
     w::Backdrop(dl, o, ImVec2(o.x + sz.x, o.y + sz.y), 0.8f);
     ImGui::PopStyleVar();
     const float cx = std::round(o.x + sz.x * 0.5f), cy = std::round(o.y + sz.y * 0.5f);
@@ -138,7 +144,7 @@ void Splash::render(double t, double fade, const std::vector<std::string>& steps
         const float reveal = maxR * 1.4f * Phase(t, 0.05, 1.1);
         const ImVec2 ga(std::max(o.x, cx - reveal), std::max(o.y, cy - reveal)), gb(std::min(o.x + sz.x, cx + reveal), std::min(o.y + sz.y, cy + reveal));
         if (gb.x > ga.x && gb.y > ga.y) {
-            ImGui::PushStyleVar(ImGuiStyleVar_Alpha, layer);
+            ImGui::PushStyleVar(ImGuiStyleVar_Alpha, veil);
             w::PageGrid(dl, ga, gb, w::Px(32), ImVec2(cx, cy - w::Px(40)));
             ImGui::PopStyleVar();
         }
@@ -204,6 +210,12 @@ void Splash::render(double t, double fade, const std::vector<std::string>& steps
         w::RaisedShadow(dl, pa, pb, w::RadiusCard(), 1.0f);
         w::GlassPanel(dl, pa, pb, w::RadiusCard(), 0.78f);
         ImGui::PopStyleVar();
+        // Startup's progress runs along the panel's bottom edge.
+        const float inset = w::RadiusCard();
+        const float prog = Ease(t / kFadeIn);
+        const float y = pb.y - w::Px(2);
+        dl->AddRectFilled(ImVec2(pa.x + inset, y), ImVec2(pb.x - inset, pb.y), C(w::Alpha(th::Sky(), 0.10f), panelIn), w::Px(1));
+        dl->AddRectFilled(ImVec2(pa.x + inset, y), ImVec2(pa.x + inset + (pb.x - pa.x - inset * 2.0f) * prog, pb.y), C(th::Accent(), panelIn), w::Px(1));
     }
     const ImVec2 sa(pa.x + panelPad, pa.y + panelPad), sb(sa.x + stageW, sa.y + stageH);
     const float mapA = Phase(t, 0.2, 0.5) * layer;
@@ -274,7 +286,7 @@ void Splash::render(double t, double fade, const std::vector<std::string>& steps
         if (ring < 1.0f) dl->AddCircle(fp, w::Px(4) + w::Px(14) * ring, C(th::Accent(), (1.0f - ring) * layer), 24, w::Px(1.5f));
     }
 
-    // ---- the checklist: what startup did, one line after another, and a progress line
+    // ---- the checklist: what startup did, one line after another
     ImFont* sf = th::F().body;
     const float spx = w::FontPx(sf);
     const float listY = pb.y + w::Px(24);
@@ -292,14 +304,6 @@ void Splash::render(double t, double fade, const std::vector<std::string>& steps
         dl->AddRectFilled(ImVec2(c.x - w::Px(8), c.y - w::Px(8)), ImVec2(c.x + w::Px(8), c.y + w::Px(8)), C(th::AccentFill(), 0.30f * a), w::RadiusSm());
         w::DrawIcon(dl, w::Icon::Check, c, C(th::Accent(), a), w::Px(14));
         dl->AddText(sf, spx, ImVec2(sx + w::Px(24), y), C(i + 1 == steps.size() ? th::Text() : th::TextMuted(), a), steps[i].c_str());
-    }
-    {
-        const float barW = std::min(w::Px(220), stageW * 0.5f);
-        const float by = std::round(listY + w::Px(24) * static_cast<float>(std::min<size_t>(steps.size(), 4)) + w::Px(12));
-        const ImVec2 ba(std::round(cx - barW * 0.5f), by), bb(ba.x + barW, by + w::Px(2));
-        const float prog = Ease(t / kFadeIn);
-        dl->AddRectFilled(ba, bb, C(w::Alpha(th::Sky(), 0.10f), layer), w::Px(1));
-        dl->AddRectFilled(ba, ImVec2(ba.x + barW * prog, bb.y), C(th::Accent(), layer), w::Px(1));
     }
 }
 

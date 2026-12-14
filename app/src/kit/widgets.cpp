@@ -749,6 +749,38 @@ void EndScrollChild()
     g.LastItemData = keptItem;
 }
 
+void InfoRow(const char* key, const char* value, const char* tip, bool line)
+{
+    ImFont* sf = FontOr(theme::F().smallText);
+    const float spx = FontPx(sf);
+    const float iw = ImGui::GetContentRegionAvail().x;
+    const float rowH = Px(32);
+    const ImVec2 o = ImGui::GetCursorScreenPos();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    if (line) dl->AddLine(ImVec2(o.x, o.y + 0.5f), ImVec2(o.x + iw, o.y + 0.5f), Col(theme::RowLine()));
+    const float ty = std::floor(o.y + (rowH - spx) * 0.5f);
+    dl->AddText(sf, spx, ImVec2(o.x, ty), Col(theme::TextMuted()), key);
+    const float kw = TextW(sf, key) + Px(16);
+    bool clipped = false;
+    const std::string t = EndEllipsis(sf, value, iw - kw, &clipped);
+    dl->AddText(sf, spx, ImVec2(std::round(o.x + iw - TextW(sf, t.c_str())), ty), Col(theme::Text()), t.c_str());
+    ImGui::Dummy(ImVec2(iw, rowH));
+    const bool hasTip = tip && tip[0];
+    if ((clipped || hasTip) && ImGui::IsItemHovered()) Tooltip(hasTip ? tip : value);
+}
+
+std::string ShortDate(const std::string& iso)
+{
+    static const char* const months[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+    if (iso.size() != 10 || iso[4] != '-' || iso[7] != '-') return iso;
+    for (size_t i : {0u, 1u, 2u, 3u, 5u, 6u, 8u, 9u})
+        if (iso[i] < '0' || iso[i] > '9') return iso;
+    const int month = (iso[5] - '0') * 10 + (iso[6] - '0');
+    const int day = (iso[8] - '0') * 10 + (iso[9] - '0');
+    if (month < 1 || month > 12 || day < 1 || day > 31) return iso;
+    return std::to_string(day) + " " + months[month - 1] + " " + iso.substr(0, 4);
+}
+
 void CardHeader(const char* title, const char* hint)
 {
     // One 20 px text line, then 12 px to the first row (rows bring their own 8 px padding).
@@ -1034,6 +1066,34 @@ bool Button(const char* label, ButtonKind kind, ImVec2 size)
     return r;
 }
 
+float ChipW(const char* label)
+{
+    return std::round(TextW(FontOr(theme::F().smallText), label, ImGui::FindRenderedTextEnd(label)) + Px(12) * 2.0f);
+}
+
+bool Chip(const char* label)
+{
+    ImGuiWindow* win = ImGui::GetCurrentWindow();
+    if (win->SkipItems) return false;
+    const ImGuiID id = win->GetID(label);
+    const ImVec2 p = win->DC.CursorPos;
+    const ImRect bb(p, ImVec2(p.x + ChipW(label), p.y + Px(28)));
+    ImGui::ItemSize(bb);
+    if (!ImGui::ItemAdd(bb, id)) return false;
+    bool hovered = false, held = false;
+    const bool pressed = ImGui::ButtonBehavior(bb, id, &hovered, &held);
+    ImDrawList* dl = win->DrawList;
+    dl->AddRectFilled(bb.Min, bb.Max, Col(Alpha(theme::Surface2(), held ? 1.0f : hovered ? 0.95f : 0.55f)), Radius());
+    dl->AddRect(bb.Min, bb.Max, Col(Alpha(kWhite, hovered ? 0.18f : 0.10f)), Radius());
+    ImFont* f = FontOr(theme::F().smallText);
+    const float px = FontPx(f);
+    dl->AddText(f, px, ImVec2(bb.Min.x + Px(12), std::floor(bb.Min.y + (Px(28) - px) * 0.5f)), Col(hovered ? theme::Text() : Mix(theme::Text(), theme::TextMuted(), 0.5f)),
+                label, ImGui::FindRenderedTextEnd(label));
+    if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    ImGui::RenderNavCursor(bb, id);
+    return pressed;
+}
+
 float ButtonIconW(const char* label)
 {
     const char* end = ImGui::FindRenderedTextEnd(label);
@@ -1186,7 +1246,7 @@ bool SliderBar(const char* id, double* v, double min, double max, double step, f
     ImGui::ButtonBehavior(bb, tid, &hovered, &held, ImGuiButtonFlags_PressedOnClick);
     if (ImGui::IsItemDeactivated() && released) *released = true;
     const float handleW = Px(12);
-    const float x0 = bb.Min.x + Px(4) + handleW * 0.5f, x1 = bb.Max.x - Px(4) - handleW * 0.5f;
+    const float x0 = bb.Min.x + handleW * 0.5f, x1 = bb.Max.x - handleW * 0.5f;
     const double range = max - min;
     bool changed = false;
     auto setValue = [&](double nv) {
@@ -1214,23 +1274,22 @@ bool SliderBar(const char* id, double* v, double min, double max, double step, f
         }
     }
     ImDrawList* dl = win->DrawList;
-    const float r = Radius();
     const float t = range > 0.0 ? static_cast<float>(std::clamp((*v - min) / range, 0.0, 1.0)) : 0.0f;
     const float hx = std::round(x0 + (x1 - x0) * t);
-    InsetField(dl, bb.Min, bb.Max, r);
-    // The filled part ends under the handle's middle.
-    if (hx > bb.Min.x + Px(2)) {
+    // A thin track with the filled part up to the handle, and a flat handle on it.
+    const float trackH = Px(6);
+    const float ty = std::round(bb.Min.y + (h - trackH) * 0.5f);
+    const ImVec2 ta(bb.Min.x, ty), tb(bb.Max.x, ty + trackH);
+    dl->AddRectFilled(ta, tb, Col(theme::Inset()), trackH * 0.5f);
+    dl->AddRect(ta, tb, Col(Alpha(kWhite, 0.10f)), trackH * 0.5f);
+    if (hx > ta.x + Px(1)) {
         const ImVec4 fill = hovered || held ? theme::AccentHover() : theme::AccentFill();
-        dl->AddRectFilled(ImVec2(bb.Min.x + Px(2), bb.Min.y + Px(2)), ImVec2(hx, bb.Max.y - Px(2)), Col(fill), r - Px(1),
-                          ImDrawFlags_RoundCornersLeft);
+        dl->AddRectFilled(ta, ImVec2(hx, tb.y), Col(fill), trackH * 0.5f, ImDrawFlags_RoundCornersLeft);
     }
-    const ImVec2 ha(std::round(hx - handleW * 0.5f), bb.Min.y + Px(4)), hb(ha.x + handleW, bb.Max.y - Px(4));
-    dl->AddRectFilled(ImVec2(ha.x + S(1), ha.y + S(1.5f)), ImVec2(hb.x + S(1), hb.y + S(1.5f)), Col(Alpha(kShadowDark, 0.40f)), RadiusSm());
-    dl->AddRectFilled(ha, hb, Col(held ? theme::Text() : kWhite), RadiusSm());
-    const float gx = std::round((ha.x + hb.x) * 0.5f), gy = std::round((ha.y + hb.y) * 0.5f);
-    const ImU32 grip = Col(Alpha(theme::AccentFill(), 0.60f));
-    dl->AddLine(ImVec2(gx - Px(2), gy - Px(5)), ImVec2(gx - Px(2), gy + Px(5)), grip, 1.0f);
-    dl->AddLine(ImVec2(gx + Px(2), gy - Px(5)), ImVec2(gx + Px(2), gy + Px(5)), grip, 1.0f);
+    const float handleH = Px(20);
+    const ImVec2 ha(std::round(hx - handleW * 0.5f), std::round(bb.Min.y + (h - handleH) * 0.5f)), hb(ha.x + handleW, ha.y + handleH);
+    dl->AddRectFilled(ImVec2(ha.x, ha.y + S(2.0f)), ImVec2(hb.x, hb.y + S(2.0f)), Col(Alpha(kShadowDark, 0.45f)), RadiusSm());
+    dl->AddRectFilled(ha, hb, Col(held ? Mix(kWhite, theme::Accent(), 0.25f) : hovered ? kWhite : Mix(kWhite, theme::Bg(), 0.08f)), RadiusSm());
     ImGui::RenderNavCursor(bb, tid);
     return changed;
 }

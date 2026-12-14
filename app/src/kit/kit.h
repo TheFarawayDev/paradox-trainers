@@ -119,6 +119,12 @@ float DrawCredit(ImDrawList* dl, ImFont* f, float px, ImVec2 rightTop);
 inline constexpr const char* kAppCredit = "Paradox by thefarawaydev";
 // Tooltip with wrapped text (ImGui::SetTooltip does not wrap).
 void Tooltip(const char* text);
+// A fact line in a side card: 32 high, the key muted on the left, the value on the right
+// (shortened to fit; the tooltip then has all of it). `line` draws a hairline above the row;
+// pass false for the first row of a run.
+void InfoRow(const char* key, const char* value, const char* tip = nullptr, bool line = true);
+// "2026-12-13" as "13 Dec 2026"; anything else comes back unchanged.
+std::string ShortDate(const std::string& iso);
 
 // ---------------------------------------------------------------- depth (neumorphism and glass)
 // Soft two-sided shadow of a raised shape: dark down-right, faint light up-left. Draw it BEFORE
@@ -212,6 +218,9 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 center, ImU32 color, float size 
 enum class ButtonKind : uint8_t { Secondary, Primary, Danger, Ghost, Soft };
 float ButtonW(const char* label);        // natural width of a kit button (at least ControlH)
 bool Button(const char* label, ButtonKind kind = ButtonKind::Secondary, ImVec2 size = ImVec2(0, 0));
+// A compact choice (28 high, small text): suggested questions, related topics.
+float ChipW(const char* label);
+bool Chip(const char* label);
 // Button with a leading icon (label drawn after it); width from ButtonIconW.
 float ButtonIconW(const char* label);
 bool ButtonIcon(const char* id, Icon icon, const char* label, ButtonKind kind = ButtonKind::Secondary, ImVec2 size = ImVec2(0, 0));

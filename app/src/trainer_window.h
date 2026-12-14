@@ -45,6 +45,9 @@ struct HeroChrome {
     std::function<void(ImDrawList*, ImVec2, ImVec2)> drawBackdrop;   // empty: none
     std::vector<Action> actions;
     std::string waitingHint;   // banner text while waiting for the game ("" = the default text)
+    // Tooltips in plain words, without value names, types or signature errors. The library sets
+    // it unless developer mode is on; a cheat file opened on its own keeps the detail.
+    bool plain = false;
     // Drawn below the status banner, above the cheat menu (the quick-start guide). Gets the width.
     std::function<void(float)> drawAfterBanner;
 };

@@ -114,17 +114,6 @@ std::string MultiplayerText(const std::string& m)
     return m.empty() ? "-" : m;
 }
 
-std::string StatusText(TrainerStatus s)
-{
-    switch (s) {
-    case TrainerStatus::Ready: return "Ready";
-    case TrainerStatus::Beta: return "Beta";
-    case TrainerStatus::Legacy: return "Own launcher (legacy)";
-    case TrainerStatus::Planned: return "Planned";
-    }
-    return "-";
-}
-
 std::string StoreText(const LibraryGame& g)
 {
     if (g.entry.steam) return "Steam";
@@ -316,6 +305,7 @@ void LibraryWindow::syncChrome()
                                      : g->entry.name + " is not installed. Install it, then press Play. Paradox attaches as soon as " + proc +
                                            " is running.";
     }
+    c.plain = !(opt_.devArg || settings_.dev);
     trainer_.setChrome(std::move(c));
 }
 
@@ -1685,20 +1675,24 @@ void LibraryWindow::drawInfoPage(const LibraryGame& g, float width)
     ImGui::SetCursorPos(wide ? ImVec2(x0 + leftW + w::Gap(), y0) : ImVec2(x0, leftEnd + w::Gap()));
     if (w::BeginCard("##about", ImVec2(sideW, 0))) {
         w::CardHeader(g.inCatalog ? "About this trainer" : "About this game", nullptr);
+        // Facts the header's tiles do not already show (status and multiplayer are there).
+        int rows = 0;
+        auto fact = [&](const char* key, const std::string& value, const std::string& tip = {}) {
+            w::InfoRow(key, value.c_str(), tip.c_str(), rows++ > 0);
+        };
         if (g.inCatalog) {
-            KeyValue("Status", StatusText(g.entry.status));
+            if (!g.entry.version.empty()) fact("Version", g.entry.version);
+            if (!g.entry.updated.empty()) fact("Updated", w::ShortDate(g.entry.updated));
+            if (!g.entry.author.empty()) fact("Author", g.entry.author);
+            if (g.entry.cheats > 0) fact("Cheats", std::to_string(g.entry.cheats));
             if (plug) {
-                KeyValue("Runs", "Inside the game");
-                KeyValue("Menu key", MenuKey(g));
+                fact("Runs", "Inside the game");
+                fact("Menu key", MenuKey(g));
             }
-            if (!g.entry.version.empty()) KeyValue("Version", g.entry.version);
-            if (!g.entry.updated.empty()) KeyValue("Updated", g.entry.updated);
-            if (!g.entry.author.empty()) KeyValue("Author", g.entry.author);
-            KeyValue("Multiplayer", MultiplayerText(g.entry.multiplayer));
-            if (!g.installed) KeyValue("Store", StoreText(g));
+            if (!g.installed) fact("Store", StoreText(g));
         }
-        KeyValue("Installed", g.installed ? std::string(installSourceName(g.source)) : std::string("No"));
-        if (g.installed) KeyValue("Folder", pathToUtf8(g.installDir.filename()), pathToUtf8(g.installDir));
+        if (g.installed) fact("Installed from", std::string(installSourceName(g.source)), pathToUtf8(g.installDir));
+        else if (!g.inCatalog) fact("Installed", "No");
         if (!g.entry.summary.empty()) {
             ImGui::Dummy(ImVec2(0, w::Px(8)));
             Paragraph(g.entry.summary, th::TextMuted(), th::F().smallText);
@@ -1803,7 +1797,7 @@ void LibraryWindow::drawSettings(float mw, float mh)
     ImGui::PopStyleVar();
     const float cw = std::min(ImGui::GetContentRegionAvail().x, w::Px(720));
     const float availW = ImGui::GetContentRegionAvail().x;
-    drawPageTitle("Settings", "Startup, the window, game detection and where your settings are kept");
+    drawPageTitle("Settings", "How Paradox starts, looks and finds your games");
     ImGui::Dummy(ImVec2(0, w::Px(24)));
     // Where each card starts, for the section list on the right.
     struct Section {
@@ -1813,12 +1807,166 @@ void LibraryWindow::drawSettings(float mw, float mh)
     std::vector<Section> sections;
     const float firstY = ImGui::GetCursorPosY();
     auto mark = [&](const char* label) { sections.push_back({label, ImGui::GetCursorPosY()}); };
+    // Between two settings in a card: a hairline with 12 px of air on each side.
+    auto divider = [] {
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        const float iw = ImGui::GetContentRegionAvail().x;
+        const float y = p.y + w::Px(12) + 0.5f;
+        ImGui::GetWindowDrawList()->AddLine(ImVec2(p.x, y), ImVec2(p.x + iw, y), w::Col(th::RowLine()));
+        ImGui::Dummy(ImVec2(iw, w::Px(24)));
+    };
+
+    // What most people come here for first; the folder and developer mode are at the end.
+    mark("General");
+    if (w::BeginCard("##general", ImVec2(cw, 0))) {
+        w::CardHeader("General", nullptr);
+        drawSettingToggle("##autoopen", "Open the trainer when a game starts",
+                          "When a game with a trainer starts, its page opens and the trainer attaches. Paradox only looks at the names "
+                          "of running programs to notice it.",
+                          settings_.autoOpenTrainer, false, [this] {
+                              settings_.autoOpenTrainer = !settings_.autoOpenTrainer;
+                              saveSettings();
+                          });
+        divider();
+        drawSettingToggle("##covers", "Download cover art", "If Steam has no cover saved on this PC, Paradox fetches it once from Steam's image "
+                          "server. Only the game's Steam number is sent.",
+                          settings_.downloadCovers, false, [this] {
+                              settings_.downloadCovers = !settings_.downloadCovers;
+                              saveSettings();
+                              if (settings_.downloadCovers) resolveCovers();
+                          });
+        divider();
+        {
+            // Quick start guides: nothing to switch, only guides to bring back.
+            const bool none = settings_.tipsSeen.empty();
+            const std::string desc = none ? std::string("Every trainer shows a short guide the first time it attaches.")
+                                          : "Hidden for " + std::to_string(settings_.tipsSeen.size()) + (settings_.tipsSeen.size() == 1 ? " game." : " games.");
+            const float iw = ImGui::GetContentRegionAvail().x;
+            const ImVec2 p = ImGui::GetCursorScreenPos();
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            const float bw = w::ButtonW("Show again");
+            const float textW = iw - bw - w::Px(16);
+            dl->AddText(th::F().body, w::FontPx(th::F().body), p, w::Col(th::Text()), "Quick start guides");
+            DrawWrapped(dl, th::F().smallText, ImVec2(p.x, p.y + w::Px(22)), th::TextMuted(), desc, textW);
+            const float rowH = std::max(w::ControlH(), w::Px(22) + WrappedH(th::F().smallText, desc, textW));
+            ImGui::SetCursorScreenPos(ImVec2(p.x + iw - bw, p.y + std::round((rowH - w::ControlH()) * 0.5f)));
+            ImGui::BeginDisabled(none);
+            if (w::Button("Show again", w::ButtonKind::Secondary, ImVec2(bw, 0))) {
+                settings_.tipsSeen.clear();
+                saveSettings();
+            }
+            ImGui::EndDisabled();
+            ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + rowH));
+            ImGui::Dummy(ImVec2(iw, 0));
+        }
+    }
+    w::EndCard();
+    ImGui::Dummy(ImVec2(0, w::Gap()));
+
+    mark("Appearance");
+    if (w::BeginCard("##appearance", ImVec2(cw, 0))) {
+        w::CardHeader("Appearance", nullptr);
+        drawSettingToggle("##startanim", "Startup animation", "A two-second animation when Paradox opens. Click to skip it.",
+                          settings_.startupAnimation, false, [this] {
+                              settings_.startupAnimation = !settings_.startupAnimation;
+                              saveSettings();
+                          });
+        divider();
+        drawSettingToggle("##bganim", "Background animation", "The lights behind the window drift slowly. Turn it off for a still background.",
+                          settings_.backgroundAnimation, false, [this] {
+                              settings_.backgroundAnimation = !settings_.backgroundAnimation;
+                              saveSettings();
+                          });
+        ImGui::Dummy(ImVec2(0, w::Px(12)));
+        Paragraph("Both also stay off while animations are turned off in Windows.", th::TextDim(), th::F().smallText);
+    }
+    w::EndCard();
+    ImGui::Dummy(ImVec2(0, w::Gap()));
+
+    mark("Window and startup");
+    if (w::BeginCard("##window", ImVec2(cw, 0))) {
+        w::CardHeader("Window and startup", nullptr);
+        drawSettingToggle("##mintray", "Minimize to the notification area",
+                          "Minimizing hides Paradox next to the clock instead of the taskbar. Click its icon there to bring it back.",
+                          settings_.minimizeToTray, false, [this] {
+                              settings_.minimizeToTray = !settings_.minimizeToTray;
+                              saveSettings();
+                          });
+        divider();
+        drawSettingToggle("##closetray", "Keep running when the window is closed",
+                          "Closing the window leaves Paradox in the notification area, so cheats that are on and their hotkeys keep "
+                          "working. Quit from its icon's menu.",
+                          settings_.closeToTray, false, [this] {
+                              settings_.closeToTray = !settings_.closeToTray;
+                              saveSettings();
+                          });
+        divider();
+        drawSettingToggle("##startwin", "Start with Windows",
+                          "Paradox starts minimized when you sign in to Windows, ready to notice your games. It is added to your own "
+                          "startup list only.",
+                          settings_.startWithWindows, false, [this] {
+                              const bool on = !settings_.startWithWindows;
+                              std::string err = opt_.harness ? std::string() : std::string("not available");
+                              if (!opt_.harness && platform_.setStartWithWindows) err = platform_.setStartWithWindows(on);
+                              if (!err.empty()) {
+                                  toast("Could not change the startup list: " + err);
+                                  return;
+                              }
+                              settings_.startWithWindows = on;
+                              saveSettings();
+                          });
+        divider();
+        drawSettingToggle("##startmin", "Start minimized",
+                          "Paradox opens minimized, without the startup animation. With an option above on, it opens in the notification area.",
+                          settings_.startMinimized, false, [this] {
+                              settings_.startMinimized = !settings_.startMinimized;
+                              saveSettings();
+                          });
+    }
+    w::EndCard();
+    ImGui::Dummy(ImVec2(0, w::Gap()));
+
+    mark("Game detection");
+    if (w::BeginCard("##detect", ImVec2(cw, 0))) {
+        w::CardHeader("Game detection", nullptr);
+        Paragraph("Where Paradox looks for your games. It only reads these lists; it changes nothing in them.", th::TextMuted(), th::F().smallText);
+        ImGui::Dummy(ImVec2(0, w::Px(4)));
+        auto count = [](size_t n, const char* one, const char* many) { return std::to_string(n) + " " + (n == 1 ? one : many); };
+        size_t manualInstalled = 0;
+        for (const ManualGame& m : detected_.manual) {
+            std::error_code ec;
+            manualInstalled += std::filesystem::exists(m.exe, ec) ? 1 : 0;
+        }
+        int rows = 0;
+        auto fact = [&](const char* key, const std::string& value, const std::string& tip = {}) {
+            w::InfoRow(key, value.c_str(), tip.c_str(), rows++ > 0);
+        };
+        fact("Steam", !opt_.sources.steam ? std::string("Off") : detected_.steamRoot.empty() ? std::string("Not found")
+                                                                                       : count(detected_.steamLibraries.size(), "library", "libraries"));
+        fact("Epic Games", !opt_.sources.epic ? std::string("Off") : count(detected_.epic.size(), "install", "installs"));
+        fact("GOG", !opt_.sources.gog ? std::string("Off") : count(detected_.gog.size(), "install", "installs"));
+        fact("Added by you", count(detected_.manual.size(), "game", "games") + (manualInstalled < detected_.manual.size() ? ", some missing" : ""));
+        if (opt_.devArg || settings_.dev)
+            fact("Catalog", catalogError_.empty() ? count(catalog_.games.size(), "entry", "entries") : "Not loaded", pathToUtf8(catalog_.file));
+        fact("Running now", running_.empty() ? std::string("None of your games") : running_.front().name +
+             (running_.size() > 1 ? " and " + std::to_string(running_.size() - 1) + " more" : std::string()));
+        if (!detected_.problems.empty() || !catalog_.warnings.empty()) ImGui::Dummy(ImVec2(0, w::Px(8)));
+        for (const std::string& pr : detected_.problems) Paragraph(pr, th::Warn(), th::F().smallText);
+        for (const std::string& wn : catalog_.warnings) Paragraph("Catalog: " + wn, th::Warn(), th::F().smallText);
+        ImGui::Dummy(ImVec2(0, w::Px(12)));
+        if (w::Button("Scan again")) {
+            reload();
+            if (watcher_) watcher_->pollNow();
+            updateRunning();
+        }
+    }
+    w::EndCard();
+    ImGui::Dummy(ImVec2(0, w::Gap()));
 
     mark("Settings folder");
     if (w::BeginCard("##folder", ImVec2(cw, 0))) {
         w::CardHeader("Settings folder", nullptr);
-        Paragraph("Hotkeys you change, accepted warnings, your own games (library.json) and these settings (paradox.ini) are saved here.",
-                  th::TextMuted(), th::F().smallText);
+        Paragraph("Your hotkeys, the games you added and these settings are saved here.", th::TextMuted(), th::F().smallText);
         ImGui::Dummy(ImVec2(0, w::Px(12)));
         const float iw = ImGui::GetContentRegionAvail().x;
         const float bw = w::ButtonIconW("Open folder");
@@ -1829,7 +1977,7 @@ void LibraryWindow::drawSettings(float mw, float mh)
         ImFont* ff = th::F().body;
         const std::string shown = w::MiddleEllipsis(ff, folder.c_str(), iw - bw - w::GapSm() - w::Px(24));
         dl->AddText(ff, w::FontPx(ff), ImVec2(p.x + w::Px(12), std::floor(p.y + (w::ControlH() - w::FontPx(ff)) * 0.5f)),
-                    w::Col(th::Text()), shown.c_str());
+                    w::Col(th::TextMuted()), shown.c_str());
         if (ImGui::IsMouseHoveringRect(p, ImVec2(p.x + iw - bw, p.y + w::ControlH()))) w::Tooltip(folder.c_str());
         ImGui::SetCursorScreenPos(ImVec2(p.x + iw - bw, p.y));
         if (w::ButtonIcon("##openfolder", w::Icon::Folder, "Open folder", w::ButtonKind::Secondary, ImVec2(bw, 0))) {
@@ -1852,139 +2000,10 @@ void LibraryWindow::drawSettings(float mw, float mh)
     mark("Developer mode");
     if (w::BeginCard("##dev", ImVec2(cw, 0))) {
         w::CardHeader("Developer mode", nullptr);
-        const float iw = ImGui::GetContentRegionAvail().x;
-        const ImVec2 p = ImGui::GetCursorScreenPos();
-        ImDrawList* dl = ImGui::GetWindowDrawList();
-        const float textW = iw - w::ToggleW() - w::Px(16);
-        dl->AddText(th::F().body, w::FontPx(th::F().body), ImVec2(p.x, p.y), w::Col(th::Text()), "Show hidden trainers");
-        const std::string desc = opt_.devArg ? "On because Paradox was started with --dev."
-                                             : "Lists catalog entries meant for testing, such as the Paradox test target. Saved as dev = 1.";
-        DrawWrapped(dl, th::F().smallText, ImVec2(p.x, p.y + w::Px(22)), th::TextMuted(), desc, textW);
-        const float rowH = std::max(w::ControlH(), w::Px(22) + WrappedH(th::F().smallText, desc, textW));
-        ImGui::SetCursorScreenPos(ImVec2(p.x + iw - w::ToggleW(), p.y + std::round((rowH - w::ControlH()) * 0.5f)));
-        ImGui::BeginDisabled(opt_.devArg);
-        if (w::Toggle("##devtoggle", opt_.devArg || settings_.dev)) setDev(!settings_.dev);
-        ImGui::EndDisabled();
-        ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + rowH));
-        ImGui::Dummy(ImVec2(iw, 0));
-    }
-    w::EndCard();
-    ImGui::Dummy(ImVec2(0, w::Gap()));
-
-    mark("Games and startup");
-    if (w::BeginCard("##behaviour", ImVec2(cw, 0))) {
-        w::CardHeader("Running games and startup", nullptr);
-        drawSettingToggle("##autoopen", "Open the trainer when a game starts",
-                          "When you start a game that has a trainer, its page opens and the trainer attaches. Paradox reads only the names "
-                          "of running programs to notice it.",
-                          settings_.autoOpenTrainer, false, [this] {
-                              settings_.autoOpenTrainer = !settings_.autoOpenTrainer;
-                              saveSettings();
-                          });
-        ImGui::Dummy(ImVec2(0, w::Px(16)));
-        drawSettingToggle("##startanim", "Startup animation", "A two-second animation when Paradox opens. Click to skip it. It is never shown "
-                          "when Windows animations are turned off.",
-                          settings_.startupAnimation, false, [this] {
-                              settings_.startupAnimation = !settings_.startupAnimation;
-                              saveSettings();
-                          });
-        ImGui::Dummy(ImVec2(0, w::Px(16)));
-        drawSettingToggle("##bganim", "Background animation", "The lights behind the window drift slowly. Turn it off for a still background. "
-                          "It also stands still when Windows animations are turned off.",
-                          settings_.backgroundAnimation, false, [this] {
-                              settings_.backgroundAnimation = !settings_.backgroundAnimation;
-                              saveSettings();
-                          });
-        ImGui::Dummy(ImVec2(0, w::Px(16)));
-        drawSettingToggle("##covers", "Download cover art", "When Steam has not saved a game's cover on this PC, Paradox fetches it from Steam's image "
-                          "server once and keeps it in the settings folder. Only the game's Steam number is sent.",
-                          settings_.downloadCovers, false, [this] {
-                              settings_.downloadCovers = !settings_.downloadCovers;
-                              saveSettings();
-                              if (settings_.downloadCovers) resolveCovers();
-                          });
-        ImGui::Dummy(ImVec2(0, w::Px(16)));
-        drawSettingToggle("##resettips", "Quick start guides", settings_.tipsSeen.empty()
-                              ? std::string("Every trainer shows a short guide the first time it attaches.")
-                              : "Hidden for " + std::to_string(settings_.tipsSeen.size()) + (settings_.tipsSeen.size() == 1 ? " game" : " games") +
-                                    ". Turn on to show them again.",
-                          settings_.tipsSeen.empty(), settings_.tipsSeen.empty(), [this] {
-                              settings_.tipsSeen.clear();
-                              saveSettings();
-                          });
-    }
-    w::EndCard();
-    ImGui::Dummy(ImVec2(0, w::Gap()));
-
-    mark("Window");
-    if (w::BeginCard("##window", ImVec2(cw, 0))) {
-        w::CardHeader("Window", nullptr);
-        drawSettingToggle("##mintray", "Minimize to the notification area",
-                          "Minimizing hides Paradox next to the clock instead of the taskbar. Click its icon there to bring it back.",
-                          settings_.minimizeToTray, false, [this] {
-                              settings_.minimizeToTray = !settings_.minimizeToTray;
-                              saveSettings();
-                          });
-        ImGui::Dummy(ImVec2(0, w::Px(16)));
-        drawSettingToggle("##closetray", "Keep running when the window is closed",
-                          "Closing the window leaves Paradox in the notification area, so cheats that are on and their hotkeys keep "
-                          "working. Quit from its icon's menu.",
-                          settings_.closeToTray, false, [this] {
-                              settings_.closeToTray = !settings_.closeToTray;
-                              saveSettings();
-                          });
-        ImGui::Dummy(ImVec2(0, w::Px(16)));
-        drawSettingToggle("##startwin", "Start with Windows",
-                          "Paradox starts when you sign in to Windows, minimized, ready to notice your games. It is added to your own "
-                          "startup list only.",
-                          settings_.startWithWindows, false, [this] {
-                              const bool on = !settings_.startWithWindows;
-                              std::string err = opt_.harness ? std::string() : std::string("not available");
-                              if (!opt_.harness && platform_.setStartWithWindows) err = platform_.setStartWithWindows(on);
-                              if (!err.empty()) {
-                                  toast("Could not change the startup list: " + err);
-                                  return;
-                              }
-                              settings_.startWithWindows = on;
-                              saveSettings();
-                          });
-        ImGui::Dummy(ImVec2(0, w::Px(16)));
-        drawSettingToggle("##startmin", "Start minimized",
-                          "Paradox opens minimized (in the notification area when one of the options above is on), without the startup "
-                          "animation.",
-                          settings_.startMinimized, false, [this] {
-                              settings_.startMinimized = !settings_.startMinimized;
-                              saveSettings();
-                          });
-    }
-    w::EndCard();
-    ImGui::Dummy(ImVec2(0, w::Gap()));
-
-    mark("Game detection");
-    if (w::BeginCard("##detect", ImVec2(cw, 0))) {
-        w::CardHeader("Game detection", "read only");
-        auto count = [](size_t n, const char* one, const char* many) { return std::to_string(n) + " " + (n == 1 ? one : many); };
-        size_t manualInstalled = 0;
-        for (const ManualGame& m : detected_.manual) {
-            std::error_code ec;
-            manualInstalled += std::filesystem::exists(m.exe, ec) ? 1 : 0;
-        }
-        KeyValue("Steam", !opt_.sources.steam ? std::string("Off") : detected_.steamRoot.empty() ? std::string("Not found")
-                                                                                           : count(detected_.steamLibraries.size(), "library", "libraries"));
-        KeyValue("Epic Games", !opt_.sources.epic ? std::string("Off") : count(detected_.epic.size(), "install", "installs"));
-        KeyValue("GOG", !opt_.sources.gog ? std::string("Off") : count(detected_.gog.size(), "install", "installs"));
-        KeyValue("Your games", count(detected_.manual.size(), "game", "games") + (manualInstalled < detected_.manual.size() ? ", some missing" : ""));
-        KeyValue("Catalog", catalogError_.empty() ? count(catalog_.games.size(), "entry", "entries") : "Not loaded", pathToUtf8(catalog_.file));
-        KeyValue("Running now", running_.empty() ? std::string("No library game") : running_.front().name +
-                 (running_.size() > 1 ? " and " + std::to_string(running_.size() - 1) + " more" : std::string()));
-        for (const std::string& pr : detected_.problems) Paragraph(pr, th::Warn(), th::F().smallText);
-        for (const std::string& wn : catalog_.warnings) Paragraph("Catalog: " + wn, th::Warn(), th::F().smallText);
-        ImGui::Dummy(ImVec2(0, w::Px(12)));
-        if (w::Button("Scan again")) {
-            reload();
-            if (watcher_) watcher_->pollNow();
-            updateRunning();
-        }
+        drawSettingToggle("##devtoggle", "Show developer details",
+                          opt_.devArg ? std::string("On because Paradox was started with --dev.")
+                                      : std::string("Lists trainers meant for testing and shows technical details on game pages. Most people can leave this off."),
+                          opt_.devArg || settings_.dev, opt_.devArg, [this] { setDev(!settings_.dev); });
     }
     w::EndCard();
 
@@ -2564,39 +2583,45 @@ void LibraryWindow::drawAnswer(const Answer& a, size_t index, float width)
         }
         ImGui::Dummy(ImVec2(0, w::Px(12)));
         ImFont* bf = th::F().body;
-        ImFont* ms = th::F().mono;
+        ImFont* ms = th::F().monoSmall;
         for (size_t i = 0; i < t.steps.size(); ++i) {
             const ImVec2 p = ImGui::GetCursorScreenPos();
+            // Step number on a small tinted square, as in the quick start guide.
+            const float ring = w::Px(20);
+            const ImVec2 rc(p.x + ring * 0.5f, p.y + w::Px(12));
+            dl->AddRectFilled(ImVec2(rc.x - ring * 0.5f, rc.y - ring * 0.5f), ImVec2(rc.x + ring * 0.5f, rc.y + ring * 0.5f), w::Col(w::Alpha(th::AccentFill(), 0.28f)),
+                              w::RadiusSm());
             const std::string num = std::to_string(i + 1);
-            dl->AddText(ms, w::FontPx(ms), ImVec2(p.x, p.y + std::floor((w::FontPx(bf) - w::FontPx(ms)) * 0.5f) + 1.0f), w::Col(th::TextMuted()),
-                        num.c_str());
-            const float tx = w::Px(24);
+            dl->AddText(ms, w::FontPx(ms), ImVec2(std::round(rc.x - w::TextW(ms, num.c_str()) * 0.5f), std::round(rc.y - w::FontPx(ms) * 0.5f)),
+                        w::Col(th::Accent()), num.c_str());
+            const float tx = ring + w::Px(12);
             const float h = WrappedH(bf, t.steps[i], iw - tx);
-            DrawWrapped(dl, bf, ImVec2(p.x + tx, p.y), th::Text(), t.steps[i], iw - tx);
-            ImGui::Dummy(ImVec2(iw, h + w::Px(8)));
+            DrawWrapped(dl, bf, ImVec2(p.x + tx, p.y + std::floor((w::Px(24) - w::FontPx(bf)) * 0.5f)), th::Text(), t.steps[i], iw - tx);
+            ImGui::Dummy(ImVec2(iw, std::max(w::Px(24), h + w::Px(4)) + w::Px(8)));
         }
         if (!t.related.empty()) {
-            ImGui::Dummy(ImVec2(0, w::Px(4)));
+            ImGui::Dummy(ImVec2(0, w::Px(8)));
             const ImVec2 p = ImGui::GetCursorScreenPos();
             ImFont* sf = th::F().smallText;
-            dl->AddText(sf, w::FontPx(sf), ImVec2(p.x, std::floor(p.y + (w::ControlH() - w::FontPx(sf)) * 0.5f)), w::Col(th::TextMuted()), "Related");
+            const float chipH = w::Px(28);
+            dl->AddText(sf, w::FontPx(sf), ImVec2(p.x, std::floor(p.y + (chipH - w::FontPx(sf)) * 0.5f)), w::Col(th::TextMuted()), "Related");
             float x = p.x + w::TextW(sf, "Related") + w::Px(12);
             float y = p.y;
             for (const std::string& rid : t.related) {
                 const HelpTopic* rt = findTopic(rid);
                 if (!rt) continue;
-                const float bw = w::ButtonW(rt->title.c_str());
+                const float bw = w::ChipW(rt->title.c_str());
                 if (x + bw > p.x + iw && x > p.x + w::Px(80)) {
                     x = p.x;
-                    y += w::ControlH() + w::Px(8);
+                    y += chipH + w::Px(8);
                 }
                 ImGui::SetCursorScreenPos(ImVec2(x, y));
                 ImGui::PushID(rid.c_str());
-                if (w::Button(rt->title.c_str(), w::ButtonKind::Ghost)) runAction("topic:" + rid, helpGameId_);
+                if (w::Chip(rt->title.c_str())) runAction("topic:" + rid, helpGameId_);
                 ImGui::PopID();
                 x += bw + w::Px(8);
             }
-            ImGui::SetCursorScreenPos(ImVec2(p.x, y + w::ControlH()));
+            ImGui::SetCursorScreenPos(ImVec2(p.x, y + chipH));
             ImGui::Dummy(ImVec2(iw, 0));
         }
     }
@@ -2630,9 +2655,9 @@ void LibraryWindow::drawHelp(float mw, float mh)
         ImFont* sf = th::F().smallText;
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const ImVec2 ap = ImGui::GetCursorScreenPos();
-        dl->AddText(sf, w::FontPx(sf), ImVec2(ap.x, std::floor(ap.y + (w::ControlH() - w::FontPx(sf)) * 0.5f)), w::Col(th::TextMuted()), "About");
-        ImGui::SetCursorScreenPos(ImVec2(ap.x + w::TextW(sf, "About") + w::Px(12), ap.y));
-        ImGui::SetNextItemWidth(std::min(w::Px(280), mainW - w::Px(60)));
+        dl->AddText(sf, w::FontPx(sf), ImVec2(ap.x, std::floor(ap.y + (w::ControlH() - w::FontPx(sf)) * 0.5f)), w::Col(th::TextMuted()), "Help for");
+        ImGui::SetCursorScreenPos(ImVec2(ap.x + w::TextW(sf, "Help for") + w::Px(12), ap.y));
+        ImGui::SetNextItemWidth(std::min(w::Px(280), mainW - w::Px(80)));
         const std::string preview = hg ? hg->entry.name : std::string("Paradox in general");
         if (w::BeginCombo("##about", preview.c_str())) {
             if (w::ComboItem("Paradox in general", !hg)) {
@@ -2675,15 +2700,16 @@ void LibraryWindow::drawHelp(float mw, float mh)
             const std::vector<std::string> sugg = suggestedQuestions(ctx);
             const ImVec2 cp = ImGui::GetCursorScreenPos();
             float x = cp.x, y = cp.y;
+            const float chipH = w::Px(28);
             for (size_t i = 0; i < sugg.size(); ++i) {
-                const float bw = w::ButtonW(sugg[i].c_str());
+                const float bw = w::ChipW(sugg[i].c_str());
                 if (x + bw > cp.x + mainW && x > cp.x) {
                     x = cp.x;
-                    y += w::ControlH() + w::Px(8);
+                    y += chipH + w::Px(8);
                 }
                 ImGui::SetCursorScreenPos(ImVec2(x, y));
                 ImGui::PushID(static_cast<int>(i));
-                if (w::Button(sugg[i].c_str())) {
+                if (w::Chip(sugg[i].c_str())) {
                     std::snprintf(ask_, sizeof(ask_), "%s", sugg[i].c_str());
                     answers_ = paradox::app::ask(ask_, ctx);
                     asked_ = true;
@@ -2691,12 +2717,17 @@ void LibraryWindow::drawHelp(float mw, float mh)
                 ImGui::PopID();
                 x += bw + w::Px(8);
             }
-            ImGui::SetCursorScreenPos(ImVec2(cp.x, y + w::ControlH() + w::Px(24)));
+            ImGui::SetCursorScreenPos(ImVec2(cp.x, y + chipH + w::Px(24)));
             ImGui::Dummy(ImVec2(mainW, 0));
         }
 
         if (asked_ && !answers_.empty()) {
             for (size_t i = 0; i < answers_.size(); ++i) drawAnswer(answers_[i], i, mainW);
+            if (w::Button("Show all topics")) {
+                asked_ = false;
+                ask_[0] = '\0';
+                answers_.clear();
+            }
         } else {
             if (asked_) {
                 if (w::BeginCard("##noanswer", ImVec2(mainW, 0))) {

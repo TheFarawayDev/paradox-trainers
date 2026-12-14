@@ -274,7 +274,7 @@ std::string TrainerWindow::liveText(const RowModel& row, const CheatState* cs, b
     if (row.action == Action::Patch) {
         if (!cs || !cs->available) return "--";
         *ok = true;
-        return cs->on ? "Patched" : "Original";
+        return cs->on ? "Active" : "Off";
     }
     if (row.valueName.empty()) return "--";
     const ValueState* vs = valueState(row.valueName);
@@ -1044,6 +1044,13 @@ void TrainerWindow::drawCard(const CardModel& card, float width)
         }
         w::DrawIcon(dl, folded ? w::Icon::ChevronDown : w::Icon::ChevronUp, ImVec2(o.x + iw - w::Px(10), o.y + hh * 0.5f),
                     w::Col(hov ? th::Text() : th::TextMuted()));
+        // What the figures beside each control are: a label over that column (the rows put it
+        // one key cap and one gap in from the right edge).
+        if (!folded) {
+            const char* colLabel = "In game";
+            const float lx = o.x + iw - w::Px(96) - w::Px(12) - w::TextW(sf, colLabel);
+            if (lx > hx + w::Px(48)) dl->AddText(sf, spx, ImVec2(std::round(lx), sy), w::Col(th::TextDim()), colLabel);
+        }
         if (hov) w::Tooltip(folded ? "Show this category's cheats." : "Fold this category.");
         if (!folded) {
             ImGui::Dummy(ImVec2(iw, w::Px(8)));
@@ -1109,10 +1116,10 @@ void TrainerWindow::drawRow(const RowModel& row, float iw, bool first)
         ImGuiWindow* win = ImGui::GetCurrentWindow();
         const bool hovRow = ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(rowMin, rowMax);
         if (isOn || hovRow) {
-            dl->PushClipRect(win->Pos, ImVec2(win->Pos.x + win->Size.x, win->Pos.y + win->Size.y), false);
+            dl->PushClipRect(win->OuterRectClipped.Min, win->OuterRectClipped.Max, false);
             const float ex = win->Pos.x + 1.0f, ex2 = win->Pos.x + win->Size.x - 2.0f;
             dl->AddRectFilled(ImVec2(ex, o.y + 1.0f), ImVec2(ex2, o.y + rowH), w::Col(w::Alpha(isOn ? th::Accent() : ImVec4(1, 1, 1, 1), isOn ? 0.045f : 0.02f)));
-            if (isOn) dl->AddRectFilled(ImVec2(ex, o.y + w::Px(12)), ImVec2(ex + w::Px(3), o.y + rowH - w::Px(12)), w::Col(th::Accent()), w::Px(2));
+            if (isOn) dl->AddRectFilled(ImVec2(ex, o.y + 1.0f), ImVec2(ex + w::Px(3), o.y + rowH), w::Col(th::Accent()));
             dl->PopClipRect();
         }
     }
@@ -1311,7 +1318,11 @@ void TrainerWindow::drawRow(const RowModel& row, float iw, bool first)
         dl->AddText(f, fpx, ImVec2(std::round(tx), std::floor(cy + (ch - fpx) * 0.5f)), w::Col(color), t.c_str());
         if (ImGui::IsMouseHoveringRect(ImVec2(xVal, cy), ImVec2(xVal + valW, cy + ch)) && ImGui::IsWindowHovered()) {
             std::string tip;
-            if (row.action == Action::Patch) {
+            if (chrome_.plain) {
+                if (!ok) tip = "Nothing to show yet.";
+                else if (row.action == Action::Patch) tip = cs && cs->on ? "This cheat is on." : "This cheat is off.";
+                else tip = "The value in the game right now.";
+            } else if (row.action == Action::Patch) {
                 tip = "Code patch. " + std::string(ok ? (cs && cs->on ? "The game's code is patched." : "The game's code is original.") : "Not attached.");
             } else if (!row.valueName.empty()) {
                 const ValueState* vs = valueState(row.valueName);
@@ -1333,7 +1344,10 @@ void TrainerWindow::drawRow(const RowModel& row, float iw, bool first)
     // Why a cheat is unavailable, anywhere on the row but the chip.
     if (!available && ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(rowMin, ImVec2(xKey - gap * 0.5f, rowMax.y))) {
         const std::string reason = cs && !cs->reason.empty() ? cs->reason : std::string("not available");
-        w::Tooltip(("Unavailable: " + reason + ".").c_str());
+        // Plain words for most people; the engine's own reason (value, signature, error) otherwise.
+        const bool versionMiss = reason.find("signature") != std::string::npos || reason.find("pattern") != std::string::npos;
+        if (chrome_.plain && versionMiss) w::Tooltip("This cheat does not match your game version, so it is turned off.");
+        else w::Tooltip(("Unavailable: " + reason + ".").c_str());
     } else if (available && nameClipped && ImGui::IsMouseHoveringRect(o, ImVec2(o.x + nameMaxW, o.y + rowH)) && ImGui::IsWindowHovered()) {
         w::Tooltip(row.name.c_str());
     }
@@ -1360,8 +1374,10 @@ void TrainerWindow::drawHotkeyChip(const RowModel& row, const CheatState* cs, Im
     if (hov) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
 
     const ImVec2 a = pos, b(pos.x + width, pos.y + height);
-    ImVec4 border = w::Alpha(ImVec4(1, 1, 1, 1), 0.08f);
-    ImVec4 bg = w::Alpha(th::Surface2(), 0.75f);
+    // A key that is set is a solid key cap; an empty slot is only an outline until the pointer is on it.
+    const bool unset = key.empty() && !capturingThis;
+    ImVec4 border = w::Alpha(ImVec4(1, 1, 1, 1), unset ? 0.06f : 0.10f);
+    ImVec4 bg = w::Alpha(th::Surface2(), unset ? 0.0f : 0.85f);
     if (capturingThis) {
         border = th::Accent();
         bg = w::Alpha(th::Accent(), 0.10f);
@@ -1384,11 +1400,11 @@ void TrainerWindow::drawHotkeyChip(const RowModel& row, const CheatState* cs, Im
         color = th::Accent();
     } else if (key.empty()) {
         text = "Set key";
-        color = th::TextDim();
+        f = th::F().smallText;
+        color = hov ? th::TextMuted() : th::TextDim();
     } else {
         text = key;
-        if (invalid) color = th::Bad();
-        else if (hov) color = th::Text();
+        color = invalid ? th::Bad() : th::Text();
     }
     const float px = w::FontPx(f);
     const float inner = width - w::Px(8) * 2.0f - (hook ? w::Px(8) : 0.0f);
@@ -1408,7 +1424,7 @@ void TrainerWindow::drawHotkeyChip(const RowModel& row, const CheatState* cs, Im
             if (status == "registered") tip += "Works everywhere, also while the game has focus.";
             else if (hook) tip += "Another program already registered this key, so Paradox listens with a keyboard hook. It works, but the other program also reacts to it.";
             else if (invalid) tip += "Not usable: " + status.substr(std::min<size_t>(status.size(), 9)) + ".";
-            else if (!opt_.hotkeys) tip += "Global hotkeys are turned off (--no-hotkeys).";
+            else if (!opt_.hotkeys) tip += chrome_.plain ? "Global hotkeys are turned off." : "Global hotkeys are turned off (--no-hotkeys).";
             else tip += "Not active right now.";
             tip += "\nClick to change it. Esc cancels, Backspace removes the key.";
         }
@@ -1421,84 +1437,109 @@ void TrainerWindow::drawHotkeyChip(const RowModel& row, const CheatState* cs, Im
 void TrainerWindow::drawSideCards(float width)
 {
     const CheatFile& cf = engine_->file();
-    const EngineStatus& st = status_;
     const float x0 = ImGui::GetCursorPosX();
     ImFont* sf = th::F().smallText;
     const float spx = SmallPx();
 
-    int items = 0;   // items in the current card: GapSm() goes between them, not after the last
-    auto spacing = [&]() {
-        if (items++ > 0) ImGui::Dummy(ImVec2(0, w::GapSm()));
-    };
+    int rows = 0;   // fact rows drawn in the current card: a hairline goes above every one but the first
     auto kv = [&](const char* key, const std::string& value, const std::string& tip = {}) {
-        spacing();
-        const float iw = ImGui::GetContentRegionAvail().x;
-        const ImVec2 o = ImGui::GetCursorScreenPos();
-        const float rowH = w::Px(20);
-        ImGui::Dummy(ImVec2(iw, rowH));
-        ImDrawList* dl = ImGui::GetWindowDrawList();
-        const float ty = std::floor(o.y + (rowH - spx) * 0.5f);
-        dl->AddText(sf, spx, ImVec2(o.x, ty), w::Col(th::TextMuted()), key);
-        const float kw = w::TextW(sf, key) + w::Px(16);
-        bool clipped = false;
-        const std::string t = w::EndEllipsis(sf, value.c_str(), iw - kw, &clipped);
-        dl->AddText(sf, spx, ImVec2(std::round(o.x + iw - w::TextW(sf, t.c_str())), ty), w::Col(th::Text()), t.c_str());
-        if ((clipped || !tip.empty()) && ImGui::IsMouseHoveringRect(o, ImVec2(o.x + iw, o.y + rowH)) && ImGui::IsWindowHovered())
-            w::Tooltip((tip.empty() ? value : tip).c_str());
+        w::InfoRow(key, value.c_str(), tip.c_str(), rows++ > 0);
     };
     auto caption = [&](const std::string& text, ImVec4 color) {
-        spacing();
         const float iw = ImGui::GetContentRegionAvail().x;
         const float h = WrappedH(sf, text, iw);
         DrawWrapped(ImGui::GetWindowDrawList(), sf, ImGui::GetCursorScreenPos(), color, text, iw);
         ImGui::Dummy(ImVec2(iw, h));
     };
 
-    // About this trainer.
+    // About this trainer. What the header's tiles already say (multiplayer) is not repeated.
     ImGui::SetCursorPosX(x0);
     if (w::BeginCard("##about", ImVec2(width, 0))) {
         w::CardHeader("About this trainer", nullptr);
         kv("Version", cf.trainer.version.empty() ? "-" : cf.trainer.version);
-        if (!cf.trainer.updated.empty()) kv("Updated", cf.trainer.updated);
+        if (!cf.trainer.updated.empty()) kv("Updated", w::ShortDate(cf.trainer.updated));
         kv("Author", cf.trainer.author.empty() ? "-" : cf.trainer.author);
-        kv("Multiplayer", multiplayerLabel(cf.trainer.multiplayer));
+        kv("Cheats", std::to_string(menu_.cheatCount) + " in " + std::to_string(menu_.cards.size()) + (menu_.cards.size() == 1 ? " category" : " categories"));
         std::string builds;
         for (const GameBuild& b : cf.game.builds) builds += (builds.empty() ? "" : ", ") + (b.label.empty() ? std::string("unnamed build") : b.label);
-        kv("Verified on", builds.empty() ? "No builds listed" : builds);
-        kv("Cheats", std::to_string(menu_.cheatCount) + " in " + std::to_string(menu_.cards.size()) + (menu_.cards.size() == 1 ? " category" : " categories"));
-        if (!cf.trainer.plugin.empty()) kv("Plugin", cf.trainer.plugin);
+        kv("Game version", builds.empty() ? "Any" : builds, builds.empty() ? "The trainer names no game version; it checks every cheat when the game runs." : ("Tested on: " + builds + "."));
+        if (!cf.trainer.plugin.empty() && !chrome_.plain) kv("Plugin", cf.trainer.plugin);
     }
     w::EndCard();
     ImGui::Dummy(ImVec2(0, w::Gap()));
 
-    // Hotkeys.
-    items = 0;
-    int withKey = 0, registered = 0, hooked = 0, invalid = 0, custom = 0;
-    for (const CheatState& c : st.cheats) {
-        if (c.hotkey.empty()) continue;
-        ++withKey;
-        if (c.hotkeyStatus == "registered") ++registered;
-        else if (c.hotkeyStatus == "keyboard hook") ++hooked;
-        else if (c.hotkeyStatus.rfind("invalid", 0) == 0) ++invalid;
-    }
+    // Hotkeys: the keys that are set, in the menu's order, as a quick reference.
+    rows = 0;
+    struct KeyLine {
+        const RowModel* row;
+        const CheatState* cs;
+    };
+    std::vector<KeyLine> keys;
+    int registered = 0, hooked = 0, invalid = 0, custom = 0;
+    for (const CardModel& card : menu_.cards)
+        for (const RowModel& r : card.rows) {
+            const CheatState* c = cheatState(r.cheatIndex);
+            if (!c || c->hotkey.empty()) continue;
+            keys.push_back({&r, c});
+            if (c->hotkeyStatus == "registered") ++registered;
+            else if (c->hotkeyStatus == "keyboard hook") ++hooked;
+            else if (c->hotkeyStatus.rfind("invalid", 0) == 0) ++invalid;
+        }
     for (const Cheat& c : cf.cheats)
         if (settings_.hotkeys.count(c.id)) ++custom;
     ImGui::SetCursorPosX(x0);
     if (w::BeginCard("##hotkeys", ImVec2(width, 0))) {
-        const std::string hint = std::to_string(withKey) + (withKey == 1 ? " key" : " keys");
-        w::CardHeader("Hotkeys", hint.c_str());
-        caption("Click a key on a cheat's row, then press the new keys. Esc cancels, Backspace removes the key.", th::TextMuted());
-        if (!opt_.hotkeys) kv("Global hotkeys", "Off", "Paradox was started with --no-hotkeys (the screenshot harness always is): keys are shown but not registered.");
-        else if (st.state != EngineState::BadFile) kv("Global hotkeys", std::to_string(registered) + " registered" + (hooked ? ", " + std::to_string(hooked) + " hooked" : ""));
-        if (custom) kv("Your changes", std::to_string(custom) + (custom == 1 ? " key, saved for this game" : " keys, saved for this game"));
-        if (hooked) caption(std::to_string(hooked) + (hooked == 1 ? " key is" : " keys are") + " also used by another program; Paradox listens with a keyboard hook.", th::Warn());
-        if (invalid) caption(std::to_string(invalid) + (invalid == 1 ? " key is" : " keys are") + " not valid; hover the key for details.", th::Bad());
+        const std::string hint = std::to_string(keys.size()) + (keys.size() == 1 ? " key" : " keys");
+        w::CardHeader("Hotkeys", keys.empty() ? nullptr : hint.c_str());
+        if (keys.empty()) {
+            caption("No hotkeys yet. Click Set key on a cheat's row, then press the keys you want.", th::TextMuted());
+        } else {
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            ImFont* kf = th::F().monoSmall;
+            const float kpx = w::FontPx(kf);
+            const float iw = ImGui::GetContentRegionAvail().x;
+            const float rowH = w::Px(32), capH = w::Px(22);
+            for (const KeyLine& k : keys) {
+                const ImVec2 o = ImGui::GetCursorScreenPos();
+                ImGui::Dummy(ImVec2(iw, rowH));
+                if (rows++ > 0) dl->AddLine(ImVec2(o.x, o.y + 0.5f), ImVec2(o.x + iw, o.y + 0.5f), w::Col(th::RowLine()));
+                const bool bad = k.cs->hotkeyStatus.rfind("invalid", 0) == 0;
+                const float capW = std::max(w::Px(36), std::round(w::TextW(kf, k.cs->hotkey.c_str()) + w::Px(16)));
+                const ImVec2 ca(std::round(o.x + iw - capW), std::round(o.y + (rowH - capH) * 0.5f)), cb(ca.x + capW, ca.y + capH);
+                dl->AddRectFilled(ca, cb, w::Col(w::Alpha(th::Surface2(), 0.85f)), w::RadiusSm());
+                dl->AddRect(ca, cb, w::Col(bad ? w::Alpha(th::Bad(), 0.7f) : w::Alpha(ImVec4(1, 1, 1, 1), 0.10f)), w::RadiusSm());
+                dl->AddText(kf, kpx, ImVec2(std::round(ca.x + (capW - w::TextW(kf, k.cs->hotkey.c_str())) * 0.5f), std::floor(ca.y + (capH - kpx) * 0.5f)),
+                            w::Col(bad ? th::Bad() : th::Text()), k.cs->hotkey.c_str());
+                const bool on = k.cs->on && k.cs->available;
+                const bool cut = w::DrawTextFit(dl, sf, ImVec2(o.x, std::floor(o.y + (rowH - spx) * 0.5f)), on ? th::Accent() : (k.cs->available ? th::Text() : th::TextDim()),
+                                                k.row->name.c_str(), iw - capW - w::Px(12));
+                if (cut && ImGui::IsItemHovered()) w::Tooltip(k.row->name.c_str());
+            }
+        }
+        if (!opt_.hotkeys)
+            kv("Global hotkeys", "Off", chrome_.plain ? "Hotkeys are turned off: the keys are shown but do nothing." :
+                                                        "Paradox was started with --no-hotkeys (the screenshot harness always is): keys are shown but not registered.");
+        else if (hooked && !chrome_.plain) kv("Global hotkeys", std::to_string(registered) + " registered, " + std::to_string(hooked) + " hooked");
+        if (custom) kv("Changed by you", std::to_string(custom) + (custom == 1 ? " key" : " keys"), "Your own keys are saved for this game.");
+        if (!keys.empty()) {
+            ImGui::Dummy(ImVec2(0, w::Px(8)));
+            caption("To change a key, click it on the cheat's row.", th::TextDim());
+        }
+        if (hooked) {
+            ImGui::Dummy(ImVec2(0, w::Px(8)));
+            caption(std::to_string(hooked) + (hooked == 1 ? " key is" : " keys are") + " also used by another program, which reacts to " + (hooked == 1 ? "it" : "them") + " too.", th::Warn());
+        }
+        if (invalid) {
+            ImGui::Dummy(ImVec2(0, w::Px(8)));
+            caption(std::to_string(invalid) + (invalid == 1 ? " key is" : " keys are") + " not valid; hover the key for details.", th::Bad());
+        }
     }
     w::EndCard();
-    ImGui::Dummy(ImVec2(0, w::Gap()));
 
-    // Cheat file.
-    items = 0;
+    // Cheat file: for people who write cheat files (a file opened on its own, or developer mode).
+    if (chrome_.plain) return;
+    ImGui::Dummy(ImVec2(0, w::Gap()));
+    rows = 0;
     ImGui::SetCursorPosX(x0);
     if (w::BeginCard("##file", ImVec2(width, 0))) {
         w::CardHeader("Cheat file", u8(file_.filename()).c_str());
@@ -1506,7 +1547,7 @@ void TrainerWindow::drawSideCards(float width)
         if (!cf.game.id.empty()) kv("Game id", cf.game.id);
         kv("Signatures", cf.signatures.empty() ? "-" : cf.signatures);
         kv("Values", std::to_string(cf.values.size()));
-        ImGui::Dummy(ImVec2(0, w::Px(12)));
+        ImGui::Dummy(ImVec2(0, w::Px(8)));
         const float iw = ImGui::GetContentRegionAvail().x;
         const float bw = std::floor((iw - w::GapSm()) * 0.5f);
         if (w::Button("Reload", w::ButtonKind::Secondary, ImVec2(bw, 0))) {

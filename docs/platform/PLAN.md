@@ -298,6 +298,12 @@ Trainers write to other processes' memory, so antivirus products often flag them
    page is for people who want the cheats; those facts are in the side card and in tooltips);
    Back to library sits at the right end of the title bar, on the page content's right edge;
    the bottom bar shows one thing, the open trainer or the running game (`FooterStatus`);
+   the side cards are fact rows with hairlines (`InfoRow`) and a hotkey quick-reference list, and
+   the Cheat file card and technical tooltips show only for a cheat file opened on its own or in
+   developer mode (`HeroChrome::plain`); Settings leads with General, Appearance and Window and
+   startup, with the settings folder and developer mode last; Help offers questions and related
+   topics as small chips (`Chip`); the startup animation leaves in two stages, its panel and list
+   first and the backdrop after, so the app never shows through them;
    buttons in a few shared widths; the mark is two interlocked diamonds (drawn by `BrandMarkAt`,
    and by `tools/brand/logo.py` for the icon `app/res/paradox.ico` and the website); and one azure accent
    (`theme::Accent` for text and icons, `theme::AccentFill` for filled controls), with two faint
