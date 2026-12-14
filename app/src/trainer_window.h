@@ -69,6 +69,8 @@ public:
     void setChrome(HeroChrome chrome) { chrome_ = std::move(chrome); }
     void drawEmbedded(float width, float height);
     void drawStatusBar(float width, float height) { drawFooter(width, height); }
+    // Screen x of the embedded page's content right edge, from the last drawEmbedded (0 before it).
+    float contentRight() const { return contentRight_; }
     std::string takeHeroAction();          // id of a chrome action clicked ("" = none)
     const EngineStatus& engineStatus() const { return status_; }
     const std::filesystem::path& file() const { return file_; }
@@ -96,6 +98,7 @@ public:
     void harnessCapture(const std::string& cheatId);
 
 private:
+    float contentRight_ = 0.0f;
     struct RowUi {
         char input[64] = {};
         bool inputInit = false;

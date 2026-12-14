@@ -142,6 +142,54 @@ float TextW(ImFont* f, const char* text, const char* end)
     return f->CalcTextSizeA(FontPx(f), FLT_MAX, 0.0f, text, end).x;
 }
 
+float StatusTiles(ImVec2 pos, float width, const std::vector<StatusTile>& tiles, int* clicked)
+{
+    if (clicked) *clicked = -1;
+    const int n = static_cast<int>(tiles.size());
+    if (n == 0) return 0.0f;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    ImFont* f = FontOr(theme::F().smallText);
+    const float px = FontPx(f);
+    const float tileH = Px(40), padX = Px(12), gapIn = Px(8), gap = GapSm();
+    int cols = std::clamp(static_cast<int>((width + gap) / (Px(176) + gap)), 1, n);
+    const int rows = (n + cols - 1) / cols;
+    cols = (n + rows - 1) / rows;
+    for (int i = 0; i < n; ++i) {
+        const StatusTile& t = tiles[static_cast<size_t>(i)];
+        const float c = static_cast<float>(i % cols), fcols = static_cast<float>(cols);
+        // Edges come from the exact fractions, so the row ends on the right edge.
+        const float x = std::round(pos.x + (width + gap) * c / fcols);
+        const float x1 = std::round(pos.x + (width + gap) * (c + 1.0f) / fcols - gap);
+        const float y = pos.y + static_cast<float>(i / cols) * (tileH + gap);
+        ImGui::SetCursorScreenPos(ImVec2(x, y));
+        ImGui::PushID(t.id.c_str());
+        ImGui::InvisibleButton("##tile", ImVec2(x1 - x, tileH));
+        ImGui::PopID();
+        const bool hov = ImGui::IsItemHovered();
+        if (t.clickable && ImGui::IsItemClicked() && clicked) *clicked = i;
+        const ImVec2 a(x, y), b(x1, y + tileH);
+        const bool lift = hov && t.clickable;
+        dl->AddRectFilled(a, b, Col(Alpha(theme::Surface(), lift ? 0.86f : 0.72f)), Radius());
+        dl->AddRect(a, b, Col(Alpha(kWhite, lift ? 0.14f : 0.08f)), Radius());
+        StatusDot(dl, ImVec2(x + padX + Px(4), y + tileH * 0.5f), t.dot);
+        const float ty = std::floor(y + (tileH - px) * 0.5f);
+        const float lx = x + padX + Px(8) + gapIn;
+        const float lw = TextW(f, t.label.c_str());
+        dl->AddText(f, px, ImVec2(lx, ty), Col(theme::TextMuted()), t.label.c_str());
+        const float vx0 = lx + lw + Px(12), vmax = b.x - padX - vx0;
+        const float vw = TextW(f, t.value.c_str());
+        bool cut = false;
+        if (vw <= vmax) dl->AddText(f, px, ImVec2(std::round(b.x - padX - vw), ty), Col(theme::Text()), t.value.c_str());
+        else cut = DrawTextFit(dl, f, ImVec2(vx0, ty), theme::Text(), t.value.c_str(), vmax);
+        if (hov) {
+            if (t.clickable) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            const std::string tip = cut ? t.value + (t.tip.empty() ? "" : "\n" + t.tip) : t.tip;
+            if (!tip.empty()) Tooltip(tip.c_str());
+        }
+    }
+    return static_cast<float>(rows) * tileH + static_cast<float>(rows - 1) * gap;
+}
+
 void FooterBar(ImDrawList* dl, ImVec2 a, ImVec2 b)
 {
     dl->AddRectFilled(a, b, Col(Alpha(theme::BgLift(), 0.92f)));

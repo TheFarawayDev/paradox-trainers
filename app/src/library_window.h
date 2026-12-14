@@ -192,6 +192,7 @@ private:
     uint64_t processRevision_ = 0;
     bool runningKnown_ = false;            // the first list was matched (no "started" toasts for it)
     std::vector<RunningGame> running_;
+    float pageRight_ = 0.0f;   // screen x of the game page's content right edge (for the Back button)
     // In-game trainers.
     PluginLoader plugin_;
     CoverFetcher covers_;

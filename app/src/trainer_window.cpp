@@ -494,6 +494,7 @@ void TrainerWindow::drawEmbedded(float width, float height)
         chrome_.drawBackdrop(win->DrawList, win->Pos, ImVec2(win->Pos.x + win->Size.x, win->Pos.y + win->Size.y));
         win->DrawList->PopClipRect();
     }
+    contentRight_ = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
     drawBody(ImGui::GetContentRegionAvail().x);
     w::EndScrollChild();
     drawOverlays();
@@ -611,11 +612,13 @@ void TrainerWindow::drawHero(float width)
     const float titleH = w::Px(40), pillH = w::Px(40), bigH = w::Px(40);
     const float blockH = titleH + w::Px(16) + pillH;
     const bool hasCover = static_cast<bool>(chrome_.drawCover);
+    // A cover is portrait (2:3), so the tile is too and the whole cover shows.
     const float coverS = hasCover ? blockH : 0.0f;
-    const float textX = o.x + (hasCover ? coverS + w::Px(20) : 0.0f);
+    const float coverW = std::round(coverS * 2.0f / 3.0f);
+    const float textX = o.x + (hasCover ? coverW + w::Px(20) : 0.0f);
     const float right = o.x + width;
     if (hasCover) {
-        const ImVec2 ca = o, cb(o.x + coverS, o.y + coverS);
+        const ImVec2 ca = o, cb(o.x + coverW, o.y + coverS);
         w::RaisedShadow(dl, ca, cb, w::RadiusCard(), 1.0f);
         chrome_.drawCover(dl, ca, cb);
         dl->AddRect(ca, cb, w::Col(w::Alpha(ImVec4(1, 1, 1, 1), 0.10f)), w::RadiusCard());
@@ -630,8 +633,7 @@ void TrainerWindow::drawHero(float width)
     std::vector<RightItem> rightItems;
     const bool canRemember = !settingsFile_.empty() && st.state != EngineState::BadFile;
     const char* rememberLabel = "Remember cheats";
-    ImFont* bf = th::F().body;
-    if (canRemember) rightItems.push_back({0, 0, std::round(w::Px(14) + w::Px(16) + w::Px(8) + w::TextW(bf, rememberLabel) + w::Px(12) + w::ToggleW() + w::Px(10))});
+    if (canRemember) rightItems.push_back({0, 0, std::round(w::Px(16) + w::TextW(th::F().bodyBold, rememberLabel) + w::Px(12) + w::ToggleW() + w::Px(10))});
     if (canRemember) rightItems.push_back({3, 0, std::max(w::ButtonIconW("Presets"), w::OnOffW())});
     const bool detached = st.state == EngineState::Detached;
     const bool canToggleAttach = st.state != EngineState::BadFile && st.state != EngineState::Stopped;
@@ -678,11 +680,7 @@ void TrainerWindow::drawHero(float width)
     }
 
     // Status tiles (the status bar of the game page): equal cells across the text column.
-    struct Pill {
-        std::string id, label, value, tip;
-        ImVec4 dot;
-        bool clickable = false;
-    };
+    using Pill = w::StatusTile;
     std::vector<Pill> pills;
     {
         Pill p;
@@ -796,53 +794,11 @@ void TrainerWindow::drawHero(float width)
         pills.push_back(p);
     }
 
-    ImFont* sf = th::F().smallText;
-    const float spx = SmallPx();
-    const float padX = w::Px(12), gapIn = w::Px(8);
-    const float pillsW = right - textX;
-    const float gap = w::GapSm();
-    const int n = static_cast<int>(pills.size());
-    // As many columns as fit at 176 px each, then balanced: four tiles go 2 + 2, never 3 + 1.
-    int cols = std::clamp(static_cast<int>((pillsW + gap) / (w::Px(176) + gap)), 1, std::max(1, n));
-    const int rows = (std::max(1, n) + cols - 1) / cols;
-    cols = (std::max(1, n) + rows - 1) / rows;
     const float y0 = top + titleH + w::Px(16);
-    for (int i = 0; i < n; ++i) {
-        const Pill& p = pills[static_cast<size_t>(i)];
-        const float c = static_cast<float>(i % cols), fcols = static_cast<float>(cols);
-        // Edges come from the exact fractions, so the last tile ends on the buttons' right edge.
-        const float x = std::round(textX + (pillsW + gap) * c / fcols);
-        const float x1 = std::round(textX + (pillsW + gap) * (c + 1.0f) / fcols - gap);
-        const float y = y0 + static_cast<float>(i / cols) * (pillH + gap);
-        const float pw = x1 - x;
-        ImGui::SetCursorScreenPos(ImVec2(x, y));
-        ImGui::PushID(p.id.c_str());
-        ImGui::InvisibleButton("##pill", ImVec2(pw, pillH));
-        ImGui::PopID();
-        const bool hov = ImGui::IsItemHovered();
-        const bool clicked = p.clickable && ImGui::IsItemClicked();
-        const ImVec2 a(x, y), b(x1, y + pillH);
-        const float pr = w::Radius();
-        dl->AddRectFilled(a, b, w::Col(w::Alpha(th::Surface(), hov && p.clickable ? 0.86f : 0.72f)), pr);
-        dl->AddRect(a, b, w::Col(w::Alpha(ImVec4(1, 1, 1, 1), hov && p.clickable ? 0.14f : 0.08f)), pr);
-        w::StatusDot(dl, ImVec2(x + padX + w::Px(4), y + pillH * 0.5f), p.dot);
-        const float ty2 = std::floor(y + (pillH - spx) * 0.5f);
-        const float lx = x + padX + w::Px(8) + gapIn;
-        const float lw = w::TextW(sf, p.label.c_str());
-        dl->AddText(sf, spx, ImVec2(lx, ty2), w::Col(th::TextMuted()), p.label.c_str());
-        // The value sits against the right edge, like the rows of the side card.
-        const float vx0 = lx + lw + w::Px(12), vmax = b.x - padX - vx0;
-        const float vw = w::TextW(sf, p.value.c_str());
-        bool cut = false;
-        if (vw <= vmax) dl->AddText(sf, spx, ImVec2(std::round(b.x - padX - vw), ty2), w::Col(th::Text()), p.value.c_str());
-        else cut = w::DrawTextFit(dl, sf, ImVec2(vx0, ty2), th::Text(), p.value.c_str(), vmax);
-        if (hov) {
-            if (p.clickable) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-            w::Tooltip((cut ? p.value + (p.tip.empty() ? "" : "\n" + p.tip) : p.tip).c_str());
-        }
-        if (clicked) showSignaturesPopup_ = true;
-    }
-    float bottom = std::max(y0 + static_cast<float>(rows) * pillH + static_cast<float>(rows - 1) * gap, o.y + coverS);
+    int tileClicked = -1;
+    const float tilesH = w::StatusTiles(ImVec2(textX, y0), right - textX, pills, &tileClicked);
+    if (tileClicked >= 0) showSignaturesPopup_ = true;
+    float bottom = std::max(y0 + tilesH, o.y + coverS);
 
     // The right block: on the title row, or (narrow) on its own row under everything.
     if (!rightItems.empty()) {
@@ -856,7 +812,7 @@ void TrainerWindow::drawHero(float width)
         for (const RightItem& r : rightItems) {
             ImGui::SetCursorScreenPos(ImVec2(bx, ry));
             if (r.kind == 0) {
-                // Glass pill: bookmark icon, label, switch.
+                // A capsule the size of the buttons: label and switch.
                 ImGui::PushID("##remember");
                 const ImVec2 a(bx, ry), b(bx + r.w, ry + bigH);
                 const bool on = settings_.rememberCheats;
@@ -865,9 +821,7 @@ void TrainerWindow::drawHero(float width)
                 const bool click = ImGui::IsItemClicked();
                 dl->AddRectFilled(a, b, w::Col(w::Alpha(th::Surface(), hov ? 0.86f : 0.72f)), w::Radius());
                 dl->AddRect(a, b, w::Col(w::Alpha(ImVec4(1, 1, 1, 1), hov ? 0.14f : 0.08f)), w::Radius());
-                const float icx = bx + w::Px(14) + w::Px(8);
-                w::DrawIcon(dl, w::Icon::Bookmark, ImVec2(icx, ry + bigH * 0.5f), w::Col(on ? th::Accent() : th::TextMuted()));
-                const float lx = bx + w::Px(14) + w::Px(16) + w::Px(8);
+                const float lx = bx + w::Px(16);
                 ImFont* lf = th::F().bodyBold;
                 const float lpx = w::FontPx(lf);
                 dl->AddText(lf, lpx, ImVec2(lx, std::floor(ry + (bigH - lpx) * 0.5f)), w::Col(th::Text()), rememberLabel);

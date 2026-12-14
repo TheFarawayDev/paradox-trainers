@@ -136,9 +136,9 @@ std::string StatusText(TrainerStatus s)
 
 std::string StoreText(const LibraryGame& g)
 {
-    if (g.entry.steam) return "Steam, app " + std::to_string(*g.entry.steam);
-    if (!g.entry.epic.empty()) return "Epic Games, " + g.entry.epic;
-    if (g.entry.gog) return "GOG, " + std::to_string(*g.entry.gog);
+    if (g.entry.steam) return "Steam";
+    if (!g.entry.epic.empty()) return "Epic Games";
+    if (g.entry.gog) return "GOG";
     return "-";
 }
 
@@ -611,13 +611,13 @@ void LibraryWindow::drawTitleBar(float width, float h, float sideW)
     const bool wideSide = sideW > w::Px(100);
     if (wideSide || width >= w::Px(700)) dl->AddText(bf, bpx, ImVec2(x + mark + w::Px(12), ty), w::Col(th::Text()), "Paradox");
 
-    // Back to library (game page): top right, its right edge on the page content's right edge
-    // (the page's padding plus its scrollbar).
+    // Back to library (game page): top right, its right edge on the page content's right edge,
+    // which the page reported when it drew (it moves with the page's scrollbar).
     if (page_ == Page::Game) {
         const float bw = w::ButtonIconW("Back to library");
         const float pagePad = width - sideW >= w::Px(900) ? w::Px(32) : w::Px(24);
-        const float bx = std::round(width - pagePad - ImGui::GetStyle().ScrollbarSize - bw);
-        ImGui::SetCursorPos(ImVec2(bx, std::round((h - w::ControlH()) * 0.5f)));
+        const float edge = pageRight_ > 0.0f ? pageRight_ : o.x + width - pagePad;
+        ImGui::SetCursorScreenPos(ImVec2(std::round(edge - bw), o.y + std::round((h - w::ControlH()) * 0.5f)));
         if (w::ButtonIcon("##back", w::Icon::ChevronLeft, "Back to library", w::ButtonKind::Secondary, ImVec2(bw, 0))) page_ = Page::Library;
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal) && trainer_.hasFile())
             w::Tooltip("The trainer keeps running while you browse; the bar at the bottom brings you back. Esc also goes back.");
@@ -687,12 +687,16 @@ void LibraryWindow::drawSidebar(float x, float y, float sw, float sh)
         ImFont* sf = th::F().smallText;
         const float lineH = w::Px(18);
         const bool dev = opt_.devArg || settings_.dev;
-        const float fy = b.y - pad - lineH * (dev ? 2.0f : 1.0f);
-        dl->AddLine(ImVec2(a.x + pad, fy - w::Px(12) + 0.5f), ImVec2(b.x - pad, fy - w::Px(12) + 0.5f), w::Col(th::Border()));
-        const std::string l1 = catalog_.updated.empty() ? std::string("No catalog loaded") : "Catalog of " + catalog_.updated;
+        // Nothing here for most people: the catalog date is a developer detail. A catalog that
+        // did not load is shown to everyone.
+        const std::string l1 = catalog_.updated.empty() ? std::string("No catalog loaded") : dev ? "Catalog of " + catalog_.updated : std::string();
         const std::string l2 = dev ? "Developer mode on" : "";
-        w::DrawTextFit(dl, sf, ImVec2(a.x + pad, fy), th::TextMuted(), l1.c_str(), sw - pad * 2);
-        w::DrawTextFit(dl, sf, ImVec2(a.x + pad, fy + lineH), th::TextDim(), l2.c_str(), sw - pad * 2);
+        if (!l1.empty()) {
+            const float fy = b.y - pad - lineH * (dev ? 2.0f : 1.0f);
+            dl->AddLine(ImVec2(a.x + pad, fy - w::Px(12) + 0.5f), ImVec2(b.x - pad, fy - w::Px(12) + 0.5f), w::Col(th::Border()));
+            w::DrawTextFit(dl, sf, ImVec2(a.x + pad, fy), th::TextMuted(), l1.c_str(), sw - pad * 2);
+            w::DrawTextFit(dl, sf, ImVec2(a.x + pad, fy + lineH), th::TextDim(), l2.c_str(), sw - pad * 2);
+        }
     }
 }
 
@@ -1398,6 +1402,7 @@ void LibraryWindow::drawGamePage(float mw, float mh)
     const LibraryGame* g = current();
     if (trainer_.hasFile() && ((g && g->hasTrainer() && trainerGameId_ == g->entry.id) || (!g && gameId_.empty()))) {
         trainer_.drawEmbedded(mw, mh);
+        pageRight_ = trainer_.contentRight();
         return;
     }
     if (!g) {
@@ -1408,6 +1413,7 @@ void LibraryWindow::drawGamePage(float mw, float mh)
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(padX, w::Px(24)));
     ImGui::BeginChild("##infopage", ImVec2(mw, mh), ImGuiChildFlags_AlwaysUseWindowPadding, 0);
     ImGui::PopStyleVar();
+    pageRight_ = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
     drawInfoPage(*g, ImGui::GetContentRegionAvail().x);
     w::EndScrollChild();
 }
@@ -1427,9 +1433,17 @@ void LibraryWindow::drawInfoPage(const LibraryGame& g, float width)
         dl->PopClipRect();
     }
 
-    const float coverW = width >= w::Px(720) ? w::Px(120) : w::Px(88);
-    const float coverH = std::round(coverW * 1.5f);
-    drawCover(dl, g, o, ImVec2(o.x + coverW, o.y + coverH), w::Radius(), 0);
+    // The same header as a trainer page: cover tile, big title with the buttons on its row, and
+    // a row of status tiles under it.
+    const float titleH = w::Px(40), bigH = w::Px(40);
+    const float coverS = titleH + w::Px(16) + bigH;
+    const float coverW = std::round(coverS * 2.0f / 3.0f);   // portrait, so the whole cover shows
+    {
+        const ImVec2 ca = o, cb(o.x + coverW, o.y + coverS);
+        w::RaisedShadow(dl, ca, cb, w::RadiusCard(), 1.0f);
+        drawCover(dl, g, ca, cb, w::RadiusCard(), 0, w::Px(22));
+        dl->AddRect(ca, cb, w::Col(w::Alpha(kWhite, 0.10f)), w::RadiusCard());
+    }
 
     // Buttons, right: Open game folder (legacy), Play (planned / no trainer, when installed).
     struct Btn {
@@ -1469,37 +1483,85 @@ void LibraryWindow::drawInfoPage(const LibraryGame& g, float width)
         bw.push_back(groupW);
         buttonsW += groupW + (buttonsW > 0 ? w::GapSm() : 0.0f);
     }
-    const float textX = o.x + coverW + w::Px(24);
-    const float textW = std::max(w::Px(120), o.x + width - textX - (buttonsW > 0 ? buttonsW + w::Px(24) : 0.0f));
-
-    // Text block at the bottom of the cover: title, sub line, badges.
-    const float blockH = w::Px(32 + 20 + 12 + 20);
-    const float top = o.y + std::max(0.0f, coverH - blockH);
-    ImFont* tf = th::F().title;
-    if (w::DrawTextFit(dl, tf, ImVec2(textX, top + std::floor((w::Px(32) - w::FontPx(tf)) * 0.5f)), th::Text(), g.entry.name.c_str(), textW) &&
-        ImGui::IsMouseHoveringRect(ImVec2(textX, top), ImVec2(textX + textW, top + w::Px(32))))
+    const float textX = o.x + coverW + w::Px(20);
+    const float right = o.x + width;
+    // Narrow: the buttons move under the tiles.
+    const bool stacked = buttonsW > 0 && right - textX - buttonsW - w::Px(24) < w::Px(220);
+    const float textW = std::max(w::Px(120), right - textX - (buttonsW > 0 && !stacked ? buttonsW + w::Px(24) : 0.0f));
+    const float top = o.y;
+    ImFont* tf = th::F().hero ? th::F().hero : th::F().title;
+    if (w::DrawTextFit(dl, tf, ImVec2(textX, std::floor(top + (titleH - w::FontPx(tf)) * 0.5f)), th::Text(), g.entry.name.c_str(), textW) &&
+        ImGui::IsMouseHoveringRect(ImVec2(textX, top), ImVec2(textX + textW, top + titleH)))
         w::Tooltip(g.entry.name.c_str());
-    std::string sub = g.installed ? std::string(installSourceName(g.source)) : std::string("Not installed");
-    if (!g.entry.process.empty()) sub += "  -  " + g.entry.process;
-    if (g.inCatalog && !g.entry.version.empty()) sub += "  -  Trainer " + g.entry.version + (g.entry.author.empty() ? "" : " by " + g.entry.author);
-    w::DrawTextFit(dl, th::F().body, ImVec2(textX, top + w::Px(32)), th::TextMuted(), sub.c_str(), textW);
-    float bx = textX;
-    for (const Badge& bd : libraryBadges(g)) {
-        const float bwid = w::BadgeW(bd.text.c_str());
-        if (bx + bwid > textX + textW) break;
-        w::BadgeAt(dl, ImVec2(bx, top + w::Px(64)), bd.text.c_str(), ToneColor(bd.tone));
-        if (ImGui::IsMouseHoveringRect(ImVec2(bx, top + w::Px(64)), ImVec2(bx + bwid, top + w::Px(84)))) w::Tooltip(bd.tip.c_str());
-        bx += bwid + w::GapSm();
+
+    // Status tiles: the game, its trainer, multiplayer.
+    std::vector<w::StatusTile> tiles;
+    {
+        w::StatusTile t;
+        t.id = "game";
+        t.label = "Game";
+        if (findRunning(running_, g.entry.id)) {
+            t.dot = th::Good();
+            t.value = "Running";
+            t.tip = "This game is running now.";
+        } else if (g.installed) {
+            t.dot = th::Good();
+            t.value = "Installed";
+            t.tip = std::string("Found in ") + installSourceName(g.source) + ".";
+        } else {
+            t.dot = th::TextDim();
+            t.value = "Not installed";
+            t.tip = "Paradox did not find this game in Steam, Epic Games or GOG. If it is installed somewhere else, add it with Add game in the library.";
+        }
+        tiles.push_back(t);
     }
-    const float bottom = std::max(top + blockH, o.y + coverH);
-    float x = o.x + width;
+    {
+        w::StatusTile t;
+        t.id = "trainer";
+        t.label = "Trainer";
+        if (plug) {
+            switch (pv.state) {
+            case PluginView::State::Loaded: t.dot = th::Good(); t.value = "Loaded"; break;
+            case PluginView::State::Busy: t.dot = th::Warn(); t.value = "Loading"; break;
+            case PluginView::State::Missing: t.dot = th::Bad(); t.value = "Files missing"; break;
+            case PluginView::State::Failed: t.dot = th::Bad(); t.value = "Did not load"; break;
+            case PluginView::State::Idle: t.dot = th::Info(); t.value = "Ready"; break;
+            }
+            t.tip = "This trainer runs inside the game.";
+        } else if (legacy) {
+            t.dot = th::Info();
+            t.value = "Own launcher";
+            t.tip = "This trainer comes with its own launcher for now. The steps are below.";
+        } else {
+            t.dot = th::TextDim();
+            t.value = g.inCatalog ? "Planned" : "None yet";
+            t.tip = g.inCatalog ? "A trainer for this game is planned." : "Paradox has no trainer for this game yet.";
+        }
+        tiles.push_back(t);
+    }
+    if (g.inCatalog) {
+        w::StatusTile t;
+        t.id = "multiplayer";
+        t.label = "Multiplayer";
+        t.dot = th::Info();
+        t.value = MultiplayerText(g.entry.multiplayer);
+        tiles.push_back(t);
+    }
+    const float tilesH = w::StatusTiles(ImVec2(textX, top + titleH + w::Px(16)), right - textX, tiles);
+    float bottom = std::max(top + titleH + w::Px(16) + tilesH, o.y + coverS);
+    float ry = top;
+    if (stacked) {
+        ry = bottom + w::Px(16);
+        bottom = ry + bigH;
+    }
+    float x = stacked ? std::min(right, std::max(o.x + buttonsW, right)) : right;
     for (size_t i = btns.size(); i-- > 0;) {
         const Btn& b = btns[i];
         x -= bw[i];
-        ImGui::SetCursorScreenPos(ImVec2(x, bottom - w::ControlH()));
+        ImGui::SetCursorScreenPos(ImVec2(x, ry));
         ImGui::BeginDisabled(!b.enabled);
         const std::string id = "##info_" + b.id;
-        const bool pressed = w::ButtonIcon(id.c_str(), b.icon, b.label.c_str(), b.primary ? w::ButtonKind::Primary : w::ButtonKind::Secondary, ImVec2(bw[i], 0));
+        const bool pressed = w::ButtonIcon(id.c_str(), b.icon, b.label.c_str(), b.primary ? w::ButtonKind::Primary : w::ButtonKind::Secondary, ImVec2(bw[i], bigH));
         ImGui::EndDisabled();
         if (!b.tip.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal | ImGuiHoveredFlags_AllowWhenDisabled)) w::Tooltip(b.tip.c_str());
         if (pressed) {
@@ -1535,9 +1597,8 @@ void LibraryWindow::drawInfoPage(const LibraryGame& g, float width)
         }
         x -= w::GapSm();
     }
-    const float lineY = std::round(bottom + w::Px(24));
     ImGui::SetCursorPos(start);
-    ImGui::Dummy(ImVec2(width, lineY - o.y + w::Px(24)));
+    ImGui::Dummy(ImVec2(width, bottom - o.y + w::Px(28)));
 
     // Cards: what to do (left), about (right column when wide).
     const bool wide = width >= w::Px(860);
@@ -1550,8 +1611,7 @@ void LibraryWindow::drawInfoPage(const LibraryGame& g, float width)
             drawPluginCard(g, pv);
         } else if (legacy) {
             w::CardHeader("Uses its own launcher for now", nullptr);
-            Paragraph("This trainer still ships as its own in-game DLL and launcher, because it needs a game plugin (for example to keep "
-                      "multiplayer games in sync). It moves into the Paradox app in a later update. Until then:",
+            Paragraph("This trainer still comes with its own launcher. It moves into the Paradox app in a later update. Until then:",
                       th::TextMuted());
             ImGui::Dummy(ImVec2(0, w::Px(12)));
             const char* steps[] = {
@@ -1565,10 +1625,10 @@ void LibraryWindow::drawInfoPage(const LibraryGame& g, float width)
                 const float iw = ImGui::GetContentRegionAvail().x;
                 const float numW = w::Px(28);
                 ImDrawList* cdl = ImGui::GetWindowDrawList();
-                cdl->AddCircleFilled(ImVec2(sp.x + w::Px(11), sp.y + w::Px(11)), w::Px(11), w::Col(w::Alpha(th::Accent(), 0.16f)), 24);
+                cdl->AddRectFilled(ImVec2(sp.x, sp.y + w::Px(1)), ImVec2(sp.x + w::Px(20), sp.y + w::Px(21)), w::Col(w::Alpha(th::AccentFill(), 0.28f)), w::RadiusSm());
                 const std::string num = std::to_string(n++);
                 ImFont* sf = th::F().smallText;
-                cdl->AddText(sf, SmallPx(), ImVec2(std::round(sp.x + w::Px(11) - w::TextW(sf, num.c_str()) * 0.5f), std::floor(sp.y + w::Px(11) - SmallPx() * 0.5f)),
+                cdl->AddText(sf, SmallPx(), ImVec2(std::round(sp.x + w::Px(10) - w::TextW(sf, num.c_str()) * 0.5f), std::floor(sp.y + w::Px(11) - SmallPx() * 0.5f)),
                              w::Col(th::Accent()), num.c_str());
                 const float h = std::max(w::Px(22), WrappedH(th::F().body, s, iw - numW));
                 DrawWrapped(cdl, th::F().body, ImVec2(sp.x + numW, sp.y + w::Px(1)), th::Text(), s, iw - numW);
@@ -1628,7 +1688,7 @@ void LibraryWindow::drawInfoPage(const LibraryGame& g, float width)
             if (!g.entry.updated.empty()) KeyValue("Updated", g.entry.updated);
             if (!g.entry.author.empty()) KeyValue("Author", g.entry.author);
             KeyValue("Multiplayer", MultiplayerText(g.entry.multiplayer));
-            KeyValue("Store", StoreText(g));
+            if (!g.installed) KeyValue("Store", StoreText(g));
         }
         KeyValue("Installed", g.installed ? std::string(installSourceName(g.source)) : std::string("No"));
         if (g.installed) KeyValue("Folder", pathToUtf8(g.installDir.filename()), pathToUtf8(g.installDir));

@@ -25,6 +25,7 @@
 #include <cfloat>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "imgui.h"
 
@@ -144,6 +145,17 @@ void GlassPanel(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius, float alpha = 
 void GlassSheen(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius);
 // A strip of glass across the window (top bar): translucent surface, light bottom edge.
 void GlassBar(ImDrawList* dl, ImVec2 a, ImVec2 b);
+// One cell of a game page's status row: a dot, a label and a value against the right edge.
+struct StatusTile {
+    std::string id, label, value, tip;
+    ImVec4 dot{};
+    bool clickable = false;
+};
+// Equal status tiles across 'width' at 'pos', each as tall as a hero button (40). As many columns
+// as fit at 176 px, balanced over the rows (four tiles go 2 + 2, never 3 + 1). The last tile of a
+// row ends exactly at pos.x + width. Shows each tile's tip on hover. Returns the height used;
+// *clicked is the index of a clickable tile that was clicked, else -1.
+float StatusTiles(ImVec2 pos, float width, const std::vector<StatusTile>& tiles, int* clicked = nullptr);
 // The bottom bar: the same surface as the title bar, with its hairline on top.
 void FooterBar(ImDrawList* dl, ImVec2 a, ImVec2 b);
 // The bottom bar's one status item, at the bar's left end: a dot, a name, a short rule and a
