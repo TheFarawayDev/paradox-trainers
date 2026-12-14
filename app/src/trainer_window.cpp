@@ -722,49 +722,58 @@ void TrainerWindow::drawHero(float width)
         pills.push_back(p);
     }
     if (st.state != EngineState::BadFile) {
+        // One plain answer to "will the cheats work?". It stands for two checks: the game build
+        // against the builds the trainer was verified on, and the signatures found in the game.
+        // The detail is in the tooltip and, on click, in the signatures list.
         Pill p;
-        p.id = "build";
-        p.label = "Version";
-        switch (st.build) {
-        case BuildCheck::Verified:
-            p.dot = th::Good();
-            p.value = st.buildLabel.empty() ? "Verified" : st.buildLabel + " verified";
-            p.tip = "This game build is listed in the cheat file as verified.";
-            break;
-        case BuildCheck::NotVerified:
-            p.dot = th::Warn();
-            p.value = "Not verified";
-            p.tip = "This game version is not among the builds the trainer was verified on. Cheats whose signatures "
-                    "resolve still work; the others are shown as unavailable.";
-            break;
-        case BuildCheck::Unknown:
+        p.id = "cheats";
+        p.label = "Cheats";
+        const bool attached = st.state == EngineState::Attached;
+        const bool hasSigs = attached && st.signaturesTotal > 0;
+        if (!attached) {
             p.dot = th::TextDim();
-            p.value = "Checked on attach";
-            p.tip = "The game version is checked when Paradox attaches.";
-            break;
+            p.value = st.state == EngineState::Waiting ? "Checked when the game runs" : "Not checked";
+            p.tip = "Paradox checks the trainer against your game version when it attaches.";
+        } else if (hasSigs && st.signaturesOk == 0) {
+            p.dot = th::Bad();
+            p.value = "Not available";
+            p.tip = "This trainer does not match your game version, so its cheats cannot be used.";
+        } else if (hasSigs && st.signaturesOk < st.signaturesTotal) {
+            p.dot = th::Warn();
+            p.value = "Some unavailable";
+            p.tip = "Part of this trainer does not match your game version. The cheats that do match work; the others are greyed out.";
+        } else if (st.build == BuildCheck::NotVerified) {
+            p.dot = hasSigs ? th::Good() : th::Warn();
+            p.value = hasSigs ? "Ready" : "Untested game version";
+            p.tip = hasSigs ? "Every cheat matches your game. This game version is newer or older than the ones the trainer was tested on."
+                            : "This game version is not one the trainer was tested on.";
+        } else {
+            p.dot = th::Good();
+            p.value = "Ready";
+            p.tip = "The trainer matches your game version.";
         }
-        if (st.peTimestamp) {
-            char buf[96];
-            std::snprintf(buf, sizeof(buf), "\nBuild 0x%08X, image size 0x%X.", st.peTimestamp, st.sizeOfImage);
-            p.tip += buf;
+        if (attached) {
+            // The technical lines, for whoever wants them.
+            p.tip += "\n";
+            p.tip += st.build == BuildCheck::Verified ? "\nGame build: " + (st.buildLabel.empty() ? std::string("verified") : st.buildLabel + ", verified")
+                     : st.build == BuildCheck::NotVerified ? std::string("\nGame build: not in the verified list") : std::string();
+            if (st.peTimestamp) {
+                char buf[96];
+                std::snprintf(buf, sizeof(buf), " (0x%08X, image size 0x%X)", st.peTimestamp, st.sizeOfImage);
+                if (st.build != BuildCheck::Unknown) p.tip += buf;
+            }
+            if (hasSigs) {
+                p.tip += "\nSignatures: " + std::to_string(st.signaturesOk) + " of " + std::to_string(st.signaturesTotal) + " found";
+                int shown = 0;
+                for (const SignatureState& sg : st.signatures) {
+                    if (sg.ok) continue;
+                    if (shown++ < 8) p.tip += "\n  " + sg.name + ": " + sg.status + (sg.error.empty() ? "" : " (" + sg.error + ")");
+                }
+                if (shown > 8) p.tip += "\n  ... and " + std::to_string(shown - 8) + " more";
+                p.tip += "\nClick for the full list.";
+                p.clickable = true;
+            }
         }
-        pills.push_back(p);
-    }
-    if (st.state == EngineState::Attached && st.signaturesTotal > 0) {
-        Pill p;
-        p.id = "signatures";
-        p.label = "Signatures";
-        p.value = std::to_string(st.signaturesOk) + " / " + std::to_string(st.signaturesTotal) + " ok";
-        p.dot = st.signaturesOk == st.signaturesTotal ? th::Good() : (st.signaturesOk == 0 ? th::Bad() : th::Warn());
-        p.clickable = true;
-        int shown = 0;
-        for (const SignatureState& s : st.signatures) {
-            if (s.ok) continue;
-            if (shown++ < 8) p.tip += (p.tip.empty() ? "" : "\n") + s.name + ": " + s.status + (s.error.empty() ? "" : " (" + s.error + ")");
-        }
-        if (shown > 8) p.tip += "\n... and " + std::to_string(shown - 8) + " more";
-        if (p.tip.empty()) p.tip = "Every signature the cheat file uses was found in the game.";
-        p.tip += "\nClick for the full list.";
         pills.push_back(p);
     }
     if (st.state != EngineState::BadFile) {

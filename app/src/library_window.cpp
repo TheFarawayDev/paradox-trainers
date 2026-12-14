@@ -444,6 +444,19 @@ void LibraryWindow::drawBackdrop(ImDrawList* dl, const LibraryGame& g, ImVec2 a,
     // Veil behind the title: heavier on the left, gone at the bottom, where the backdrop takes over.
     const ImU32 none = w::Col(w::Alpha(th::Bg(), 0.0f));
     dl->AddRectFilledMultiColor(a, fb, w::Col(w::Alpha(th::Bg(), 0.50f)), w::Col(w::Alpha(th::Bg(), 0.10f)), none, none);
+    // The art fades out toward the title bar above and the sidebar on the left, so the game
+    // panel grows out of the app's own surfaces instead of meeting them at a hard edge. Two
+    // gradients each, a long faint one and a short strong one, for a soft falloff.
+    {
+        const ImVec4 chrome = th::BgLift();
+        const ImU32 clear = w::Col(w::Alpha(chrome, 0.0f));
+        const float steps[2][2] = {{w::Px(160), 0.55f}, {w::Px(56), 0.88f}};
+        for (const auto& st : steps) {
+            const ImU32 edge = w::Col(w::Alpha(chrome, st[1]));
+            dl->AddRectFilledMultiColor(a, ImVec2(b.x, std::min(b.y, a.y + st[0])), edge, edge, clear, clear);   // under the title bar
+            dl->AddRectFilledMultiColor(a, ImVec2(std::min(b.x, a.x + st[0]), b.y), edge, clear, clear, edge);   // beside the sidebar
+        }
+    }
     w::PageGrid(dl, a, b, w::Px(32), ImVec2(b.x - w::Px(160), a.y));
     w::GridSparks(dl, a, b, w::Px(32), ImVec2(b.x - w::Px(160), a.y));
 }

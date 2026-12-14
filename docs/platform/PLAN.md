@@ -121,8 +121,9 @@ paradox-trainers/
 - **Menu built from the file:** the categories become cards, and each cheat becomes a form row
   using its control: toggle, number, slider, button or select.
 - **Live values:** read 4 times a second and shown next to each control.
-- **Status bar:** game found or not, build verified or not, signatures `n/m ok`, and multiplayer
-  policy.
+- **Status tiles:** game found or not, one "Cheats" tile (Ready, Some unavailable, Not available:
+  the build check and the signature count behind it are in its tooltip and, on click, in the
+  signatures list), and multiplayer policy.
 - **Unavailable cheats:** shown disabled, with the reason on hover.
 - **Hotkey editor:** per cheat, saved in `%APPDATA%\Paradox\games\<id>.ini`.
 
