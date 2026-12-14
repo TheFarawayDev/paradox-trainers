@@ -87,23 +87,23 @@ void PushButtonColors(ButtonKind kind, int& colors)
         colors = 4;
         break;
     case ButtonKind::Secondary:
-        ImGui::PushStyleColor(ImGuiCol_Border, Alpha(kWhite, 0.09f));
+        ImGui::PushStyleColor(ImGuiCol_Border, Alpha(kWhite, 0.12f));
         colors = 1;
         break;
     case ButtonKind::Soft: {
-        const ImVec4 a = theme::Accent();
-        ImGui::PushStyleColor(ImGuiCol_Button, Alpha(a, 0.16f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, Alpha(a, 0.26f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive, Alpha(a, 0.34f));
-        ImGui::PushStyleColor(ImGuiCol_Text, Mix(a, kWhite, 0.15f));
-        ImGui::PushStyleColor(ImGuiCol_Border, Alpha(a, 0.30f));
+        // The action on a row (Apply, Save): a neutral button with a bold label.
+        ImGui::PushStyleColor(ImGuiCol_Button, Mix(theme::Surface2(), kWhite, 0.02f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, Mix(theme::Surface2(), kWhite, 0.08f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, Mix(theme::Surface2(), kWhite, 0.01f));
+        ImGui::PushStyleColor(ImGuiCol_Text, theme::Text());
+        ImGui::PushStyleColor(ImGuiCol_Border, Alpha(kWhite, 0.14f));
         colors = 5;
         break;
     }
     }
 }
 
-const ImVec4 kShadowDark(8 / 255.0f, 8 / 255.0f, 12 / 255.0f, 1.0f);
+const ImVec4 kShadowDark(0.0f, 0.0f, 0.0f, 1.0f);
 
 }  // namespace
 
@@ -237,11 +237,29 @@ void RaisedShadow(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius, float depth)
     for (int i = 0; i < layers; ++i) {
         const float k = static_cast<float>(layers - i) / static_cast<float>(layers);   // 1 .. 1/6
         const float off = d * k * 0.70f, grow = d * k * 0.55f;
-        dl->AddRectFilled(ImVec2(a.x - grow, a.y + off - grow * 0.6f), ImVec2(b.x + grow, b.y + off + grow), Col(Alpha(kShadowDark, 0.022f + 0.011f * static_cast<float>(i))),
+        dl->AddRectFilled(ImVec2(a.x - grow, a.y + off - grow * 0.6f), ImVec2(b.x + grow, b.y + off + grow), Col(Alpha(kShadowDark, 0.05f + 0.022f * static_cast<float>(i))),
                           radius + grow);
     }
     // The contact line right under the edge.
-    dl->AddRectFilled(ImVec2(a.x, a.y + S(1.0f)), ImVec2(b.x, b.y + S(1.0f)), Col(Alpha(kShadowDark, 0.16f)), radius);
+    dl->AddRectFilled(ImVec2(a.x, a.y + S(1.0f)), ImVec2(b.x, b.y + S(1.0f)), Col(Alpha(kShadowDark, 0.40f)), radius);
+}
+
+void Reflection(ImDrawList* dl, ImTextureID tex, ImVec2 a, ImVec2 b, ImVec2 uv0, ImVec2 uv1, float rounding, float height, float alpha)
+{
+    const float full = b.y - a.y;
+    if (full < 2.0f || height < 2.0f) return;
+    const float h = std::min(height, full);
+    const float gap = S(2.0f);
+    const ImVec2 ra(a.x, b.y + gap), rb(b.x, b.y + gap + h);
+    // Upside down: the row just under the picture shows the picture's last row.
+    const float vNear = uv1.y, vFar = uv1.y - (uv1.y - uv0.y) * (h / full);
+    const int v0 = dl->VtxBuffer.Size;
+    dl->AddImageRounded(tex, ra, rb, ImVec2(uv0.x, vNear), ImVec2(uv1.x, vFar), IM_COL32_WHITE, rounding, ImDrawFlags_RoundCornersTop);
+    const float k = alpha * ImGui::GetStyle().Alpha;
+    for (int i = v0; i < dl->VtxBuffer.Size; ++i) {
+        const float t = std::clamp((dl->VtxBuffer[i].pos.y - ra.y) / h, 0.0f, 1.0f);
+        dl->VtxBuffer[i].col = IM_COL32(255, 255, 255, static_cast<int>(255.0f * k * (1.0f - t)));
+    }
 }
 
 void FloatShadow(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius)
@@ -255,7 +273,7 @@ void FloatShadow(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius)
         const float g = t * 0.5f + step * static_cast<float>(i);
         const float off = std::max(0.0f, g * 0.5f - t * 0.25f);
         const float k = 1.0f - static_cast<float>(i) / static_cast<float>(rings);
-        dl->AddRect(ImVec2(a.x - g, a.y - g + off), ImVec2(b.x + g, b.y + g + off), Col(Alpha(kShadowDark, 0.10f * k * k)), radius + g, 0, t + 1.0f);
+        dl->AddRect(ImVec2(a.x - g, a.y - g + off), ImVec2(b.x + g, b.y + g + off), Col(Alpha(kShadowDark, 0.24f * k * k)), radius + g, 0, t + 1.0f);
     }
     dl->PopClipRect();
 }
@@ -298,7 +316,7 @@ void GlassSheen(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius)
     const float x0 = a.x + radius, x1 = b.x - radius;
     if (x1 <= x0) return;
     const float mid = std::round((x0 + x1) * 0.5f);
-    const ImU32 none = Col(Alpha(theme::Sky(), 0.0f)), lit = Col(Alpha(theme::Sky(), 0.14f));   // the top edge catches a little light
+    const ImU32 none = Col(Alpha(theme::Sky(), 0.0f)), lit = Col(Alpha(theme::Sky(), 0.0f));   // matte: no lit edge
     dl->AddRectFilledMultiColor(ImVec2(x0, y), ImVec2(mid, y + 1.0f), none, lit, lit, none);
     dl->AddRectFilledMultiColor(ImVec2(mid, y), ImVec2(x1, y + 1.0f), lit, none, none, lit);
 }
@@ -556,7 +574,7 @@ bool BeginCard(const char* id, ImVec2 size)
         }
     }
     ImGui::PushStyleColor(ImGuiCol_ChildBg, Alpha(theme::Surface(), 0.96f));
-    ImGui::PushStyleColor(ImGuiCol_Border, Alpha(kWhite, 0.10f));
+    ImGui::PushStyleColor(ImGuiCol_Border, Alpha(kWhite, 0.08f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(Pad(), Pad()));
     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, RadiusCard());
     ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 1.0f);
@@ -564,9 +582,7 @@ bool BeginCard(const char* id, ImVec2 size)
     ImGui::PopStyleVar(3);
     ImGui::PopStyleColor(2);
     if (open) {
-        // A flat fill, a crisp hairline, and a lighter line along the top edge.
-        const ImVec2 p = ImGui::GetWindowPos(), s = ImGui::GetWindowSize();
-        GlassSheen(ImGui::GetWindowDrawList(), p, ImVec2(p.x + s.x, p.y + s.y), RadiusCard());
+        // Matte: one flat fill and a crisp hairline. Depth is the shadow under the card.
     }
     return open;
 }
@@ -667,33 +683,52 @@ float BadgeAt(ImDrawList* dl, ImVec2 pos, const char* text, ImVec4 color)
     return wdt;
 }
 
-void BrandMarkAt(ImDrawList* dl, ImVec2 p, float size, float alpha)
+void BrandMarkAt(ImDrawList* dl, ImVec2 p, float size, float alpha, float drawn)
 {
-    // Two linked rings on a blue tile. The numbers are the ones in tools/brand/logo.py, which
-    // draws the same mark for the icon and the website, in a box 32 units wide.
-    const float u = size / 32.0f;
-    const ImVec4 top(0x3F / 255.0f, 0x7F / 255.0f, 0xF5 / 255.0f, 1.0f), bottom(0x2A / 255.0f, 0x62 / 255.0f, 0xDB / 255.0f, 1.0f);
-    GradientRect(dl, p, ImVec2(p.x + size, p.y + size), 9.0f * u, Col(Alpha(top, alpha)), Col(Alpha(bottom, alpha)), true);
+    // Two interlocked diamonds: the left one passes over the right one at the top crossing and
+    // under it at the bottom one. The numbers are the ones in tools/brand/logo.py (a box 32 units
+    // wide, the mark centred at 16,16); here 26 units fill the given size.
+    const float u = size / 26.0f;
     const ImVec2 c(p.x + size * 0.5f, p.y + size * 0.5f);
-    const float r = 6.3f * u, d = 3.55f * u, sw = std::max(1.5f, 2.5f * u), gap = std::max(0.75f, u);
+    const float R = 9.0f * u, d = 5.2f * u, sw = std::max(1.5f, 2.6f * u), g = sw * 0.5f + std::max(0.75f, u);
+    const float k = 0.70710678f * g;
     const ImVec2 lc(c.x - d, c.y), rc(c.x + d, c.y);
-    const ImU32 ink = Col(Alpha(theme::AccentInk(), alpha));
-    const int seg = size > 40.0f ? 56 : 32;
-    dl->AddCircle(lc, r, ink, seg, sw);
-    dl->AddCircle(rc, r, ink, seg, sw);
-    // The link: the left ring passes over the right one at the top crossing, and under it at the
-    // bottom one. A cut in the tile's colour, then the ring that is on top again.
-    const float h = std::sqrt(std::max(0.0f, r * r - d * d));
-    const float cutHalf = 28.0f * IM_PI / 180.0f, ringHalf = 44.0f * IM_PI / 180.0f;
-    const auto over = [&](ImVec2 centre, float angle, float y) {
-        const ImVec4 tile = ImLerp(top, bottom, std::clamp((y - p.y) / std::max(1.0f, size), 0.0f, 1.0f));
-        dl->PathArcTo(centre, r, angle - cutHalf, angle + cutHalf, seg / 3);
-        dl->PathStroke(Col(Alpha(tile, alpha)), 0, sw + gap * 2.0f);
-        dl->PathArcTo(centre, r, angle - ringHalf, angle + ringHalf, seg / 2);
-        dl->PathStroke(ink, 0, sw);
+    const ImVec2 x1(c.x, c.y - (R - d)), x2(c.x, c.y + (R - d));
+    const ImVec4 light(0x4D / 255.0f, 0xB0 / 255.0f, 0xFF / 255.0f, 1.0f), deep(0x1A / 255.0f, 0x8B / 255.0f, 0xDD / 255.0f, 1.0f);
+    // Each diamond is one open line that starts and ends either side of the gap where the other
+    // one passes over it.
+    const ImVec2 right[6] = {ImVec2(x1.x + k, x1.y - k), ImVec2(rc.x, rc.y - R), ImVec2(rc.x + R, rc.y), ImVec2(rc.x, rc.y + R), ImVec2(rc.x - R, rc.y), ImVec2(x1.x - k, x1.y + k)};
+    const ImVec2 left[6] = {ImVec2(x2.x - k, x2.y + k), ImVec2(lc.x, lc.y + R), ImVec2(lc.x - R, lc.y), ImVec2(lc.x, lc.y - R), ImVec2(lc.x + R, lc.y), ImVec2(x2.x + k, x2.y - k)};
+    // 'drawn' below 1 shows the lines part of the way along (the startup animation draws them).
+    const auto strand = [&](const ImVec2* pts, ImVec4 colour, float progress) {
+        if (progress <= 0.0f) return;
+        float seg[5], total = 0.0f;
+        for (int i = 0; i < 5; ++i) {
+            seg[i] = std::sqrt((pts[i + 1].x - pts[i].x) * (pts[i + 1].x - pts[i].x) + (pts[i + 1].y - pts[i].y) * (pts[i + 1].y - pts[i].y));
+            total += seg[i];
+        }
+        ImVec2 out[6];
+        int n = 0;
+        out[n++] = pts[0];
+        float left = total * std::min(1.0f, progress);
+        for (int i = 0; i < 5 && left > 0.0f; ++i) {
+            if (progress >= 1.0f || seg[i] <= left) {
+                out[n++] = pts[i + 1];
+                left -= seg[i];
+            } else {
+                out[n++] = ImLerp(pts[i], pts[i + 1], left / std::max(0.001f, seg[i]));
+                left = 0.0f;
+            }
+        }
+        const ImU32 col = Col(Alpha(colour, alpha));
+        dl->AddPolyline(out, n, col, ImDrawFlags_None, sw);
+        // Round joins and ends (skipped while fading, where the overlaps would show).
+        if (alpha >= 0.99f)
+            for (int i = 0; i < n; ++i) dl->AddCircleFilled(out[i], sw * 0.5f, col, 12);
     };
-    over(lc, std::atan2(-h, d), c.y - h);
-    over(rc, std::atan2(h, -d), c.y + h);
+    // The left diamond starts first; the right one follows a beat later.
+    strand(right, deep, drawn >= 1.0f ? 1.0f : std::clamp(drawn * 1.3f - 0.3f, 0.0f, 1.0f));
+    strand(left, light, drawn >= 1.0f ? 1.0f : std::clamp(drawn * 1.3f, 0.0f, 1.0f));
 }
 
 float KeycapW(const char* text)
@@ -880,6 +915,14 @@ bool Button(const char* label, ButtonKind kind, ImVec2 size)
     if (size.y == 0.0f) size.y = ControlH();
     int colors = 0;
     PushButtonColors(kind, colors);
+    if (kind != ButtonKind::Ghost) {
+        // A short shadow under the button, drawn first so the fill covers all but its lower edge.
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const float fr = ImGui::GetStyle().FrameRounding;
+        dl->AddRectFilled(ImVec2(p.x, p.y + S(3.0f)), ImVec2(p.x + size.x, p.y + size.y + S(3.0f)), Col(Alpha(kShadowDark, 0.18f)), fr);
+        dl->AddRectFilled(ImVec2(p.x, p.y + S(1.0f)), ImVec2(p.x + size.x, p.y + size.y + S(1.0f)), Col(Alpha(kShadowDark, 0.40f)), fr);
+    }
     if (kind == ButtonKind::Primary) {
         // The accent fill, flat. It is drawn here, under ImGui's (transparent) one;
         // hover comes from the last frame, which is soon enough for a colour.
@@ -889,14 +932,6 @@ bool Button(const char* label, ButtonKind kind, ImVec2 size)
         const ImVec4 c0 = active ? theme::AccentPressed() : hovered ? theme::AccentHover() : theme::AccentFill();
         const ImVec2 p = ImGui::GetCursorScreenPos();
         GradientRect(ImGui::GetWindowDrawList(), p, ImVec2(p.x + size.x, p.y + size.y), ImGui::GetStyle().FrameRounding, Col(c0), Col(c0));
-    }
-    if (kind != ButtonKind::Ghost) {
-        // A short shadow under the button, drawn first so the fill covers all but its lower edge.
-        const ImVec2 p = ImGui::GetCursorScreenPos();
-        ImDrawList* dl = ImGui::GetWindowDrawList();
-        const float fr = ImGui::GetStyle().FrameRounding;
-        dl->AddRectFilled(ImVec2(p.x, p.y + S(2.0f)), ImVec2(p.x + size.x, p.y + size.y + S(2.0f)), Col(Alpha(kShadowDark, 0.10f)), fr);
-        dl->AddRectFilled(ImVec2(p.x, p.y + S(1.0f)), ImVec2(p.x + size.x, p.y + size.y + S(1.0f)), Col(Alpha(kShadowDark, 0.16f)), fr);
     }
     const bool bold = kind == ButtonKind::Primary || kind == ButtonKind::Soft;
     if (bold) ImGui::PushFont(theme::F().bodyBold);
@@ -960,11 +995,12 @@ bool Toggle(const char* id, bool on)
     ImVec4 offTrack = theme::Inset();
     ImVec4 onTrack = hovered ? theme::AccentHover() : theme::AccentFill();
     if (hovered) offTrack = Mix(offTrack, kWhite, 0.04f);
-    dl->AddRectFilled(tp, tq, Col(Mix(offTrack, onTrack, e)), trackH * 0.5f);
+    const float tr = Radius();
+    dl->AddRectFilled(tp, tq, Col(Mix(offTrack, onTrack, e)), tr);
     if (e < 1.0f) {
         dl->PushClipRect(tp, tq, true);
         ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * (1.0f - e));
-        InsetEdges(dl, tp, tq, trackH * 0.5f);
+        InsetEdges(dl, tp, tq, tr);
         ImGui::PopStyleVar();
         dl->PopClipRect();
     }
@@ -973,8 +1009,8 @@ bool Toggle(const char* id, bool on)
     const float kx = tp.x + inset + kr + e * (trackW - 2.0f * (inset + kr));
     const ImVec4 knob = Mix(Mix(theme::TextMuted(), kWhite, 0.25f), theme::AccentInk(), e);
     const ImVec2 kc(kx, tp.y + trackH * 0.5f);
-    dl->AddCircleFilled(ImVec2(kc.x + S(1), kc.y + S(1.5f)), kr, Col(Alpha(kShadowDark, 0.35f)), 24);
-    dl->AddCircleFilled(kc, kr, Col(knob), 24);
+    dl->AddRectFilled(ImVec2(kc.x - kr, kc.y - kr + S(1.0f)), ImVec2(kc.x + kr, kc.y + kr + S(1.0f)), Col(Alpha(kShadowDark, 0.40f)), RadiusSm());
+    dl->AddRectFilled(ImVec2(kc.x - kr, kc.y - kr), ImVec2(kc.x + kr, kc.y + kr), Col(knob), RadiusSm());
     ImGui::RenderNavCursor(bb, gid);
     return pressed;
 }
@@ -1128,7 +1164,7 @@ bool OnOff(const char* id, bool on)
     const float e = 1.0f - (1.0f - *t) * (1.0f - *t) * (1.0f - *t);   // cubic out
 
     ImDrawList* dl = win->DrawList;
-    const float r = h * 0.5f;
+    const float r = Radius();
     InsetField(dl, bb.Min, bb.Max, r);
     // The thumb slides between the halves; it is the accent when on.
     const float inset = Px(3);
@@ -1163,12 +1199,14 @@ bool IconButton(const char* id, Icon icon, const char* tip, float size, bool act
     const bool held = ImGui::IsItemActive();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 c(p.x + d * 0.5f, p.y + d * 0.5f);
-    const float r = d * 0.5f;
-    dl->AddCircleFilled(ImVec2(c.x, c.y + S(1.5f)), r, Col(Alpha(kShadowDark, 0.30f)), 32);
-    ImVec4 fill = Alpha(theme::Surface2(), held ? 0.95f : (hov ? 0.85f : 0.62f));
+    // A square button with the control radius, like every other button.
+    const ImVec2 q(p.x + d, p.y + d);
+    const float r = Radius();
+    dl->AddRectFilled(ImVec2(p.x, p.y + S(1.0f)), ImVec2(q.x, q.y + S(1.0f)), Col(Alpha(kShadowDark, 0.30f)), r);
+    ImVec4 fill = held ? Mix(theme::Surface2(), kWhite, 0.01f) : (hov ? Mix(theme::Surface2(), kWhite, 0.08f) : theme::Surface2());
     if (active) fill = Alpha(theme::Accent(), hov ? 0.30f : 0.22f);
-    dl->AddCircleFilled(c, r, Col(fill), 32);
-    dl->AddCircle(c, r - 0.5f, Col(Alpha(kWhite, hov ? 0.14f : 0.09f)), 32, 1.0f);
+    dl->AddRectFilled(p, q, Col(fill), r);
+    dl->AddRect(p, q, Col(Alpha(kWhite, hov ? 0.18f : 0.12f)), r);
     const ImVec4 ink = active ? Mix(theme::Accent(), kWhite, 0.2f) : (hov ? theme::Text() : theme::TextMuted());
     DrawIcon(dl, icon, c, Col(ink), Px(tok::kIconBox) + Px(2));
     if (hov) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);

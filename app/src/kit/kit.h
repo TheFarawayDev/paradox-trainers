@@ -10,10 +10,11 @@
 //   Controls  ONE height for every single-line control (buttons, inputs, combos, sliders,
 //             toggles) = ControlH() (32). Text next to controls is vertically centred on them.
 //   Cards     BeginCard/EndCard: a flat surface with a hairline, a lit top edge and a soft shadow
-//             below it, radius 16, padding 16.
+//             below it, radius 6, padding 16.
 //             Gap between cards 16. Card title row is 20 tall, 12 below it.
-//   Radius    16 for cards and popups, pills for 32-tall controls, 8 for key caps.
-//   Depth     Matte slate surfaces with flat fills. Depth is a surface step, a crisp 1 px
+//   Radius    6 for cards and popups, 4 for controls and chips, 3 for key caps.
+//   Depth     Near-black navy surfaces, matte: one flat fill each, no gloss. A cover has a
+//             short mirror image under it (Reflection). Depth is a surface step, a crisp 1 px
 //             hairline, and a soft dark shadow straight below (RaisedShadow under cards and
 //             buttons, FloatShadow around popups). No neumorphism: no light twin shadow, no
 //             bevels, nothing pressed in. Scrolling pages fade at the edge (EndScrollChild).
@@ -82,9 +83,9 @@ inline constexpr float kControlH = 32.0f;
 inline constexpr float kCardPad = 16.0f;
 inline constexpr float kCardGap = 16.0f;
 inline constexpr float kRowGap = 8.0f;
-inline constexpr float kRadius = 12.0f;
-inline constexpr float kRadiusSm = 8.0f;
-inline constexpr float kRadiusCard = 16.0f;
+inline constexpr float kRadius = 4.0f;
+inline constexpr float kRadiusSm = 3.0f;
+inline constexpr float kRadiusCard = 6.0f;
 inline constexpr float kIconBox = 16.0f;
 inline constexpr float kStroke = 1.5f;
 }  // namespace tok
@@ -129,6 +130,8 @@ void FloatShadow(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius);
 void PopupShadow();
 // EndChild for a scrolling page, with a fade over the edge its content runs under.
 void EndScrollChild();
+// A short mirror image under a picture (a..b, drawn with uv0..uv1), fading out downwards.
+void Reflection(ImDrawList* dl, ImTextureID tex, ImVec2 a, ImVec2 b, ImVec2 uv0, ImVec2 uv1, float rounding, float height, float alpha = 0.22f);
 // Shadow + surface fill + a faint light edge: a raised panel in one call.
 void RaisedPanel(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius, ImVec4 fill, float depth = 1.0f);
 // Inner edges of an inset field (dark top-left, faint light bottom-right); draw over its fill.
@@ -175,7 +178,7 @@ void StatusDot(ImDrawList* dl, ImVec2 center, ImVec4 color, float radius = 4.0f)
 // Tinted label, 20 px tall, drawn at 'pos' (top-left); returns its width.
 float BadgeAt(ImDrawList* dl, ImVec2 pos, const char* text, ImVec4 color);
 float BadgeW(const char* text);
-void BrandMarkAt(ImDrawList* dl, ImVec2 p, float size, float alpha = 1.0f);
+void BrandMarkAt(ImDrawList* dl, ImVec2 p, float size, float alpha = 1.0f, float drawn = 1.0f);
 // A keyboard key: mono label on a raised cap, 24 px tall. Returns its width.
 float KeycapW(const char* text);
 float KeycapAt(ImDrawList* dl, ImVec2 pos, const char* text);

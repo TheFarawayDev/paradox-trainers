@@ -823,7 +823,7 @@ void TrainerWindow::drawHero(float width)
         const bool hov = ImGui::IsItemHovered();
         const bool clicked = p.clickable && ImGui::IsItemClicked();
         const ImVec2 a(x, y), b(x + pw, y + pillH);
-        const float pr = pillH * 0.5f;
+        const float pr = w::Radius();
         dl->AddRectFilled(a, b, w::Col(w::Alpha(hov && p.clickable ? th::Surface2() : th::Surface(), 0.72f)), pr);
         dl->AddRect(a, b, w::Col(w::Alpha(ImVec4(1, 1, 1, 1), 0.08f)), pr);
         w::StatusDot(dl, ImVec2(x + padX + w::Px(4), y + pillH * 0.5f), p.dot);
@@ -859,8 +859,8 @@ void TrainerWindow::drawHero(float width)
                 ImGui::InvisibleButton("##hit", ImVec2(r.w, bigH));
                 const bool hov = ImGui::IsItemHovered();
                 const bool click = ImGui::IsItemClicked();
-                dl->AddRectFilled(a, b, w::Col(w::Alpha(th::Surface(), hov ? 0.86f : 0.72f)), bigH * 0.5f);
-                dl->AddRect(a, b, w::Col(w::Alpha(ImVec4(1, 1, 1, 1), hov ? 0.14f : 0.08f)), bigH * 0.5f);
+                dl->AddRectFilled(a, b, w::Col(w::Alpha(th::Surface(), hov ? 0.86f : 0.72f)), w::Radius());
+                dl->AddRect(a, b, w::Col(w::Alpha(ImVec4(1, 1, 1, 1), hov ? 0.14f : 0.08f)), w::Radius());
                 const float icx = bx + w::Px(14) + w::Px(8);
                 w::DrawIcon(dl, w::Icon::Bookmark, ImVec2(icx, ry + bigH * 0.5f), w::Col(on ? th::Accent() : th::TextMuted()));
                 const float lx = bx + w::Px(14) + w::Px(16) + w::Px(8);

@@ -493,7 +493,7 @@
     (kids || []).forEach(function (c) { if (c) el.appendChild(c); });
     return el;
   }
-  var C = { navy: '#30333D', lift: '#363944', accent: '#9AC2FF', hover: '#E6EEFF', text: '#F8F8FB', muted: '#CDCFDA', border: '#636676' };
+  var C = { navy: '#0A0E13', lift: '#0B0F14', accent: '#4DB0FF', hover: '#DCEEFF', text: '#F2F5F8', muted: '#A3AFBB', border: '#2A3440' };
   function f1(n) { return Math.round(n * 10) / 10; }
   function hexPath(cx, cy, r) {
     var d = '';

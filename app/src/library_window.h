@@ -130,7 +130,7 @@ private:
     void drawSettingToggle(const char* id, const char* title, const std::string& desc, bool on, bool disabled, const std::function<void()>& flip);
     void drawPageTitle(const char* title, const std::string& sub);
 
-    void drawCover(ImDrawList* dl, const LibraryGame& g, ImVec2 a, ImVec2 b, float rounding, ImDrawFlags corners);
+    void drawCover(ImDrawList* dl, const LibraryGame& g, ImVec2 a, ImVec2 b, float rounding, ImDrawFlags corners, float reflect = 0.0f);
     void drawBackdrop(ImDrawList* dl, const LibraryGame& g, ImVec2 a, ImVec2 b);
     const Texture* texture(const std::filesystem::path& p, bool blurred);
     void play(const LibraryGame& g);

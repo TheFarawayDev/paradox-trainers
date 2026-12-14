@@ -295,7 +295,7 @@ void LibraryWindow::syncChrome()
     if (g && trainerGameId_ == g->entry.id) {
         const std::string id = g->entry.id;
         c.drawCover = [this, id](ImDrawList* dl, ImVec2 a, ImVec2 b) {
-            if (const LibraryGame* x = current(); x && x->entry.id == id) drawCover(dl, *x, a, b, w::Radius(), 0);
+            if (const LibraryGame* x = current(); x && x->entry.id == id) drawCover(dl, *x, a, b, w::RadiusCard(), 0, w::Px(22));
         };
         c.drawBackdrop = [this, id](ImDrawList* dl, ImVec2 a, ImVec2 b) {
             if (const LibraryGame* x = current(); x && x->entry.id == id) drawBackdrop(dl, *x, a, b);
@@ -382,7 +382,7 @@ const Texture* LibraryWindow::texture(const std::filesystem::path& p, bool blurr
 }
 
 // ============================================================================ covers
-void LibraryWindow::drawCover(ImDrawList* dl, const LibraryGame& g, ImVec2 a, ImVec2 b, float rounding, ImDrawFlags corners)
+void LibraryWindow::drawCover(ImDrawList* dl, const LibraryGame& g, ImVec2 a, ImVec2 b, float rounding, ImDrawFlags corners, float reflect)
 {
     const float cw = b.x - a.x, ch = b.y - a.y;
     if (const Texture* t = texture(g.cover, false); t && t->width > 0 && t->height > 0) {
@@ -399,6 +399,7 @@ void LibraryWindow::drawCover(ImDrawList* dl, const LibraryGame& g, ImVec2 a, Im
             uv1.y = 1 - uv0.y;
         }
         dl->AddImageRounded(t->id, a, b, uv0, uv1, w::Col(kWhite), rounding, corners);
+        if (reflect > 0.0f) w::Reflection(dl, t->id, a, b, uv0, uv1, rounding, reflect);
         return;
     }
     // Placeholder: a diagonal gradient in the game's own hue with its initials.
@@ -412,6 +413,12 @@ void LibraryWindow::drawCover(ImDrawList* dl, const LibraryGame& g, ImVec2 a, Im
     const float px = w::FontPx(f);
     const float tw = w::TextW(f, ini.c_str());
     dl->AddText(f, px, ImVec2(std::round(a.x + (cw - tw) * 0.5f), std::round(a.y + (ch - px) * 0.5f)), w::Col(w::Alpha(kWhite, 0.86f)), ini.c_str());
+    if (reflect > 0.0f) {
+        // The tile's own colour, mirrored: its lower edge fading out.
+        const float gap = w::Px(2);
+        w::GradientRect(dl, ImVec2(a.x, b.y + gap), ImVec2(b.x, b.y + gap + reflect), rounding, w::Col(w::Alpha(Hsl(hue, 0.45f, 0.16f), 0.30f)),
+                        w::Col(w::Alpha(Hsl(hue, 0.45f, 0.16f), 0.0f)), true, ImDrawFlags_RoundCornersTop);
+    }
 }
 
 void LibraryWindow::drawBackdrop(ImDrawList* dl, const LibraryGame& g, ImVec2 a, ImVec2 b)
@@ -601,7 +608,7 @@ void LibraryWindow::drawTitleBar(float width, float h, float sideW)
         const float bx = wideSide ? sideW + w::Px(24) : x + mark + w::Px(12) + w::TextW(bf, "Paradox") + w::Px(24);
         ImGui::SetCursorPos(ImVec2(bx, std::round((h - w::ControlH()) * 0.5f)));
         const float bw = w::ButtonIconW("Back to library");
-        if (w::ButtonIcon("##back", w::Icon::ChevronLeft, "Back to library", w::ButtonKind::Ghost, ImVec2(bw, 0))) page_ = Page::Library;
+        if (w::ButtonIcon("##back", w::Icon::ChevronLeft, "Back to library", w::ButtonKind::Secondary, ImVec2(bw, 0))) page_ = Page::Library;
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal) && trainer_.hasFile())
             w::Tooltip("The trainer keeps running while you browse; the pill on the right brings you back. Esc also goes back.");
         else if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
@@ -958,7 +965,7 @@ void LibraryWindow::drawFeatured(const LibraryGame& g, float cw)
     const float coverH = H - pad * 2, coverW = std::round(coverH * 0.75f);
     const ImVec2 ca(a.x + pad, a.y + pad), cb(ca.x + coverW, ca.y + coverH);
     w::RaisedShadow(dl, ca, cb, w::Radius(), 1.0f);
-    drawCover(dl, g, ca, cb, w::Radius(), 0);
+    drawCover(dl, g, ca, cb, w::Radius(), 0, pad - w::Px(6));
     dl->AddRect(ca, cb, w::Col(w::Alpha(th::Sky(), 0.16f)), w::Radius());
 
     // Right column (wide only): a few of the trainer's cheats, by name.
@@ -1192,8 +1199,11 @@ void LibraryWindow::drawAddTile(ImVec2 p, float cw, float h, size_t slot)
     const float blockH = ring + w::Px(16) + w::Px(20) + w::Px(4) + w::Px(18);
     const float cx = std::round((p.x + b.x) * 0.5f);
     float y = std::round(p.y + (h - blockH) * 0.5f);
-    dl->AddCircleFilled(ImVec2(cx, y + ring * 0.5f), ring * 0.5f, w::Col(w::Alpha(th::Surface2(), 0.55f + 0.45f * ht)), 48);
-    dl->AddCircle(ImVec2(cx, y + ring * 0.5f), ring * 0.5f, w::Col(w::Alpha(th::Sky(), 0.14f + 0.20f * ht)), 48);
+    {
+        const ImVec2 ra(cx - ring * 0.5f, y), rb(cx + ring * 0.5f, y + ring);
+        dl->AddRectFilled(ra, rb, w::Col(w::Alpha(th::Surface2(), 0.55f + 0.45f * ht)), w::Radius());
+        dl->AddRect(ra, rb, w::Col(w::Alpha(th::Sky(), 0.14f + 0.20f * ht)), w::Radius());
+    }
     w::DrawIcon(dl, w::Icon::Plus, ImVec2(cx, std::round(y + ring * 0.5f)), w::Col(ImLerp(th::TextMuted(), th::Accent(), ht)), w::Px(18));
     y += ring + w::Px(16);
     const char* title = "Add a game";
@@ -2286,10 +2296,11 @@ void LibraryWindow::drawQuickStart(float width)
         for (size_t i = 0; i < steps.size(); ++i) {
             const QuickStep& st = steps[i];
             const ImVec2 p = ImGui::GetCursorScreenPos();
-            // Step number in a small ring.
+            // Step number on a small tinted square.
             const float ring = w::Px(20);
             const ImVec2 rc(p.x + ring * 0.5f, p.y + w::Px(12));
-            dl->AddCircle(rc, ring * 0.5f - 0.5f, w::Col(w::Alpha(th::Accent(), 0.7f)), 24, 1.0f);
+            dl->AddRectFilled(ImVec2(rc.x - ring * 0.5f, rc.y - ring * 0.5f), ImVec2(rc.x + ring * 0.5f, rc.y + ring * 0.5f), w::Col(w::Alpha(th::AccentFill(), 0.28f)),
+                              w::RadiusSm());
             const std::string num = std::to_string(i + 1);
             dl->AddText(ms, w::FontPx(ms), ImVec2(std::round(rc.x - w::TextW(ms, num.c_str()) * 0.5f), std::round(rc.y - w::FontPx(ms) * 0.5f)),
                         w::Col(th::Accent()), num.c_str());

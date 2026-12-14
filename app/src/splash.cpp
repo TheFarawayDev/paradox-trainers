@@ -13,12 +13,12 @@ namespace th = ui::theme;
 namespace {
 
 // Timeline (seconds from the start).
-constexpr double kMarkIn = 0.0, kMarkLen = 0.45;
-constexpr double kTraceIn = 0.3, kTraceLen = 0.95;
+constexpr double kMarkIn = 0.0, kMarkLen = 0.75;    // the mark's two lines draw themselves
+constexpr double kNameIn = 0.30, kLetterGap = 0.045, kLetterLen = 0.34;   // the name, a letter at a time
+constexpr double kTraceIn = 0.45, kTraceLen = 0.95;
 constexpr double kFreezeAt = 0.62;                 // share of the trace width where it goes flat
-constexpr double kStepsIn = 1.0, kStepGap = 0.22, kStepLen = 0.3;   // the checklist, one line after another
-constexpr double kNameSheenIn = 0.35, kNameSheenLen = 0.8;
-constexpr double kFadeIn = 2.1, kFadeLen = 0.45;   // the whole layer fades out
+constexpr double kStepsIn = 1.1, kStepGap = 0.2, kStepLen = 0.3;   // the checklist, one line after another
+constexpr double kFadeIn = 2.2, kFadeLen = 0.55;   // the layer fades while the brand moves to the title bar
 constexpr double kSkipFade = 0.22;
 
 float Clamp01(double v) { return static_cast<float>(std::min(1.0, std::max(0.0, v))); }
@@ -128,14 +128,13 @@ void Splash::render(double t, double fade, const std::vector<std::string>& steps
     w::Backdrop(dl, o, ImVec2(o.x + sz.x, o.y + sz.y), 0.8f);
     ImGui::PopStyleVar();
     const float cx = std::round(o.x + sz.x * 0.5f), cy = std::round(o.y + sz.y * 0.5f);
-    // On the way out everything rises a little as it fades.
-    const float lift = std::round(w::Px(12) * static_cast<float>(fade));
+    // On the way out the panel and the list sink a little as they fade; the brand goes the other
+    // way, up to its place in the title bar.
+    const float lift = -std::round(w::Px(10) * static_cast<float>(fade));
 
-    // ---- light and grid: a soft glow in the middle, the grid opening out from it
+    // ---- the grid, opening out from the middle
     {
-        const float g = Phase(t, 0.0, 0.9) * layer;
         const float maxR = std::max(sz.x, sz.y) * 0.55f;
-        w::RadialGlow(dl, ImVec2(cx, cy - w::Px(40)), maxR * (0.6f + 0.4f * g), C(th::Sky(), 0.10f * g), C(th::Sky(), 0.0f));
         const float reveal = maxR * 1.4f * Phase(t, 0.05, 1.1);
         const ImVec2 ga(std::max(o.x, cx - reveal), std::max(o.y, cy - reveal)), gb(std::min(o.x + sz.x, cx + reveal), std::min(o.y + sz.y, cy + reveal));
         if (gb.x > ga.x && gb.y > ga.y) {
@@ -152,34 +151,47 @@ void Splash::render(double t, double fade, const std::vector<std::string>& steps
     const float blockH = w::Px(52) + w::Px(32) + stageH + panelPad * 2.0f + w::Px(24) + stepsH;
     const float top = std::round(cy - blockH * 0.5f - lift);
 
-    // ---- brand row: mark + name, settling 8 px upward, then a light passing over the name
-    const float m = Phase(t, kMarkIn, kMarkLen);
+    // ---- brand row. The mark's two lines draw themselves, the name comes in a letter at a time.
+    // On the way out the row travels to where the title bar shows it, so the app's own brand is
+    // exactly under it when the layer is gone.
     ImFont* df = th::F().display;
-    const float dpx = w::FontPx(df);
+    ImFont* bf = th::F().brand;
+    const float dpx = w::FontPx(df), bpx = w::FontPx(bf);
     const float mark = w::Px(52);
     const float nameW = w::TextW(df, "Paradox");
     const float rowW = mark + w::Px(16) + nameW;
-    const float rowY = std::round(top + w::Px(8) * (1.0f - m));
-    const float rowX = std::round(cx - rowW * 0.5f);
     {
-        const float a = m * layer;
-        const ImVec2 p(rowX, rowY);
-        // A soft ring behind the mark, opening as it settles.
-        dl->AddCircle(ImVec2(p.x + mark * 0.5f, p.y + mark * 0.5f), mark * (0.62f + 0.25f * m), C(th::Accent(), 0.25f * a * (1.0f - m * 0.6f)), 48,
-                      w::Px(1.5f));
-        dl->AddRectFilled(ImVec2(p.x, p.y + w::Px(2)), ImVec2(p.x + mark, p.y + mark + w::Px(2)), C(ImVec4(0.03f, 0.03f, 0.05f, 1), 0.30f * a), mark * 0.28f);
-        w::BrandMarkAt(dl, p, mark, a);
-        const ImVec2 np(p.x + mark + w::Px(16), std::round(p.y + (mark - dpx) * 0.5f));
-        dl->AddText(df, dpx, np, C(th::Text(), a), "Paradox");
-        // The light: the name again in the sky tint, seen through a narrow band that moves across.
-        const float sp = Phase(t, kNameSheenIn, kNameSheenLen);
-        if (sp > 0.0f && sp < 1.0f) {
-            const float band = w::Px(36);
-            const float bx = np.x - band + (nameW + band * 2.0f) * sp;
-            dl->PushClipRect(ImVec2(bx, np.y), ImVec2(bx + band, np.y + dpx * 1.3f), true);
-            dl->AddText(df, dpx, np, C(th::Sky(), a), "Paradox");
-            dl->AddText(df, dpx, ImVec2(np.x + 0.5f, np.y), C(ImVec4(1, 1, 1, 1), 0.5f * a), "Paradox");
-            dl->PopClipRect();
+        const float e = static_cast<float>(fade);
+        // In the middle of the window ...
+        const ImVec2 p0(std::round(cx - rowW * 0.5f), std::round(cy - blockH * 0.5f));
+        const ImVec2 n0(p0.x + mark + w::Px(16), std::round(p0.y + (mark - dpx) * 0.5f));
+        // ... and in the title bar (the same numbers as the windows' drawTitleBar).
+        const float barH = w::Px(56), barMark = w::Px(28);
+        const ImVec2 p1(o.x + w::Px(16), o.y + std::round((barH - barMark) * 0.5f));
+        const ImVec2 n1(p1.x + barMark + w::Px(12), std::floor(o.y + (barH - bpx) * 0.5f));
+        if (e > 0.0f) {
+            // Cover the title bar's own brand while this one is on its way there.
+            const ImVec4 bar = w::Mix(th::Bg(), th::BgLift(), 0.92f);
+            dl->AddRectFilled(ImVec2(o.x + w::Px(4), o.y + w::Px(4)), ImVec2(n1.x + w::TextW(bf, "Paradox") + w::Px(12), o.y + barH - w::Px(4)), C(bar, 1.0f));
+        }
+        const ImVec2 p(p0.x + (p1.x - p0.x) * e, p0.y + (p1.y - p0.y) * e), np(n0.x + (n1.x - n0.x) * e, n0.y + (n1.y - n0.y) * e);
+        const float size = mark + (barMark - mark) * e;
+        w::BrandMarkAt(dl, p, size, 1.0f, Clamp01((t - kMarkIn) / kMarkLen));
+        if (e <= 0.0f) {
+            // Letters rise 8 px into place, one after another.
+            float x = np.x;
+            const char* name = "Paradox";
+            for (int i = 0; name[i]; ++i) {
+                const float a = Phase(t, kNameIn + kLetterGap * i, kLetterLen);
+                const char ch[2] = {name[i], 0};
+                if (a > 0.0f) dl->AddText(df, dpx, ImVec2(x, std::round(np.y + w::Px(8) * (1.0f - a))), C(th::Text(), a), ch);
+                x += w::TextW(df, ch);
+            }
+        } else {
+            // Shrinking to the title bar's size, the display face giving way to the bar's own.
+            const float px = dpx + (bpx - dpx) * e;
+            dl->AddText(df, px, np, C(th::Text(), 1.0f - e), "Paradox");
+            dl->AddText(bf, px, np, C(th::Text(), e), "Paradox");
         }
     }
 
@@ -272,11 +284,14 @@ void Splash::render(double t, double fade, const std::vector<std::string>& steps
     for (size_t i = 0; i < steps.size() && i < 4; ++i) {
         const float a = Phase(t, kStepsIn + kStepGap * static_cast<double>(i), kStepLen) * layer;
         if (a <= 0.0f) continue;
-        const float y = std::round(listY + w::Px(24) * static_cast<float>(i) + w::Px(4) * (1.0f - a / std::max(0.001f, layer)));
-        const ImVec2 c(lx + w::Px(8), y + spx * 0.5f + w::Px(1));
-        dl->AddCircleFilled(c, w::Px(8), C(th::Accent(), 0.18f * a), 20);
+        // Each line slides in 10 px from the left; its tick sits on a small tinted square.
+        const float in = a / std::max(0.001f, layer);
+        const float y = std::round(listY + w::Px(24) * static_cast<float>(i));
+        const float sx = std::round(lx - w::Px(10) * (1.0f - in));
+        const ImVec2 c(sx + w::Px(8), y + spx * 0.5f + w::Px(1));
+        dl->AddRectFilled(ImVec2(c.x - w::Px(8), c.y - w::Px(8)), ImVec2(c.x + w::Px(8), c.y + w::Px(8)), C(th::AccentFill(), 0.30f * a), w::RadiusSm());
         w::DrawIcon(dl, w::Icon::Check, c, C(th::Accent(), a), w::Px(14));
-        dl->AddText(sf, spx, ImVec2(lx + w::Px(24), y), C(i + 1 == steps.size() ? th::Text() : th::TextMuted(), a), steps[i].c_str());
+        dl->AddText(sf, spx, ImVec2(sx + w::Px(24), y), C(i + 1 == steps.size() ? th::Text() : th::TextMuted(), a), steps[i].c_str());
     }
     {
         const float barW = std::min(w::Px(220), stageW * 0.5f);

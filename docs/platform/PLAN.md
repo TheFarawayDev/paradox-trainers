@@ -289,12 +289,12 @@ Trainers write to other processes' memory, so antivirus products often flag them
    trainer, else the first of the user's games with one: art behind glass, cover, a few of its
    cheats, Open trainer and Play), a "Your games" label over the grid, a short fade when the page
    changes, and an icon tile on Updates.
-   Then the current look: matte slate-grey surfaces with flat fills; depth is a crisp hairline, a
-   lit top edge and a soft dark shadow straight below (cards, buttons, popups), never a bevel or a
-   light twin shadow; scrolling pages fade at the edge they run under; pill-shaped buttons and
-   fields in a few shared widths; the mark is two linked rings on a blue tile (drawn by
-   `BrandMarkAt`, and by `tools/brand/logo.py` for the icon `app/res/paradox.ico` and the
-   website); and one blue accent
+   Then the current look: near-black navy surfaces with thin hairlines and rounded rectangles
+   (controls 8 px, cards 10 px, no pills); reflections (a faint gloss on buttons and cards, glare
+   across covers and a short mirror image under them: `Gloss`, `Glare`, `Reflection`); soft dark
+   shadows under cards, buttons and popups; scrolling pages fade at the edge they run under;
+   buttons in a few shared widths; the mark is two interlocked diamonds (drawn by `BrandMarkAt`,
+   and by `tools/brand/logo.py` for the icon `app/res/paradox.ico` and the website); and one azure accent
    (`theme::Accent` for text and icons, `theme::AccentFill` for filled controls), with two faint
    blue lights behind the window that drift slowly (`w::Backdrop`; `background_animation` in
    `paradox.ini` turns the movement off, and so does turning Windows animations off).

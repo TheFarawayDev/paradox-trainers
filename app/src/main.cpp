@@ -648,7 +648,7 @@ int RunWindow(const AppArgs& args, const std::filesystem::path& settings)
     wc.hInstance = inst;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     wc.hIcon = LoadIconW(inst, MAKEINTRESOURCEW(1));
-    wc.hbrBackground = CreateSolidBrush(RGB(0x36, 0x39, 0x44));
+    wc.hbrBackground = CreateSolidBrush(RGB(0x0B, 0x0F, 0x14));
     wc.lpszClassName = L"ParadoxTrainerWindow";
     RegisterClassExW(&wc);
     g_hwnd = CreateWindowExW(0, wc.lpszClassName, L"Paradox", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1280, 800, nullptr, nullptr, inst, nullptr);
@@ -669,7 +669,7 @@ int RunWindow(const AppArgs& args, const std::filesystem::path& settings)
     }
     const BOOL dark = TRUE;
     DwmSetWindowAttribute(g_hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof(dark));
-    const COLORREF caption = RGB(0x3A, 0x3D, 0x49);
+    const COLORREF caption = RGB(0x0D, 0x12, 0x18);
     DwmSetWindowAttribute(g_hwnd, 35 /* DWMWA_CAPTION_COLOR */, &caption, sizeof(caption));
 
     Gfx gfx;
@@ -810,7 +810,7 @@ int RunWindow(const AppArgs& args, const std::filesystem::path& settings)
             else app.draw();
             if (splash.active() && lib) splash.draw(ImGui::GetTime(), lib->splashSteps());
             ImGui::Render();
-            const float clear[4] = {0x36 / 255.0f, 0x39 / 255.0f, 0x44 / 255.0f, 1.0f};
+            const float clear[4] = {0x0B / 255.0f, 0x0F / 255.0f, 0x14 / 255.0f, 1.0f};
             gfx.context->OMSetRenderTargets(1, &gfx.rtv, nullptr);
             gfx.context->ClearRenderTargetView(gfx.rtv, clear);
             ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
@@ -911,7 +911,7 @@ int RunScreenshot(const AppArgs& args, const std::filesystem::path& settings)
             else app.draw();
             if (args.splashAt >= 0 && lib) splash.drawAt(args.splashAt, lib->splashSteps());
             ImGui::Render();
-            const float clear[4] = {0x36 / 255.0f, 0x39 / 255.0f, 0x44 / 255.0f, 1.0f};
+            const float clear[4] = {0x0B / 255.0f, 0x0F / 255.0f, 0x14 / 255.0f, 1.0f};
             gfx.context->OMSetRenderTargets(1, &gfx.rtv, nullptr);
             gfx.context->ClearRenderTargetView(gfx.rtv, clear);
             ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
