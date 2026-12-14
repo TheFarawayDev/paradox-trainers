@@ -271,7 +271,7 @@ Trainers write to other processes' memory, so antivirus products often flag them
    Added after M4: running games (process names only, every 2 s; the library shows what is
    running and can open its trainer by itself), a Help page (local answers that use the live
    trainer state, plus a setup check with fix buttons), a quick-start guide the first time a
-   trainer attaches, and a two-second startup animation (skippable, off with Windows animations
+   trainer attaches, and a three-second startup animation (skippable, off with Windows animations
    off). Code: `app/src/core/running.*`, `app/src/core/helper.*`, `app/src/splash.*`.
    Then a visual pass on the game page: the game's art behind the page with glass panels on it, a
    larger header with the Play button, foldable categories, Off / On switches, filled sliders and
@@ -302,8 +302,10 @@ Trainers write to other processes' memory, so antivirus products often flag them
    the Cheat file card and technical tooltips show only for a cheat file opened on its own or in
    developer mode (`HeroChrome::plain`); Settings leads with General, Appearance and Window and
    startup, with the settings folder and developer mode last; Help offers questions and related
-   topics as small chips (`Chip`); the startup animation leaves in two stages, its panel and list
-   first and the backdrop after, so the app never shows through them;
+   topics as small chips (`Chip`); the startup animation happens in a small 3D space (a camera over a grid floor; the flat
+   layout is moved through it vertex by vertex, see `Warp` in `app/src/splash.cpp`) and leaves in
+   two stages, its panel and list flying at the viewer first and the backdrop clearing after, so
+   the app never shows through them;
    buttons in a few shared widths; the mark is two interlocked diamonds (drawn by `BrandMarkAt`,
    and by `tools/brand/logo.py` for the icon `app/res/paradox.ico` and the website); and one azure accent
    (`theme::Accent` for text and icons, `theme::AccentFill` for filled controls), with two faint

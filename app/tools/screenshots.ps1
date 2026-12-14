@@ -263,7 +263,7 @@ try {
     Shot 'library-none-1280x800' @('--size', '1280x800', '--delay', '0', '--catalog', "`"$(Join-Path $Root 'games\catalog.json')`"") $RealSettings
     Shot 'game-real-1280x800' (@('--size', '1280x800', '--delay', '0', '--page', 'game:supremeruler2030') + $RealArgs) $RealSettings
     Shot 'settings-real-1280x800' (@('--size', '1280x800', '--delay', '0', '--page', 'settings') + $RealArgs) $RealSettings
-    foreach ($t in @('0.4', '1.0', '1.6', '2.0')) {
+    foreach ($t in @('0.5', '1.0', '1.6', '2.3')) {
         Shot "splash-$t" (@('--size', '1280x800', '--delay', '0', '--splash', $t) + $RealArgs) $RealSettings
     }
 
@@ -329,7 +329,7 @@ if ($Docs) {
     Write-Host "  + docs\platform\screenshots\library.png"
     Copy-Item (Join-Path $OutDir 'help-game-1280x800.png') (Join-Path $docsDir 'help.png') -Force
     Write-Host "  + docs\platform\screenshots\help.png"
-    Copy-Item (Join-Path $OutDir 'splash-1.6.png') (Join-Path $docsDir 'startup.png') -Force
+    Copy-Item (Join-Path $OutDir 'splash-2.3.png') (Join-Path $docsDir 'startup.png') -Force
     Write-Host "  + docs\platform\screenshots\startup.png"
 }
 if ($failures) { exit 1 }
