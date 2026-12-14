@@ -186,9 +186,34 @@ void LibraryWindow::reload()
 void LibraryWindow::rebuild()
 {
     games_ = buildLibrary(catalog_, detected_, opt_.devArg || settings_.dev);
+    resolveCovers();
     // Match the running games again, quietly (a game that only became visible did not just start).
     processRevision_ = 0;
     runningKnown_ = false;
+}
+
+// A Steam game whose cover is not in the Steam client's cache: use the copy Paradox fetched
+// earlier, or ask for it (once per run, only for installed games, only when the setting allows).
+void LibraryWindow::resolveCovers()
+{
+    for (LibraryGame& g : games_) {
+        if (!g.cover.empty() || !g.entry.steam) continue;
+        const std::filesystem::path cached = coverCachePath(opt_.settingsRoot, *g.entry.steam);
+        std::error_code ec;
+        if (std::filesystem::is_regular_file(cached, ec)) g.cover = cached;
+        else if (g.installed && settings_.downloadCovers && !opt_.harness) covers_.request(platform_.download, opt_.settingsRoot, *g.entry.steam);
+    }
+}
+
+void LibraryWindow::pollCovers()
+{
+    const std::vector<int64_t> done = covers_.takeFinished();
+    if (done.empty()) return;
+    for (LibraryGame& g : games_) {
+        if (!g.cover.empty() || !g.entry.steam) continue;
+        for (int64_t app : done)
+            if (app == *g.entry.steam) g.cover = coverCachePath(opt_.settingsRoot, app);
+    }
 }
 
 const LibraryGame* LibraryWindow::current() const
@@ -426,6 +451,7 @@ void LibraryWindow::draw()
 {
     updateRunning();
     pollPlugin();
+    pollCovers();
     bumpNotice();
     // Actions the trainer's header asked for on the last frame.
     if (const std::string a = trainer_.takeHeroAction(); !a.empty()) {
@@ -677,16 +703,16 @@ void LibraryWindow::drawSidebar(float x, float y, float sw, float sh)
             else page_ = it.page;
         }
         if (on) {
-            w::RaisedShadow(dl, ia, ib, w::Radius(), 0.5f);
-            w::GradientRect(dl, ia, ib, w::Radius(), w::Col(hov ? th::AccentHover() : th::AccentFill()), w::Col(th::Accent2()));
-            dl->AddRect(ia, ib, w::Col(w::Alpha(kWhite, 0.14f)), w::Radius());
+            // The current page: a surface step and an accent bar on its left edge.
+            dl->AddRectFilled(ia, ib, w::Col(w::Alpha(kWhite, hov ? 0.11f : 0.08f)), w::Radius());
+            dl->AddRectFilled(ImVec2(ia.x, ia.y + w::Px(10)), ImVec2(ia.x + w::Px(3), ib.y - w::Px(10)), w::Col(th::Accent()), w::Px(1.5f));
         } else if (hov) {
             dl->AddRectFilled(ia, ib, w::Col(w::Alpha(kWhite, 0.08f)), w::Radius());
         }
-        const ImVec4 ink = on ? th::AccentInk() : (hov ? th::Text() : th::TextMuted());
+        const ImVec4 ink = on || hov ? th::Text() : th::TextMuted();
         const float icon = w::Px(16);
         const float icx = wide ? ia.x + w::Px(12) + icon * 0.5f : (ia.x + ib.x) * 0.5f;
-        w::DrawIcon(dl, it.icon, ImVec2(std::round(icx), std::round(iy + itemH * 0.5f)), w::Col(ink), icon);
+        w::DrawIcon(dl, it.icon, ImVec2(std::round(icx), std::round(iy + itemH * 0.5f)), w::Col(on ? th::Accent() : ink), icon);
         if (wide) {
             ImFont* f = on ? th::F().bodyBold : th::F().body;
             dl->AddText(f, w::FontPx(f), ImVec2(ia.x + w::Px(12) + icon + w::Px(12), std::floor(iy + (itemH - w::FontPx(f)) * 0.5f)), w::Col(ink), it.label);
@@ -882,7 +908,7 @@ void LibraryWindow::drawLibrary(float mw, float mh)
         ImGui::SetCursorScreenPos(g0);
         ImGui::Dummy(ImVec2(cw, static_cast<float>(rows) * (coverH + metaH + gap) - gap + w::Px(8)));
     }
-    ImGui::EndChild();
+    w::EndScrollChild();
 }
 
 const LibraryGame* LibraryWindow::featuredGame(bool dev) const
@@ -925,8 +951,7 @@ void LibraryWindow::drawFeatured(const LibraryGame& g, float cw)
     dl->PushClipRect(ImVec2(a.x + r, a.y + 1), ImVec2(b.x - r, b.y - 1), true);
     w::PageGrid(dl, a, b, w::Px(24), ImVec2(b.x - w::Px(80), a.y));
     dl->PopClipRect();
-    dl->AddRect(a, b, w::Col(w::Alpha(kWhite, 0.10f)), r);
-    w::GlassSheen(dl, a, b, r);
+    dl->AddRect(a, b, w::Col(w::Alpha(kWhite, 0.08f)), r);
 
     // Cover.
     const float pad = w::Px(24);
@@ -1412,7 +1437,7 @@ void LibraryWindow::drawGamePage(float mw, float mh)
     ImGui::BeginChild("##infopage", ImVec2(mw, mh), ImGuiChildFlags_AlwaysUseWindowPadding, 0);
     ImGui::PopStyleVar();
     drawInfoPage(*g, ImGui::GetContentRegionAvail().x);
-    ImGui::EndChild();
+    w::EndScrollChild();
 }
 
 // Games without an engine trainer: a legacy trainer with its own launcher, a planned trainer, or a
@@ -1465,9 +1490,12 @@ void LibraryWindow::drawInfoPage(const LibraryGame& g, float width)
         btns.insert(btns.begin(), {"remove", "Remove", false, true, "Remove this game from your library list. Nothing is deleted from disk.", w::Icon::Close});
     float buttonsW = 0;
     std::vector<float> bw;
-    for (const Btn& b : btns) {
-        bw.push_back(std::max(w::Px(96), w::ButtonIconW(b.label.c_str())));
-        buttonsW += bw.back() + (buttonsW > 0 ? w::GapSm() : 0.0f);
+    // One width for the whole group: the widest label decides.
+    float groupW = w::Px(120);
+    for (const Btn& b : btns) groupW = std::max(groupW, w::ButtonIconW(b.label.c_str()));
+    for (size_t i = 0; i < btns.size(); ++i) {
+        bw.push_back(groupW);
+        buttonsW += groupW + (buttonsW > 0 ? w::GapSm() : 0.0f);
     }
     const float textX = o.x + coverW + w::Px(24);
     const float textW = std::max(w::Px(120), o.x + width - textX - (buttonsW > 0 ? buttonsW + w::Px(24) : 0.0f));
@@ -1725,7 +1753,7 @@ void LibraryWindow::drawUpdates(float mw, float mh)
         }
         w::EndCard();
     }
-    ImGui::EndChild();
+    w::EndScrollChild();
 }
 
 void LibraryWindow::drawSettings(float mw, float mh)
@@ -1757,7 +1785,7 @@ void LibraryWindow::drawSettings(float mw, float mh)
         const float bw = w::ButtonIconW("Open folder");
         const ImVec2 p = ImGui::GetCursorScreenPos();
         ImDrawList* dl = ImGui::GetWindowDrawList();
-        w::InsetField(dl, p, ImVec2(p.x + iw - bw - w::GapSm(), p.y + w::ControlH()), w::Radius());
+        w::InsetField(dl, p, ImVec2(p.x + iw - bw - w::GapSm(), p.y + w::ControlH()), ImGui::GetStyle().FrameRounding);
         const std::string folder = pathToUtf8(opt_.settingsRoot);
         ImFont* ff = th::F().body;
         const std::string shown = w::MiddleEllipsis(ff, folder.c_str(), iw - bw - w::GapSm() - w::Px(24));
@@ -1827,6 +1855,14 @@ void LibraryWindow::drawSettings(float mw, float mh)
                           settings_.backgroundAnimation, false, [this] {
                               settings_.backgroundAnimation = !settings_.backgroundAnimation;
                               saveSettings();
+                          });
+        ImGui::Dummy(ImVec2(0, w::Px(16)));
+        drawSettingToggle("##covers", "Download cover art", "When Steam has not saved a game's cover on this PC, Paradox fetches it from Steam's image "
+                          "server once and keeps it in the settings folder. Only the game's Steam number is sent.",
+                          settings_.downloadCovers, false, [this] {
+                              settings_.downloadCovers = !settings_.downloadCovers;
+                              saveSettings();
+                              if (settings_.downloadCovers) resolveCovers();
                           });
         ImGui::Dummy(ImVec2(0, w::Px(16)));
         drawSettingToggle("##resettips", "Quick start guides", settings_.tipsSeen.empty()
@@ -1964,7 +2000,7 @@ void LibraryWindow::drawSettings(float mw, float mh)
     } else {
         settingsScrollTo_ = -1.0f;
     }
-    ImGui::EndChild();
+    w::EndScrollChild();
 }
 
 }  // namespace paradox::app
@@ -2049,7 +2085,7 @@ void LibraryWindow::drawCredits(float mw, float mh)
     }
     w::EndCard();
     ImGui::Dummy(ImVec2(0, w::Px(8)));
-    ImGui::EndChild();
+    w::EndScrollChild();
 }
 
 }  // namespace paradox::app
@@ -2069,6 +2105,7 @@ void LibraryWindow::tick()
 {
     updateRunning();
     pollPlugin();
+    pollCovers();
     if (trainer_.hasFile()) trainer_.pollNow();
     bumpNotice();
 }
@@ -2693,7 +2730,7 @@ void LibraryWindow::drawHelp(float mw, float mh)
         ImGui::SetCursorScreenPos(ImVec2(top.x, std::max(mainBottom, sideBottom) + w::Px(8)));
         ImGui::Dummy(ImVec2(cw, 0));
     }
-    ImGui::EndChild();
+    w::EndScrollChild();
 }
 
 }  // namespace paradox::app

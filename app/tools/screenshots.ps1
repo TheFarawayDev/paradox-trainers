@@ -228,6 +228,7 @@ try {
     Set-Content -Path (Join-Path $PreSettings 'games\test-target.ini') -Encoding ascii -Value "[presets]`r`n1 = Easy start | freeze_gold, freeze_treasury`r`n2 = All off |`r`n"
     Shot 'game-presets-1280x800' (@('--size', '1280x800', '--show', 'presets') + $ttArgs) $PreSettings
     Shot 'game-presets-800x560' (@('--size', '800x560', '--show', 'presets') + $ttArgs) $PreSettings
+    Shot 'poster-presets-2x' (@('--size', '800x1000', '--scale', '2', '--show', 'presets') + $ttArgs) $PreSettings
     # An in-game trainer's page in the fixture library (fixed states; no process is opened).
     Shot 'plugin-waiting-1280x800' (@('--size', '1280x800', '--delay', '0', '--page', 'game:supremeruler2030', '--plugin-state', 'waiting') + $LibArgs) $LibSettings
     Shot 'plugin-loaded-1280x800' (@('--size', '1280x800', '--delay', '0', '--page', 'game:supremeruler2030', '--processes', 'SupremeRuler2030.exe', '--plugin-state', 'loaded') + $LibArgs) $LibSettings
@@ -243,10 +244,22 @@ try {
     # Supreme Ruler 2030 and Paradox's own cover art for it), and with nothing installed. No
     # made-up games; these are the screenshots the docs and the website use.
     $RealLib = Join-Path $Root 'app\tests\data\real-library'
+    # Real cover art is not kept in the repository (the fixture holds a drawn cover). When
+    # .work\art\<steam app>_library_600x900.jpg exists, the shots use a copy of the fixture with it.
+    $Art = Join-Path $Root '.work\art'
+    if (Test-Path (Join-Path $Art '*_library_600x900.jpg')) {
+        $RealCopy = Join-Path $OutDir 'real-library'
+        Remove-Item $RealCopy -Recurse -Force -ErrorAction SilentlyContinue
+        Copy-Item -Recurse $RealLib $RealCopy
+        Copy-Item (Join-Path $Art '*_library_600x900.jpg') (Join-Path $RealCopy 'steam\appcache\librarycache') -Force
+        $RealLib = $RealCopy
+        Write-Host '  + real cover art from .work\art' -ForegroundColor Green
+    }
     $RealArgs = @('--catalog', "`"$(Join-Path $Root 'games\catalog.json')`"", '--steam-root', "`"$(Join-Path $RealLib 'steam')`"")
     $RealSettings = Join-Path $OutDir 'real-settings'
     Shot 'library-real-1280x800' (@('--size', '1280x800', '--delay', '0') + $RealArgs) $RealSettings
     Shot 'library-real-800x560' (@('--size', '800x560', '--delay', '0') + $RealArgs) $RealSettings
+    Shot 'poster-library-2x' (@('--size', '800x1000', '--scale', '2', '--delay', '0') + $RealArgs) $RealSettings
     Shot 'library-none-1280x800' @('--size', '1280x800', '--delay', '0', '--catalog', "`"$(Join-Path $Root 'games\catalog.json')`"") $RealSettings
     Shot 'game-real-1280x800' (@('--size', '1280x800', '--delay', '0', '--page', 'game:supremeruler2030') + $RealArgs) $RealSettings
     Shot 'settings-real-1280x800' (@('--size', '1280x800', '--delay', '0', '--page', 'settings') + $RealArgs) $RealSettings
@@ -258,6 +271,10 @@ try {
     Shot 'attached-1280x800' (@('--size', '1280x800') + $attachedArgs)
     Shot 'attached-800x560' (@('--size', '800x560') + $attachedArgs)
     Shot 'attached-1280x800-scale150' (@('--size', '1280x800', '--scale', '1.5') + $attachedArgs)
+    # The 800x560 layout at double size: tools\site\posters.py cuts the website's posters
+    # (site\assets\img\poster-*.png) from these.
+    Shot 'poster-trainer-2x' (@('--size', '800x1000', '--scale', '2') + $attachedArgs)
+    Shot 'poster-checks-2x' (@('--size', '800x1000', '--scale', '2', '--show', 'signatures') + $attachedArgs)
     Shot 'attached-capture-hotkey' (@('--size', '1280x800', '--capture', 'freeze_treasury') + $attachedArgs)
     Shot 'sigfail-1280x800' @('--size', '1280x800', '--pid', $tpid, (& $q $sigfail))
     Shot 'sigfail-800x560' @('--size', '800x560', '--pid', $tpid, (& $q $sigfail))

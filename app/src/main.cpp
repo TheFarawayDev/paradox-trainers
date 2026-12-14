@@ -14,6 +14,7 @@
 #include <dwmapi.h>
 #include <dxgi.h>
 #include <shellapi.h>
+#include <winhttp.h>
 #include <shobjidl.h>
 #include <wincodec.h>
 
@@ -586,6 +587,50 @@ std::optional<std::filesystem::path> PickExe(HWND owner)
     return out;
 }
 
+// GET over https, for game covers. Only Steam's image server is allowed; the body is capped.
+bool HttpsGet(const std::string& url, std::string& bytes)
+{
+    bytes.clear();
+    static const char kPrefix[] = "https://cdn.cloudflare.steamstatic.com/";
+    if (url.rfind(kPrefix, 0) != 0) return false;
+    const std::wstring host = L"cdn.cloudflare.steamstatic.com";
+    const std::wstring path(url.begin() + (sizeof(kPrefix) - 2), url.end());   // from the slash after the host
+    bool ok = false;
+    HINTERNET session = WinHttpOpen(L"Paradox", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    HINTERNET connect = session ? WinHttpConnect(session, host.c_str(), INTERNET_DEFAULT_HTTPS_PORT, 0) : nullptr;
+    HINTERNET request = connect ? WinHttpOpenRequest(connect, L"GET", path.c_str(), nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE)
+                                : nullptr;
+    if (request) {
+        WinHttpSetTimeouts(request, 8000, 8000, 8000, 15000);
+        DWORD status = 0, len = sizeof(status);
+        if (WinHttpSendRequest(request, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) && WinHttpReceiveResponse(request, nullptr) &&
+            WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &status, &len,
+                                WINHTTP_NO_HEADER_INDEX) &&
+            status == 200) {
+            ok = true;
+            char buf[16384];
+            for (;;) {
+                DWORD got = 0;
+                if (!WinHttpReadData(request, buf, sizeof(buf), &got)) {
+                    ok = false;
+                    break;
+                }
+                if (got == 0) break;
+                bytes.append(buf, got);
+                if (bytes.size() > paradox::app::kMaxCoverBytes) {
+                    ok = false;
+                    break;
+                }
+            }
+        }
+    }
+    if (request) WinHttpCloseHandle(request);
+    if (connect) WinHttpCloseHandle(connect);
+    if (session) WinHttpCloseHandle(session);
+    if (!ok) bytes.clear();
+    return ok;
+}
+
 std::string ShellOpen(const std::wstring& target, const std::wstring& workDir)
 {
     const auto r = reinterpret_cast<INT_PTR>(ShellExecuteW(g_hwnd, L"open", target.c_str(), nullptr, workDir.empty() ? nullptr : workDir.c_str(), SW_SHOWNORMAL));
@@ -603,7 +648,7 @@ int RunWindow(const AppArgs& args, const std::filesystem::path& settings)
     wc.hInstance = inst;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     wc.hIcon = LoadIconW(inst, MAKEINTRESOURCEW(1));
-    wc.hbrBackground = CreateSolidBrush(RGB(0x29, 0x2B, 0x36));
+    wc.hbrBackground = CreateSolidBrush(RGB(0x36, 0x39, 0x44));
     wc.lpszClassName = L"ParadoxTrainerWindow";
     RegisterClassExW(&wc);
     g_hwnd = CreateWindowExW(0, wc.lpszClassName, L"Paradox", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1280, 800, nullptr, nullptr, inst, nullptr);
@@ -624,7 +669,7 @@ int RunWindow(const AppArgs& args, const std::filesystem::path& settings)
     }
     const BOOL dark = TRUE;
     DwmSetWindowAttribute(g_hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof(dark));
-    const COLORREF caption = RGB(0x30, 0x32, 0x3F);
+    const COLORREF caption = RGB(0x3A, 0x3D, 0x49);
     DwmSetWindowAttribute(g_hwnd, 35 /* DWMWA_CAPTION_COLOR */, &caption, sizeof(caption));
 
     Gfx gfx;
@@ -688,6 +733,7 @@ int RunWindow(const AppArgs& args, const std::filesystem::path& settings)
             pf.pluginLoaded = [](uint32_t pid, const std::filesystem::path& dll) {
                 return paradox::app::windowsPluginOps({}).loaded(pid, dll) == 1;
             };
+            pf.download = HttpsGet;
             lib.emplace(LibraryOptionsFrom(args, settings, false), app, std::move(pf));
             g_lib = &*lib;
         }
@@ -764,7 +810,7 @@ int RunWindow(const AppArgs& args, const std::filesystem::path& settings)
             else app.draw();
             if (splash.active() && lib) splash.draw(ImGui::GetTime(), lib->splashSteps());
             ImGui::Render();
-            const float clear[4] = {0x29 / 255.0f, 0x2B / 255.0f, 0x36 / 255.0f, 1.0f};
+            const float clear[4] = {0x36 / 255.0f, 0x39 / 255.0f, 0x44 / 255.0f, 1.0f};
             gfx.context->OMSetRenderTargets(1, &gfx.rtv, nullptr);
             gfx.context->ClearRenderTargetView(gfx.rtv, clear);
             ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
@@ -865,7 +911,7 @@ int RunScreenshot(const AppArgs& args, const std::filesystem::path& settings)
             else app.draw();
             if (args.splashAt >= 0 && lib) splash.drawAt(args.splashAt, lib->splashSteps());
             ImGui::Render();
-            const float clear[4] = {0x29 / 255.0f, 0x2B / 255.0f, 0x36 / 255.0f, 1.0f};
+            const float clear[4] = {0x36 / 255.0f, 0x39 / 255.0f, 0x44 / 255.0f, 1.0f};
             gfx.context->OMSetRenderTargets(1, &gfx.rtv, nullptr);
             gfx.context->ClearRenderTargetView(gfx.rtv, clear);
             ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());

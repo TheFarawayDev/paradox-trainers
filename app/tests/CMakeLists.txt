@@ -23,7 +23,7 @@ add_library(paradox_test_plugin SHARED plugin_fixture.cpp)
 target_compile_definitions(paradox_test_plugin PRIVATE ${PARADOX_DEFINES})
 target_compile_options(paradox_test_plugin PRIVATE ${PARADOX_CXX_FLAGS} /WX)
 
-add_executable(paradox_app_tests test_app.cpp test_library.cpp test_helper.cpp test_plugin.cpp)
+add_executable(paradox_app_tests test_app.cpp test_library.cpp test_helper.cpp test_plugin.cpp test_covers.cpp)
 add_dependencies(paradox_app_tests paradox_test_plugin)
 target_compile_definitions(paradox_app_tests PRIVATE ${PARADOX_DEFINES}
     PARADOX_REPO_ROOT="${CMAKE_SOURCE_DIR}" PARADOX_TEST_WORK="${PARADOX_APP_TEST_WORK}"

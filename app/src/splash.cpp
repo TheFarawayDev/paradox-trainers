@@ -167,13 +167,8 @@ void Splash::render(double t, double fade, const std::vector<std::string>& steps
         // A soft ring behind the mark, opening as it settles.
         dl->AddCircle(ImVec2(p.x + mark * 0.5f, p.y + mark * 0.5f), mark * (0.62f + 0.25f * m), C(th::Accent(), 0.25f * a * (1.0f - m * 0.6f)), 48,
                       w::Px(1.5f));
-        dl->AddRectFilled(ImVec2(p.x, p.y + w::Px(2)), ImVec2(p.x + mark, p.y + mark + w::Px(2)), C(ImVec4(0.01f, 0.03f, 0.06f, 1), 0.4f * a), w::RadiusCard());
-        dl->AddRectFilled(p, ImVec2(p.x + mark, p.y + mark), C(th::AccentFill(), a), w::RadiusCard());
-        dl->AddRectFilled(ImVec2(p.x + w::Px(4), p.y + w::Px(1)), ImVec2(p.x + mark - w::Px(4), p.y + w::Px(2)), C(th::Sky(), 0.6f * a));
-        const ImVec2 c(p.x + mark * 0.5f, p.y + mark * 0.5f);
-        const float rr = mark * 0.20f, d = mark * 0.11f, sw = std::max(1.5f, mark * 0.07f);
-        dl->AddCircle(ImVec2(c.x - d, c.y), rr, C(th::AccentInk(), a), 24, sw);
-        dl->AddCircle(ImVec2(c.x + d, c.y), rr, C(th::AccentInk(), a), 24, sw);
+        dl->AddRectFilled(ImVec2(p.x, p.y + w::Px(2)), ImVec2(p.x + mark, p.y + mark + w::Px(2)), C(ImVec4(0.03f, 0.03f, 0.05f, 1), 0.30f * a), mark * 0.28f);
+        w::BrandMarkAt(dl, p, mark, a);
         const ImVec2 np(p.x + mark + w::Px(16), std::round(p.y + (mark - dpx) * 0.5f));
         dl->AddText(df, dpx, np, C(th::Text(), a), "Paradox");
         // The light: the name again in the sky tint, seen through a narrow band that moves across.

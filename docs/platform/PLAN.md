@@ -289,13 +289,24 @@ Trainers write to other processes' memory, so antivirus products often flag them
    trainer, else the first of the user's games with one: art behind glass, cover, a few of its
    cheats, Open trainer and Play), a "Your games" label over the grid, a short fade when the page
    changes, and an icon tile on Updates.
-   Then the current look: neutral charcoal surfaces, flat cards with hairline edges and one blue
-   accent (`theme::Accent` for text and icons, `theme::AccentFill` for filled controls), with two
-   soft blue lights behind the window that drift slowly (`w::Backdrop`; `background_animation` in
+   Then the current look: matte slate-grey surfaces with flat fills; depth is a crisp hairline, a
+   lit top edge and a soft dark shadow straight below (cards, buttons, popups), never a bevel or a
+   light twin shadow; scrolling pages fade at the edge they run under; pill-shaped buttons and
+   fields in a few shared widths; the mark is two linked rings on a blue tile (drawn by
+   `BrandMarkAt`, and by `tools/brand/logo.py` for the icon `app/res/paradox.ico` and the
+   website); and one blue accent
+   (`theme::Accent` for text and icons, `theme::AccentFill` for filled controls), with two faint
+   blue lights behind the window that drift slowly (`w::Backdrop`; `background_animation` in
    `paradox.ini` turns the movement off, and so does turning Windows animations off).
    Presets: named sets of switches per game (`[presets]` in the game's ini, at most 24). Applying
    one turns its switches on and every other switch off; switches that need a warning accepted or
    are unavailable are skipped and named. Code: `app/src/core/settings.*` (`planPreset`).
+   Covers: a Steam game's cover comes from the Steam client's library cache; when it is not there,
+   the app fetches it once from Steam's image server into `<settings>\covers` (`core/covers.*`,
+   `download_covers` in `paradox.ini`; the request carries only the Steam app id). The render
+   harness and the tests never go online. Docs and site screenshots use real art when
+   `.work\art\<app>_library_600x900.jpg` exists (not committed); the website's posters and share
+   image are built from app screenshots by `tools/site/posters.py`.
    In-game trainers: a catalog entry may carry `"plugin": {"file", "menu_key"}` for a trainer that
    is a DLL with its own menu. The app then starts the game through its store, waits for its
    window and loads the DLL (`app/src/core/plugin.*`, tested only against the test target). No

@@ -16,25 +16,25 @@ constexpr ImVec4 Rgb(uint32_t rgb, float a = 1.0f)
     return ImVec4(((rgb >> 16) & 0xFF) / 255.0f, ((rgb >> 8) & 0xFF) / 255.0f, (rgb & 0xFF) / 255.0f, a);
 }
 
-// Palette (the website uses the same tokens): neutral charcoal surfaces, flat cards with hairline
-// edges, and one blue accent. Blue shows only in the accent, in small bars and dots, and in the two
+// Palette (the website uses the same tokens): matte slate-grey surfaces, flat cards with hairline
+// edges and no shadows, and one blue accent. Blue shows only in the accent, in small bars and dots, and in the two
 // soft lights behind the window; the surfaces themselves stay grey.
 // Two accent tones: kAccent is the light blue for text, icons and dots on dark; kAccentFill is the
 // deeper blue for filled controls (primary button, active menu item, switches), with white on it.
-// Text contrast (WCAG): text on surface 10.9:1, muted on surface 6.2:1, faint on surface 3.9:1
-// (hints only), accent on surface 5.4:1, white on the accent fill 4.6:1.
-constexpr ImVec4 kBg = Rgb(0x292B36);
-constexpr ImVec4 kBgLift = Rgb(0x30323F);   // top of the window
-constexpr ImVec4 kBgDeep = Rgb(0x24262F);   // bottom of the window
-constexpr ImVec4 kSurface = Rgb(0x363847);
-constexpr ImVec4 kSurface2 = Rgb(0x434558);
-constexpr ImVec4 kInset = Rgb(0x22242D);
-constexpr ImVec4 kBorder = Rgb(0x52546C);
-constexpr ImVec4 kRowLine = Rgb(0x434557);
-constexpr ImVec4 kText = Rgb(0xF6F6FB);
-constexpr ImVec4 kMuted = Rgb(0xBDBFD0);
-constexpr ImVec4 kDim = Rgb(0x9496AC);
-constexpr ImVec4 kAccent = Rgb(0x82B4FF);
+// Text contrast (WCAG): text on surface 8.9:1, muted on surface 5.9:1, faint on surface 3.9:1
+// (hints only), accent on surface 5.0:1, white on the accent fill 4.6:1.
+constexpr ImVec4 kBg = Rgb(0x363944);
+constexpr ImVec4 kBgLift = Rgb(0x3A3D49);   // top of the window
+constexpr ImVec4 kBgDeep = Rgb(0x31343E);   // bottom of the window
+constexpr ImVec4 kSurface = Rgb(0x444755);
+constexpr ImVec4 kSurface2 = Rgb(0x525567);
+constexpr ImVec4 kInset = Rgb(0x30333D);
+constexpr ImVec4 kBorder = Rgb(0x636679);
+constexpr ImVec4 kRowLine = Rgb(0x525564);
+constexpr ImVec4 kText = Rgb(0xF8F8FB);
+constexpr ImVec4 kMuted = Rgb(0xCDCFDA);
+constexpr ImVec4 kDim = Rgb(0xA6A9B9);
+constexpr ImVec4 kAccent = Rgb(0x9AC2FF);
 constexpr ImVec4 kAccentFill = Rgb(0x2F6FEB);
 constexpr ImVec4 kAccent2 = Rgb(0x3878EE);  // the far end of the (slight) gradient on filled controls
 constexpr ImVec4 kAccentHover = Rgb(0x4580F2);    // the fill, hovered
@@ -115,10 +115,10 @@ void ApplyStyle(float k)
     s.IndentSpacing = px(16);
     s.ScrollbarSize = px(12);
     s.GrabMinSize = px(4);
-    s.WindowRounding = px(10);
-    s.ChildRounding = px(10);
-    s.FrameRounding = px(6);
-    s.PopupRounding = px(10);
+    s.WindowRounding = px(16);
+    s.ChildRounding = px(16);
+    s.FrameRounding = px(16);   // single-line controls (32 tall) are pills
+    s.PopupRounding = px(16);
     s.ScrollbarRounding = px(4);
     s.GrabRounding = px(2);
     s.WindowMinSize = ImVec2(px(32), px(32));
@@ -134,12 +134,12 @@ void ApplyStyle(float k)
     c[ImGuiCol_TextDisabled] = kDim;
     c[ImGuiCol_WindowBg] = kBg;
     c[ImGuiCol_ChildBg] = none;
-    c[ImGuiCol_PopupBg] = Rgb(0x363847, 0.98f);
+    c[ImGuiCol_PopupBg] = Rgb(0x444755, 0.99f);
     c[ImGuiCol_Border] = kBorder;
     c[ImGuiCol_BorderShadow] = none;
-    c[ImGuiCol_FrameBg] = Rgb(0x22242D, 0.80f);
-    c[ImGuiCol_FrameBgHovered] = Rgb(0x272933, 0.88f);
-    c[ImGuiCol_FrameBgActive] = Rgb(0x272933, 0.95f);
+    c[ImGuiCol_FrameBg] = Rgb(0x30333D, 0.90f);
+    c[ImGuiCol_FrameBgHovered] = Rgb(0x353843, 0.95f);
+    c[ImGuiCol_FrameBgActive] = Rgb(0x353843, 1.0f);
     c[ImGuiCol_TitleBg] = kBg;
     c[ImGuiCol_TitleBgActive] = kBg;
     c[ImGuiCol_TitleBgCollapsed] = kBg;
@@ -149,16 +149,16 @@ void ApplyStyle(float k)
     c[ImGuiCol_ScrollbarGrabHovered] = Rgb(0xFFFFFF, 0.24f);
     c[ImGuiCol_ScrollbarGrabActive] = Rgb(0xFFFFFF, 0.34f);
     c[ImGuiCol_CheckMark] = kAccent;
-    c[ImGuiCol_SliderGrab] = Rgb(0xB7B9CA, 0.75f);
+    c[ImGuiCol_SliderGrab] = Rgb(0xCDCFDA, 0.75f);
     c[ImGuiCol_SliderGrabActive] = kAccent;
     c[ImGuiCol_Button] = kSurface2;
-    c[ImGuiCol_ButtonHovered] = Rgb(0x4E5066);
-    c[ImGuiCol_ButtonActive] = Rgb(0x3C3E4F);
-    c[ImGuiCol_Header] = Rgb(0x434558);
-    c[ImGuiCol_HeaderHovered] = Rgb(0x3D3F50);
-    c[ImGuiCol_HeaderActive] = Rgb(0x4B4D64);
+    c[ImGuiCol_ButtonHovered] = Rgb(0x5D6074);
+    c[ImGuiCol_ButtonActive] = Rgb(0x4A4D5D);
+    c[ImGuiCol_Header] = Rgb(0x525567);
+    c[ImGuiCol_HeaderHovered] = Rgb(0x4B4E5F);
+    c[ImGuiCol_HeaderActive] = Rgb(0x5A5D72);
     c[ImGuiCol_Separator] = kBorder;
-    c[ImGuiCol_SeparatorHovered] = Rgb(0x82B4FF, 0.60f);
+    c[ImGuiCol_SeparatorHovered] = Rgb(0x9AC2FF, 0.60f);
     c[ImGuiCol_SeparatorActive] = kAccent;
     c[ImGuiCol_ResizeGrip] = none;
     c[ImGuiCol_ResizeGripHovered] = none;
@@ -171,9 +171,9 @@ void ApplyStyle(float k)
     c[ImGuiCol_TextLink] = kInfo;
     c[ImGuiCol_TextSelectedBg] = Rgb(0x2F6FEB, 0.50f);
     c[ImGuiCol_NavCursor] = kAccent;
-    c[ImGuiCol_NavWindowingHighlight] = Rgb(0x82B4FF, 0.70f);
+    c[ImGuiCol_NavWindowingHighlight] = Rgb(0x9AC2FF, 0.70f);
     c[ImGuiCol_NavWindowingDimBg] = Rgb(0x000000, 0.45f);
-    c[ImGuiCol_ModalWindowDimBg] = Rgb(0x0E0E14, 0.60f);
+    c[ImGuiCol_ModalWindowDimBg] = Rgb(0x16171D, 0.55f);
 }
 
 }  // namespace

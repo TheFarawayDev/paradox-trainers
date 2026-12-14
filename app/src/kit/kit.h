@@ -9,13 +9,14 @@
 //   Grid      4 px base. Spacing tokens: 4, 8, 12, 16, 24, 32 (tok::kSpace1..kSpace8).
 //   Controls  ONE height for every single-line control (buttons, inputs, combos, sliders,
 //             toggles) = ControlH() (32). Text next to controls is vertically centred on them.
-//   Cards     BeginCard/EndCard: raised surface panel (neumorphic shadow), radius 10, padding 16.
+//   Cards     BeginCard/EndCard: a flat surface with a hairline, a lit top edge and a soft shadow
+//             below it, radius 16, padding 16.
 //             Gap between cards 16. Card title row is 20 tall, 12 below it.
-//   Radius    10 for cards and popups, 6 for controls, 4 for badges and key chips.
-//   Depth     Glass first: cards, the top bar, the sidebar and the game page's panels are a
-//             translucent navy surface with a 1 px light edge and a lit top edge (GlassPanel,
-//             BeginCard), sitting on the game's art on the game page. Neumorphism stays subtle:
-//             a soft shadow under raised things (RaisedShadow), inputs and tracks are inset.
+//   Radius    16 for cards and popups, pills for 32-tall controls, 8 for key caps.
+//   Depth     Matte slate surfaces with flat fills. Depth is a surface step, a crisp 1 px
+//             hairline, and a soft dark shadow straight below (RaisedShadow under cards and
+//             buttons, FloatShadow around popups). No neumorphism: no light twin shadow, no
+//             bevels, nothing pressed in. Scrolling pages fade at the edge (EndScrollChild).
 //   Fonts     body 15, bodyBold 15, small 13, heading 18, title 24, mono 14, monoSmall 12.
 //   Icons     Drawn with ImDrawList (DrawIcon), never unicode symbols. Text is plain ASCII.
 // ---------------------------------------------------------------------------------------------
@@ -81,9 +82,9 @@ inline constexpr float kControlH = 32.0f;
 inline constexpr float kCardPad = 16.0f;
 inline constexpr float kCardGap = 16.0f;
 inline constexpr float kRowGap = 8.0f;
-inline constexpr float kRadius = 6.0f;
-inline constexpr float kRadiusSm = 4.0f;
-inline constexpr float kRadiusCard = 10.0f;
+inline constexpr float kRadius = 12.0f;
+inline constexpr float kRadiusSm = 8.0f;
+inline constexpr float kRadiusCard = 16.0f;
 inline constexpr float kIconBox = 16.0f;
 inline constexpr float kStroke = 1.5f;
 }  // namespace tok
@@ -122,6 +123,12 @@ void Tooltip(const char* text);
 // the shape's fill (or, for child windows, on the parent's draw list: children render on top).
 // 'depth' scales the offset (1 = cards, 0.5 = buttons and pills).
 void RaisedShadow(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius, float depth = 1.0f);
+// The shadow around a popup, drawn from inside it (rings outside its edge only).
+void FloatShadow(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius);
+// FloatShadow for the popup or dialog being drawn; call it right after it opens.
+void PopupShadow();
+// EndChild for a scrolling page, with a fade over the edge its content runs under.
+void EndScrollChild();
 // Shadow + surface fill + a faint light edge: a raised panel in one call.
 void RaisedPanel(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius, ImVec4 fill, float depth = 1.0f);
 // Inner edges of an inset field (dark top-left, faint light bottom-right); draw over its fill.
@@ -168,7 +175,7 @@ void StatusDot(ImDrawList* dl, ImVec2 center, ImVec4 color, float radius = 4.0f)
 // Tinted label, 20 px tall, drawn at 'pos' (top-left); returns its width.
 float BadgeAt(ImDrawList* dl, ImVec2 pos, const char* text, ImVec4 color);
 float BadgeW(const char* text);
-void BrandMarkAt(ImDrawList* dl, ImVec2 p, float size);
+void BrandMarkAt(ImDrawList* dl, ImVec2 p, float size, float alpha = 1.0f);
 // A keyboard key: mono label on a raised cap, 24 px tall. Returns its width.
 float KeycapW(const char* text);
 float KeycapAt(ImDrawList* dl, ImVec2 pos, const char* text);

@@ -440,12 +440,14 @@ TEST(app_settings_new_keys)
     CHECK(s.autoOpenTrainer);
     CHECK(s.startupAnimation);
     CHECK(s.backgroundAnimation);
+    CHECK(s.downloadCovers);
     CHECK(s.tipsSeen.empty());
-    test::writeText(file, "[app]\r\nauto_open_trainer = 0\r\nstartup_animation = off\r\nbackground_animation = 0\r\ntips_seen = moonwake, harbor-tycoon,moonwake\r\n");
+    test::writeText(file, "[app]\r\nauto_open_trainer = 0\r\nstartup_animation = off\r\nbackground_animation = 0\r\ndownload_covers = 0\r\ntips_seen = moonwake, harbor-tycoon,moonwake\r\n");
     REQUIRE(loadAppSettings(file, s));
     CHECK(!s.autoOpenTrainer);
     CHECK(!s.startupAnimation);
     CHECK(!s.backgroundAnimation);
+    CHECK(!s.downloadCovers);
     REQUIRE(s.tipsSeen.size() == 2);
     CHECK(s.tipSeen("harbor-tycoon"));
     CHECK(!s.tipSeen("quiet-orbit"));

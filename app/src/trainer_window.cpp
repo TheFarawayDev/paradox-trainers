@@ -470,7 +470,7 @@ void TrainerWindow::draw()
     ImGui::BeginChild("##main", ImVec2(W, std::max(1.0f, H - titleH - footerH)), ImGuiChildFlags_AlwaysUseWindowPadding, 0);
     ImGui::PopStyleVar();
     drawBody(ImGui::GetContentRegionAvail().x);
-    ImGui::EndChild();
+    w::EndScrollChild();
 
     ImGui::SetCursorPos(ImVec2(0, H - footerH));
     drawFooter(W, footerH);
@@ -495,7 +495,7 @@ void TrainerWindow::drawEmbedded(float width, float height)
         win->DrawList->PopClipRect();
     }
     drawBody(ImGui::GetContentRegionAvail().x);
-    ImGui::EndChild();
+    w::EndScrollChild();
     drawOverlays();
     ImGui::PopStyleVar();
 }
@@ -631,11 +631,11 @@ void TrainerWindow::drawHero(float width)
     const char* rememberLabel = "Remember cheats";
     ImFont* bf = th::F().body;
     if (canRemember) rightItems.push_back({0, 0, std::round(w::Px(14) + w::Px(16) + w::Px(8) + w::TextW(bf, rememberLabel) + w::Px(12) + w::ToggleW() + w::Px(10))});
-    if (canRemember) rightItems.push_back({3, 0, std::max(w::ButtonIconW("Presets"), w::Px(96))});
+    if (canRemember) rightItems.push_back({3, 0, std::max(w::ButtonIconW("Presets"), w::OnOffW())});
     const bool detached = st.state == EngineState::Detached;
     const bool canToggleAttach = st.state != EngineState::BadFile && st.state != EngineState::Stopped;
     const char* attachLabel = detached ? "Attach" : "Detach";
-    if (canToggleAttach) rightItems.push_back({1, 0, std::max(w::ButtonW(attachLabel), w::Px(96))});
+    if (canToggleAttach) rightItems.push_back({1, 0, std::max(w::ButtonW(attachLabel), w::OnOffW())});
     std::vector<size_t> iconActions;
     for (size_t i = 0; i < chrome_.actions.size(); ++i) {
         const HeroChrome::Action& a = chrome_.actions[i];
@@ -644,7 +644,7 @@ void TrainerWindow::drawHero(float width)
             iconActions.push_back(i);
             continue;
         }
-        const float aw = a.playIcon ? std::max(w::ButtonIconW(a.label.c_str()) + w::Px(16), w::Px(120)) : std::max(w::ButtonW(a.label.c_str()), w::Px(96));
+        const float aw = std::max(a.playIcon ? w::ButtonIconW(a.label.c_str()) : w::ButtonW(a.label.c_str()), w::OnOffW());
         rightItems.push_back({2, i, aw});
     }
     float rightW = 0.0f;
@@ -1112,7 +1112,9 @@ void TrainerWindow::drawRow(const RowModel& row, float iw, bool first)
     const float gap = w::Px(12);
     const float keyW = w::Px(96);
     const float valW = w::Px(120);
-    const float ctlW = std::clamp(std::round(iw * 0.34f / w::Px(4)) * w::Px(4), w::Px(200), w::Px(296));
+    const float ctlW = std::clamp(std::round(iw * 0.34f / w::Px(4)) * w::Px(4), w::Px(232), w::Px(296));
+    // Every action in the control column (the switch, Apply) is this wide and ends at the same x.
+    const float actW = w::OnOffW();
     const float labelW = std::max(w::Px(80), iw - keyW - valW - ctlW - gap * 3.0f);
     const float xCtl = o.x + labelW + gap;
     const float xVal = xCtl + ctlW + gap;
@@ -1210,7 +1212,7 @@ void TrainerWindow::drawRow(const RowModel& row, float iw, bool first)
     }
     case Control::Button: {
         const char* label = "Apply";
-        const float bw = w::OnOffW();
+        const float bw = actW;
         ImGui::SetCursorScreenPos(ImVec2(xCtl + ctlW - bw, cy));
         if (w::Button(label, w::ButtonKind::Soft, ImVec2(bw, 0))) request(row, PendingKind::Press);
         break;
@@ -1222,7 +1224,7 @@ void TrainerWindow::drawRow(const RowModel& row, float iw, bool first)
             ui.inputInit = true;
         }
         const char* label = "Apply";
-        const float bw = std::max(w::ButtonW(label), w::Px(80));
+        const float bw = actW;
         const float inW = ctlW - bw - w::GapSm();
         ImFont* mf = th::F().mono;
         const float mpx = w::FontPx(mf);
@@ -1241,9 +1243,10 @@ void TrainerWindow::drawRow(const RowModel& row, float iw, bool first)
         ImGui::PopStyleVar();
         ImGui::PopFont();
         const ImVec2 a(xCtl, cy), b(xCtl + inW, cy + ch);
-        w::InsetEdges(dl, a, b, w::Radius());
+        const float fr = ImGui::GetStyle().FrameRounding;
+        w::InsetEdges(dl, a, b, fr);
         if (active) {
-            dl->AddRect(a, b, w::Col(th::Accent()), w::Radius());
+            dl->AddRect(a, b, w::Col(th::Accent()), fr);
         } else {
             // Right-aligned like every number in the kit (ImGui edits left-aligned).
             const bool empty = ui.input[0] == '\0';
@@ -1294,13 +1297,13 @@ void TrainerWindow::drawRow(const RowModel& row, float iw, bool first)
         const float textW = std::clamp(std::max(w::TextW(mf, formatControlValue(row, row.min).c_str()), w::TextW(mf, formatControlValue(row, row.max).c_str())),
                                        w::Px(40), w::Px(100));
         const char* label = "Apply";
-        const float bw = row.factor ? std::max(w::ButtonW(label), w::Px(80)) : 0.0f;
+        const float bw = row.factor ? actW : 0.0f;
         // Value box (inset, right-aligned figure), then the bar.
         const float boxW = std::round(textW + w::Px(24));
         const float trackW = ctlW - boxW - w::GapSm() - (row.factor ? bw + w::GapSm() : 0.0f);
         const std::string vt = (ui.sliderInit || available) ? formatControlValue(row, ui.slider) : std::string("--");
         const float mpx = w::FontPx(mf);
-        w::InsetField(dl, ImVec2(xCtl, cy), ImVec2(xCtl + boxW, cy + ch), w::Radius());
+        w::InsetField(dl, ImVec2(xCtl, cy), ImVec2(xCtl + boxW, cy + ch), ImGui::GetStyle().FrameRounding);
         dl->AddText(mf, mpx, ImVec2(std::round(xCtl + boxW - w::Px(12) - w::TextW(mf, vt.c_str())), std::floor(cy + (ch - mpx) * 0.5f)),
                     w::Col(available ? th::Text() : th::TextDim()), vt.c_str());
         ImGui::SetCursorScreenPos(ImVec2(xCtl + boxW + w::GapSm(), cy));
@@ -1410,10 +1413,9 @@ void TrainerWindow::drawHotkeyChip(const RowModel& row, const CheatState* cs, Im
         border = w::Alpha(ImVec4(1, 1, 1, 1), 0.18f);
         bg = w::Alpha(th::Surface2(), 0.95f);
     }
-    // A key cap: its darker side 2 px below, the top on it.
-    if (!capturingThis) dl->AddRectFilled(ImVec2(a.x, a.y + w::Px(2)), ImVec2(b.x, b.y + w::Px(2)), w::Col(w::Alpha(th::Bg(), 0.9f)), w::Radius());
-    dl->AddRectFilled(a, b, w::Col(bg), w::Radius());
-    dl->AddRect(a, b, w::Col(border), w::Radius(), 0, capturingThis ? std::max(1.0f, w::Px(1.5f)) : 1.0f);
+    // A key cap: flat, with squarer corners than a button so it reads as a key.
+    dl->AddRectFilled(a, b, w::Col(bg), w::RadiusSm());
+    dl->AddRect(a, b, w::Col(border), w::RadiusSm(), 0, capturingThis ? std::max(1.0f, w::Px(1.5f)) : 1.0f);
 
     std::string text;
     ImFont* f = th::F().monoSmall;
@@ -1614,6 +1616,7 @@ void TrainerWindow::drawSignaturesPopup()
     ImGui::PopStyleColor();
     ImGui::PopStyleVar();
     if (!open) return;
+    w::PopupShadow();
     const EngineStatus& st = status_;
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(w::GapSm(), 0.0f));
     ImGui::PushFont(th::F().heading);
@@ -1716,6 +1719,7 @@ void TrainerWindow::drawPresetsPopup()
     ImGui::PopStyleColor();
     ImGui::PopStyleVar();
     if (!open) return;
+    w::PopupShadow();
     const bool attached = status_.state == EngineState::Attached && !status_.cheatsBlocked;
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(w::GapSm(), 0.0f));
     ImGui::PushFont(th::F().heading);

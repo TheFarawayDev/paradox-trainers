@@ -175,7 +175,8 @@ std::filesystem::path steamCover(const std::filesystem::path& steamRoot, int64_t
     if (steamRoot.empty()) return {};
     const std::filesystem::path cache = steamRoot / L"appcache" / L"librarycache";
     const std::wstring id = std::to_wstring(appId);
-    const wchar_t* names[] = {L"library_600x900.jpg", L"library_600x900_2x.jpg"};
+    // The portrait cover under its old and new names.
+    const wchar_t* names[] = {L"library_600x900.jpg", L"library_600x900_2x.jpg", L"library_capsule.jpg", L"library_capsule_2x.jpg"};
     // Older clients: flat files.
     for (const wchar_t* n : names)
         if (const auto p = cache / (id + L"_" + n); isFile(p)) return p;

@@ -65,7 +65,7 @@ void PushButtonColors(ButtonKind kind, int& colors)
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, kNone);
         ImGui::PushStyleColor(ImGuiCol_ButtonActive, kNone);
         ImGui::PushStyleColor(ImGuiCol_Text, theme::AccentInk());
-        ImGui::PushStyleColor(ImGuiCol_Border, Mix(a, kWhite, 0.20f));
+        ImGui::PushStyleColor(ImGuiCol_Border, Mix(a, kWhite, 0.12f));
         colors = 5;
         break;
     }
@@ -87,7 +87,7 @@ void PushButtonColors(ButtonKind kind, int& colors)
         colors = 4;
         break;
     case ButtonKind::Secondary:
-        ImGui::PushStyleColor(ImGuiCol_Border, Alpha(kWhite, 0.06f));
+        ImGui::PushStyleColor(ImGuiCol_Border, Alpha(kWhite, 0.09f));
         colors = 1;
         break;
     case ButtonKind::Soft: {
@@ -215,6 +215,8 @@ void Tooltip(const char* text)
     if (!text || !*text) return;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(Px(12), Px(8)));
     if (ImGui::BeginTooltip()) {
+        const ImVec2 tp = ImGui::GetWindowPos(), ts = ImGui::GetWindowSize();
+        if (ts.x > Px(24)) FloatShadow(ImGui::GetWindowDrawList(), tp, ImVec2(tp.x + ts.x, tp.y + ts.y), ImGui::GetStyle().PopupRounding);
         ImGui::PushTextWrapPos(Px(380));
         ImGui::TextUnformatted(text);
         ImGui::PopTextWrapPos();
@@ -226,44 +228,54 @@ void Tooltip(const char* text)
 // ------------------------------------------------------------------ depth
 void RaisedShadow(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius, float depth)
 {
-    // Dark, down-right: three layers that grow and fade (about 0.45 alpha in the darkest spot).
-    const float d = std::max(1.0f, S(4.0f) * depth);
-    const float darkA[3] = {0.07f, 0.10f, 0.16f};
-    for (int i = 0; i < 3; ++i) {
-        const float k = static_cast<float>(3 - i) / 3.0f;   // 1, 0.67, 0.33
-        const float off = d * k, grow = d * k * 0.5f;
-        dl->AddRectFilled(ImVec2(a.x + off - grow, a.y + off - grow), ImVec2(b.x + off + grow, b.y + off + grow), Col(Alpha(kShadowDark, darkA[i])),
+    // A soft neutral shadow straight below: dark only, wider and fainter the further out. There
+    // is no light twin on the other side and nothing is pressed in (that pair is what reads as
+    // neumorphism). Cards (depth 0.8) sit on a short one, covers and banners on a longer one.
+    if (depth <= 0.0f) return;
+    const float d = std::max(1.0f, S(10.0f) * depth);
+    const int layers = 6;
+    for (int i = 0; i < layers; ++i) {
+        const float k = static_cast<float>(layers - i) / static_cast<float>(layers);   // 1 .. 1/6
+        const float off = d * k * 0.70f, grow = d * k * 0.55f;
+        dl->AddRectFilled(ImVec2(a.x - grow, a.y + off - grow * 0.6f), ImVec2(b.x + grow, b.y + off + grow), Col(Alpha(kShadowDark, 0.022f + 0.011f * static_cast<float>(i))),
                           radius + grow);
     }
-    // Light, up-left: two faint layers.
-    const float lightA[2] = {0.015f, 0.025f};
-    for (int i = 0; i < 2; ++i) {
-        const float off = d * (i == 0 ? 0.6f : 0.3f);
-        dl->AddRectFilled(ImVec2(a.x - off, a.y - off), ImVec2(b.x - off, b.y - off), Col(Alpha(kWhite, lightA[i])), radius);
+    // The contact line right under the edge.
+    dl->AddRectFilled(ImVec2(a.x, a.y + S(1.0f)), ImVec2(b.x, b.y + S(1.0f)), Col(Alpha(kShadowDark, 0.16f)), radius);
+}
+
+void FloatShadow(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius)
+{
+    // For a popup, whose own background is already in its draw list: rings outside the edge
+    // only, each a little lower and fainter than the one inside it.
+    dl->PushClipRectFullScreen();
+    const float t = S(4.0f), step = S(3.0f);
+    const int rings = 8;
+    for (int i = 0; i < rings; ++i) {
+        const float g = t * 0.5f + step * static_cast<float>(i);
+        const float off = std::max(0.0f, g * 0.5f - t * 0.25f);
+        const float k = 1.0f - static_cast<float>(i) / static_cast<float>(rings);
+        dl->AddRect(ImVec2(a.x - g, a.y - g + off), ImVec2(b.x + g, b.y + g + off), Col(Alpha(kShadowDark, 0.10f * k * k)), radius + g, 0, t + 1.0f);
     }
+    dl->PopClipRect();
 }
 
 void RaisedPanel(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius, ImVec4 fill, float depth)
 {
     RaisedShadow(dl, a, b, radius, depth);
     dl->AddRectFilled(a, b, Col(fill), radius);
-    dl->AddRect(a, b, Col(Alpha(kWhite, 0.05f)), radius);
+    dl->AddRect(a, b, Col(Alpha(kWhite, 0.10f)), radius);
 }
 
 void InsetEdges(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius)
 {
-    // Outlines shifted by a pixel and clipped to the field: only their inner top-left (dark) and
-    // bottom-right (light) edges stay visible.
-    dl->PushClipRect(a, b, true);
-    const float o = std::max(1.0f, S(1.5f));
-    dl->AddRect(ImVec2(a.x + o * 0.5f, a.y + o * 0.5f), ImVec2(b.x + o, b.y + o), Col(Alpha(kShadowDark, 0.55f)), radius, 0, o * 1.4f);
-    dl->AddRect(ImVec2(a.x - o, a.y - o), ImVec2(b.x - o * 0.5f, b.y - o * 0.5f), Col(Alpha(kWhite, 0.05f)), radius, 0, 1.0f);
-    dl->PopClipRect();
+    // A field is a step darker than its card, with one crisp hairline around it. No bevel.
+    dl->AddRect(a, b, Col(Alpha(kWhite, 0.10f)), radius);
 }
 
 void InsetField(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius)
 {
-    dl->AddRectFilled(a, b, Col(Alpha(theme::Inset(), 0.85f)), radius);
+    dl->AddRectFilled(a, b, Col(Alpha(theme::Inset(), 0.90f)), radius);
     InsetEdges(dl, a, b, radius);
 }
 
@@ -276,9 +288,7 @@ void GlassPanel(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius, float alpha, I
 {
     // Nearly solid, as a card: a little of what is behind still comes through.
     dl->AddRectFilled(a, b, Col(Alpha(theme::Surface(), std::min(1.0f, 0.62f + alpha * 0.36f))), radius, corners);
-    GradientRect(dl, a, b, radius, Col(Alpha(kWhite, 0.03f)), Col(Alpha(kWhite, 0.0f)), true, corners);
-    dl->AddRect(a, b, Col(Alpha(kWhite, 0.09f)), radius, corners);
-    if (corners == 0 || (corners & ImDrawFlags_RoundCornersTop) == ImDrawFlags_RoundCornersTop) GlassSheen(dl, a, b, radius);
+    dl->AddRect(a, b, Col(Alpha(kWhite, 0.10f)), radius, corners);
 }
 
 void GlassSheen(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius)
@@ -288,16 +298,15 @@ void GlassSheen(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius)
     const float x0 = a.x + radius, x1 = b.x - radius;
     if (x1 <= x0) return;
     const float mid = std::round((x0 + x1) * 0.5f);
-    const ImU32 none = Col(Alpha(theme::Sky(), 0.0f)), lit = Col(Alpha(theme::Sky(), 0.16f));
+    const ImU32 none = Col(Alpha(theme::Sky(), 0.0f)), lit = Col(Alpha(theme::Sky(), 0.14f));   // the top edge catches a little light
     dl->AddRectFilledMultiColor(ImVec2(x0, y), ImVec2(mid, y + 1.0f), none, lit, lit, none);
     dl->AddRectFilledMultiColor(ImVec2(mid, y), ImVec2(x1, y + 1.0f), lit, none, none, lit);
 }
 
 void GlassBar(ImDrawList* dl, ImVec2 a, ImVec2 b)
 {
-    dl->AddRectFilled(a, b, Col(Alpha(theme::BgLift(), 0.80f)));
-    dl->AddLine(ImVec2(a.x, b.y - 0.5f), ImVec2(b.x, b.y - 0.5f), Col(Alpha(kWhite, 0.08f)));
-    dl->AddLine(ImVec2(a.x, b.y + 0.5f), ImVec2(b.x, b.y + 0.5f), Col(Alpha(kShadowDark, 0.35f)));
+    dl->AddRectFilled(a, b, Col(Alpha(theme::BgLift(), 0.92f)));
+    dl->AddLine(ImVec2(a.x, b.y - 0.5f), ImVec2(b.x, b.y - 0.5f), Col(Alpha(kWhite, 0.07f)));
 }
 
 namespace {
@@ -325,10 +334,10 @@ void Backdrop(ImDrawList* dl, ImVec2 a, ImVec2 b, float strength)
         float period, phase, alpha;
     };
     const Light lights[] = {
-        {ImVec4(0.239f, 0.482f, 1.000f, 1.0f), 0.86f, 0.02f, 0.10f, 0.09f, 0.62f, 53.0f, 0.0f, 0.24f},   // blue, top right
-        {ImVec4(0.498f, 0.714f, 1.000f, 1.0f), 0.12f, 0.94f, 0.11f, 0.10f, 0.58f, 67.0f, 2.1f, 0.13f},   // sky blue, bottom left
-        {ImVec4(0.239f, 0.482f, 1.000f, 1.0f), 0.52f, 0.58f, 0.18f, 0.14f, 0.42f, 43.0f, 4.0f, 0.06f},   // blue, wandering
-        {ImVec4(0.498f, 0.714f, 1.000f, 1.0f), 0.98f, 0.96f, 0.07f, 0.09f, 0.40f, 71.0f, 1.0f, 0.07f},   // sky blue, bottom right
+        {ImVec4(0.239f, 0.482f, 1.000f, 1.0f), 0.86f, 0.02f, 0.10f, 0.09f, 0.62f, 53.0f, 0.0f, 0.15f},   // blue, top right
+        {ImVec4(0.498f, 0.714f, 1.000f, 1.0f), 0.12f, 0.94f, 0.11f, 0.10f, 0.58f, 67.0f, 2.1f, 0.08f},   // sky blue, bottom left
+        {ImVec4(0.239f, 0.482f, 1.000f, 1.0f), 0.52f, 0.58f, 0.18f, 0.14f, 0.42f, 43.0f, 4.0f, 0.04f},   // blue, wandering
+        {ImVec4(0.498f, 0.714f, 1.000f, 1.0f), 0.98f, 0.96f, 0.07f, 0.09f, 0.40f, 71.0f, 1.0f, 0.04f},   // sky blue, bottom right
     };
     const float R = std::max(W, H);
     const float t = static_cast<float>(g_motion);
@@ -411,7 +420,7 @@ void PageGrid(ImDrawList* dl, ImVec2 a, ImVec2 b, float cell, ImVec2 glow)
             if (yb <= ya) continue;
             const float k = fade(std::hypot(x - glow.x, (ya + yb) * 0.5f - glow.y));
             if (k <= 0.01f) continue;
-            dl->AddLine(ImVec2(std::round(x) + 0.5f, ya), ImVec2(std::round(x) + 0.5f, yb), Col(Alpha(sky, 0.05f * k)));
+            dl->AddLine(ImVec2(std::round(x) + 0.5f, ya), ImVec2(std::round(x) + 0.5f, yb), Col(Alpha(sky, 0.03f * k)));
         }
     }
     for (float y = y0; y <= b.y; y += cell) {
@@ -421,10 +430,10 @@ void PageGrid(ImDrawList* dl, ImVec2 a, ImVec2 b, float cell, ImVec2 glow)
             if (xb <= xa) continue;
             const float k = fade(std::hypot((xa + xb) * 0.5f - glow.x, y - glow.y));
             if (k <= 0.01f) continue;
-            dl->AddLine(ImVec2(xa, std::round(y) + 0.5f), ImVec2(xb, std::round(y) + 0.5f), Col(Alpha(sky, 0.05f * k)));
+            dl->AddLine(ImVec2(xa, std::round(y) + 0.5f), ImVec2(xb, std::round(y) + 0.5f), Col(Alpha(sky, 0.03f * k)));
             const float kd = fade(std::hypot(x - glow.x, y - glow.y) * 1.6f);
             if (kd > 0.05f && x >= a.x) dl->AddRectFilled(ImVec2(std::round(x) - 0.5f, std::round(y) - 0.5f), ImVec2(std::round(x) + 1.5f, std::round(y) + 1.5f),
-                                                          Col(Alpha(sky, 0.20f * kd)));
+                                                          Col(Alpha(sky, 0.12f * kd)));
         }
     }
 }
@@ -526,12 +535,28 @@ void GridField(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius, float cell)
 }
 
 // ------------------------------------------------------------------ structure
+// The cards being drawn (their ids), so EndCard can note each one's size for its shadow.
+static ImVector<ImGuiID> g_cardStack;
+
 bool BeginCard(const char* id, ImVec2 size)
 {
     ImGuiChildFlags flags = ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding;
     if (size.y == 0.0f) flags |= ImGuiChildFlags_AutoResizeY;
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, Alpha(theme::Surface(), 0.94f));
-    ImGui::PushStyleColor(ImGuiCol_Border, Alpha(kWhite, 0.09f));
+    // The shadow goes in before the card: ImGui draws a child's fill into its parent's list, so
+    // anything added after EndChild would land on top of the fill. A card's size is only known
+    // once it has been laid out, so the shadow uses the size from the frame before.
+    const ImGuiID key = ImGui::GetID(id);
+    g_cardStack.push_back(key);
+    {
+        ImGuiStorage* st = ImGui::GetStateStorage();
+        const float lw = st->GetFloat(key, 0.0f), lh = st->GetFloat(key + 1, 0.0f);
+        if (lw > 0.0f && lh > 0.0f) {
+            const ImVec2 p = ImGui::GetCursorScreenPos();
+            RaisedShadow(ImGui::GetWindowDrawList(), p, ImVec2(p.x + lw, p.y + lh), RadiusCard(), 0.8f);
+        }
+    }
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, Alpha(theme::Surface(), 0.96f));
+    ImGui::PushStyleColor(ImGuiCol_Border, Alpha(kWhite, 0.10f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(Pad(), Pad()));
     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, RadiusCard());
     ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 1.0f);
@@ -539,12 +564,9 @@ bool BeginCard(const char* id, ImVec2 size)
     ImGui::PopStyleVar(3);
     ImGui::PopStyleColor(2);
     if (open) {
-        // Glass: a little light in the upper part of the pane, and a lit top edge.
-        ImGuiWindow* win = ImGui::GetCurrentWindow();
-        const ImVec2 wa = win->Pos, wb(win->Pos.x + win->Size.x, win->Pos.y + win->Size.y);
-        GradientRect(win->DrawList, ImVec2(wa.x + 1, wa.y + 1), ImVec2(wb.x - 1, wb.y - 1), RadiusCard() - 1.0f, Col(Alpha(kWhite, 0.03f)),
-                     Col(Alpha(kWhite, 0.0f)), true);
-        GlassSheen(win->DrawList, wa, wb, RadiusCard());
+        // A flat fill, a crisp hairline, and a lighter line along the top edge.
+        const ImVec2 p = ImGui::GetWindowPos(), s = ImGui::GetWindowSize();
+        GlassSheen(ImGui::GetWindowDrawList(), p, ImVec2(p.x + s.x, p.y + s.y), RadiusCard());
     }
     return open;
 }
@@ -552,8 +574,70 @@ bool BeginCard(const char* id, ImVec2 size)
 void EndCard()
 {
     ImGui::EndChild();
-    // The parent's draw list renders below the child window, so the shadow ends up behind it.
-    RaisedShadow(ImGui::GetWindowDrawList(), ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), RadiusCard(), 0.8f);
+    if (!g_cardStack.empty()) {
+        const ImGuiID key = g_cardStack.back();
+        g_cardStack.pop_back();
+        const ImVec2 sz = ImGui::GetItemRectSize();
+        ImGuiStorage* st = ImGui::GetStateStorage();
+        st->SetFloat(key, sz.x);
+        st->SetFloat(key + 1, sz.y);
+    }
+}
+
+void PopupShadow()
+{
+    const ImVec2 p = ImGui::GetWindowPos(), s = ImGui::GetWindowSize();
+    // A popup that sizes itself has no size on its first frame.
+    if (s.x < Px(24) || s.y < Px(24)) return;
+    FloatShadow(ImGui::GetWindowDrawList(), p, ImVec2(p.x + s.x, p.y + s.y), ImGui::GetCurrentWindow()->WindowRounding);
+}
+
+void EndScrollChild()
+{
+    // Ends a scrolling page and lays a fade over the edge its content runs under: the top once
+    // it has scrolled, the bottom while there is more below. The fade lives in a sibling child
+    // that takes no input, so it is drawn over the page's cards and never under the pointer.
+    ImGuiWindow* page = ImGui::GetCurrentWindow();
+    const ImVec2 pos = page->Pos;
+    const ImVec2 size(page->Size.x - (page->ScrollbarY ? page->ScrollbarSizes.x : 0.0f), page->Size.y);
+    const float fadeH = Px(28);
+    const float top = std::clamp(page->Scroll.y / fadeH, 0.0f, 1.0f);
+    const float bottom = std::clamp((page->ScrollMax.y - page->Scroll.y) / fadeH, 0.0f, 1.0f);
+    const ImGuiID pageId = page->ID;
+    ImGui::EndChild();
+    if ((top <= 0.0f && bottom <= 0.0f) || size.x <= 1.0f || size.y <= fadeH * 2.0f) return;
+
+    ImGuiContext& g = *ImGui::GetCurrentContext();
+    ImGuiWindow* parent = g.CurrentWindow;
+    const ImGuiLastItemData keptItem = g.LastItemData;
+    const ImVec2 keptPos = parent->DC.CursorPos, keptMax = parent->DC.CursorMaxPos, keptPrev = parent->DC.CursorPosPrevLine;
+    const ImVec2 keptLine = parent->DC.CurrLineSize, keptPrevLine = parent->DC.PrevLineSize;
+    const bool keptSame = parent->DC.IsSameLine;
+
+    ImGui::PushID(static_cast<int>(pageId));
+    ImGui::SetCursorScreenPos(pos);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    if (ImGui::BeginChild("##scrollfade", size, ImGuiChildFlags_None,
+                          ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
+                              ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing)) {
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const ImU32 none = Col(Alpha(theme::Bg(), 0.0f));
+        if (top > 0.0f)
+            GradientRect(dl, pos, ImVec2(pos.x + size.x, pos.y + fadeH), 0.0f, Col(Alpha(theme::Bg(), 0.90f * top)), none, true);
+        if (bottom > 0.0f)
+            GradientRect(dl, ImVec2(pos.x, pos.y + size.y - fadeH), ImVec2(pos.x + size.x, pos.y + size.y), 0.0f, none, Col(Alpha(theme::Bg(), 0.90f * bottom)), true);
+    }
+    ImGui::EndChild();
+    ImGui::PopStyleVar();
+    ImGui::PopID();
+
+    parent->DC.CursorPos = keptPos;
+    parent->DC.CursorMaxPos = keptMax;
+    parent->DC.CursorPosPrevLine = keptPrev;
+    parent->DC.CurrLineSize = keptLine;
+    parent->DC.PrevLineSize = keptPrevLine;
+    parent->DC.IsSameLine = keptSame;
+    g.LastItemData = keptItem;
 }
 
 void CardHeader(const char* title, const char* hint)
@@ -583,15 +667,33 @@ float BadgeAt(ImDrawList* dl, ImVec2 pos, const char* text, ImVec4 color)
     return wdt;
 }
 
-void BrandMarkAt(ImDrawList* dl, ImVec2 p, float size)
+void BrandMarkAt(ImDrawList* dl, ImVec2 p, float size, float alpha)
 {
-    const float r = Radius();
-    dl->AddRectFilled(p, ImVec2(p.x + size, p.y + size), Col(theme::AccentFill()), r);
+    // Two linked rings on a blue tile. The numbers are the ones in tools/brand/logo.py, which
+    // draws the same mark for the icon and the website, in a box 32 units wide.
+    const float u = size / 32.0f;
+    const ImVec4 top(0x3F / 255.0f, 0x7F / 255.0f, 0xF5 / 255.0f, 1.0f), bottom(0x2A / 255.0f, 0x62 / 255.0f, 0xDB / 255.0f, 1.0f);
+    GradientRect(dl, p, ImVec2(p.x + size, p.y + size), 9.0f * u, Col(Alpha(top, alpha)), Col(Alpha(bottom, alpha)), true);
     const ImVec2 c(p.x + size * 0.5f, p.y + size * 0.5f);
-    const float rr = size * 0.20f, d = size * 0.11f, th = std::max(1.5f, size * 0.07f);
-    const ImU32 ink = Col(theme::AccentInk());
-    dl->AddCircle(ImVec2(c.x - d, c.y), rr, ink, 24, th);
-    dl->AddCircle(ImVec2(c.x + d, c.y), rr, ink, 24, th);
+    const float r = 6.3f * u, d = 3.55f * u, sw = std::max(1.5f, 2.5f * u), gap = std::max(0.75f, u);
+    const ImVec2 lc(c.x - d, c.y), rc(c.x + d, c.y);
+    const ImU32 ink = Col(Alpha(theme::AccentInk(), alpha));
+    const int seg = size > 40.0f ? 56 : 32;
+    dl->AddCircle(lc, r, ink, seg, sw);
+    dl->AddCircle(rc, r, ink, seg, sw);
+    // The link: the left ring passes over the right one at the top crossing, and under it at the
+    // bottom one. A cut in the tile's colour, then the ring that is on top again.
+    const float h = std::sqrt(std::max(0.0f, r * r - d * d));
+    const float cutHalf = 28.0f * IM_PI / 180.0f, ringHalf = 44.0f * IM_PI / 180.0f;
+    const auto over = [&](ImVec2 centre, float angle, float y) {
+        const ImVec4 tile = ImLerp(top, bottom, std::clamp((y - p.y) / std::max(1.0f, size), 0.0f, 1.0f));
+        dl->PathArcTo(centre, r, angle - cutHalf, angle + cutHalf, seg / 3);
+        dl->PathStroke(Col(Alpha(tile, alpha)), 0, sw + gap * 2.0f);
+        dl->PathArcTo(centre, r, angle - ringHalf, angle + ringHalf, seg / 2);
+        dl->PathStroke(ink, 0, sw);
+    };
+    over(lc, std::atan2(-h, d), c.y - h);
+    over(rc, std::atan2(h, -d), c.y + h);
 }
 
 float KeycapW(const char* text)
@@ -758,33 +860,43 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 c, ImU32 color, float size)
 }
 
 // ------------------------------------------------------------------ buttons and inputs
+// Buttons come in a few widths (72, 96, 120, ... in steps of 24), so buttons next to each other
+// and under each other share edges instead of each being as wide as its own label.
+static float SnapButtonW(float natural)
+{
+    const float step = Px(24);
+    return std::max(Px(72), std::ceil((natural - 0.5f) / step) * step);
+}
+
 float ButtonW(const char* label)
 {
     const char* end = ImGui::FindRenderedTextEnd(label);
-    const float w = std::round(TextW(theme::F().bodyBold, label, end) + Px(16) * 2.0f);
-    return std::max(ControlH(), w);
+    return SnapButtonW(TextW(theme::F().bodyBold, label, end) + Px(16) * 2.0f);
 }
 
 bool Button(const char* label, ButtonKind kind, ImVec2 size)
 {
     if (size.x == 0.0f) size.x = ButtonW(label);
     if (size.y == 0.0f) size.y = ControlH();
-    if (kind == ButtonKind::Secondary || kind == ButtonKind::Primary) {
-        const ImVec2 p = ImGui::GetCursorScreenPos();
-        RaisedShadow(ImGui::GetWindowDrawList(), p, ImVec2(p.x + size.x, p.y + size.y), ImGui::GetStyle().FrameRounding, 0.5f);
-    }
     int colors = 0;
     PushButtonColors(kind, colors);
     if (kind == ButtonKind::Primary) {
-        // The accent fill, with a slight run of tone. It is drawn here, under ImGui's (transparent) one;
+        // The accent fill, flat. It is drawn here, under ImGui's (transparent) one;
         // hover comes from the last frame, which is soon enough for a colour.
         const ImGuiID id = ImGui::GetID(label);
         const ImGuiContext& g = *ImGui::GetCurrentContext();
         const bool active = g.ActiveId == id, hovered = g.HoveredIdPreviousFrame == id;
         const ImVec4 c0 = active ? theme::AccentPressed() : hovered ? theme::AccentHover() : theme::AccentFill();
-        const ImVec4 c1 = active ? theme::AccentPressed() : hovered ? Mix(theme::Accent2(), kWhite, 0.10f) : theme::Accent2();
         const ImVec2 p = ImGui::GetCursorScreenPos();
-        GradientRect(ImGui::GetWindowDrawList(), p, ImVec2(p.x + size.x, p.y + size.y), ImGui::GetStyle().FrameRounding, Col(c0), Col(c1));
+        GradientRect(ImGui::GetWindowDrawList(), p, ImVec2(p.x + size.x, p.y + size.y), ImGui::GetStyle().FrameRounding, Col(c0), Col(c0));
+    }
+    if (kind != ButtonKind::Ghost) {
+        // A short shadow under the button, drawn first so the fill covers all but its lower edge.
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const float fr = ImGui::GetStyle().FrameRounding;
+        dl->AddRectFilled(ImVec2(p.x, p.y + S(2.0f)), ImVec2(p.x + size.x, p.y + size.y + S(2.0f)), Col(Alpha(kShadowDark, 0.10f)), fr);
+        dl->AddRectFilled(ImVec2(p.x, p.y + S(1.0f)), ImVec2(p.x + size.x, p.y + size.y + S(1.0f)), Col(Alpha(kShadowDark, 0.16f)), fr);
     }
     const bool bold = kind == ButtonKind::Primary || kind == ButtonKind::Soft;
     if (bold) ImGui::PushFont(theme::F().bodyBold);
@@ -797,7 +909,7 @@ bool Button(const char* label, ButtonKind kind, ImVec2 size)
 float ButtonIconW(const char* label)
 {
     const char* end = ImGui::FindRenderedTextEnd(label);
-    return std::round(Px(14) + Px(tok::kIconBox) + Px(8) + TextW(theme::F().bodyBold, label, end) + Px(16));
+    return SnapButtonW(Px(14) + Px(tok::kIconBox) + Px(8) + TextW(theme::F().bodyBold, label, end) + Px(16));
 }
 
 bool ButtonIcon(const char* id, Icon icon, const char* label, ButtonKind kind, ImVec2 size)
@@ -1133,6 +1245,7 @@ bool BeginDialog(const char* id, const char* title, float width)
                                                  ImGuiWindowFlags_NoSavedSettings);
     ImGui::PopStyleColor(2);
     ImGui::PopStyleVar(2);
+    if (open) PopupShadow();
     if (open && title && *title) {
         ImGui::PushFont(theme::F().heading);
         ImGui::TextUnformatted(title);

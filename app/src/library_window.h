@@ -18,6 +18,7 @@
 #include "core/catalog.h"
 #include "core/helper.h"
 #include "core/library.h"
+#include "core/covers.h"
 #include "core/plugin.h"
 #include "core/running.h"
 #include "imgui.h"
@@ -45,6 +46,8 @@ struct LibraryPlatform {
     // one is loaded in a process. Unset in the render harness, which never opens a process.
     std::function<PluginOps(std::function<std::string()> startGame)> pluginOps;
     std::function<bool(uint32_t pid, const std::filesystem::path& dll)> pluginLoaded;
+    // Fetches a file over https (game covers only). Unset in the render harness, which stays offline.
+    CoverFetcher::Download download;
 };
 
 struct LibraryOptions {
@@ -191,6 +194,9 @@ private:
     std::vector<RunningGame> running_;
     // In-game trainers.
     PluginLoader plugin_;
+    CoverFetcher covers_;
+    void resolveCovers();   // covers Paradox fetched earlier; asks for the missing ones
+    void pollCovers();
     PluginStep pluginStepSeen_ = PluginStep::Idle;   // for the message when a load ends
     std::string pluginSeenGame_;           // the last "is it loaded" answer: game, process, when
     uint32_t pluginSeenPid_ = 0;

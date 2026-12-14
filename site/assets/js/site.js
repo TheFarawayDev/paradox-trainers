@@ -1,7 +1,10 @@
 /* Paradox website: the live parts (latest release, game catalog, cover art). Release data comes
    from the GitHub releases API; the page shows only the files themselves, not the repository.
    Cover art comes from Steam's public image server and is never copied into this site.
-   Every page works without this script; it only fills in data. No dependencies, no tracking. */
+   It also runs the fades: blocks below the fold fade in as they scroll into view, and the header
+   turns solid once the page has scrolled.
+   Every page works without this script; it only fills in data and adds motion. Nothing is hidden
+   unless this script is running and can show it again. No dependencies, no tracking. */
 (function () {
   'use strict';
 
@@ -61,6 +64,110 @@
   }
 
   /* ---------- formatting ---------- */
+  /* ---------- motion ----------
+     Scroll reveal: a block that is below the fold when reveal() runs is hidden (class rv), then
+     fades in and rises once when it scrolls into view, 60ms after its neighbour. A block that is
+     already on screen is never hidden. With reduced motion, or without IntersectionObserver,
+     reveal() does nothing at all, so every block stays visible. */
+  var REDUCED = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  /* A browser that is driven by a tool or runs headless (a screenshot, a test) gets the finished
+     page at once, with no entrance and nothing hidden, so a capture never lands in the middle of
+     a fade. Such a browser reports navigator.webdriver or names itself Headless. */
+  if (navigator.webdriver || /Headless/.test(navigator.userAgent || '')) {
+    REDUCED = true;
+    document.documentElement.classList.add('still');
+  }
+  var REVEAL = ['.readout-rule', '.section-head', '.posters > .shot', '.gallery > .shot', '.pipeline > li', '.steps > li', '.note',
+    '.mp-copy', '.mp-art', '.cards.three', '.games-mini > li', '.faq > details', '.featured', '.toolbar', '.game-list > li',
+    '.detail-head', '.detail-cheats', '.detail-side > *', '.timeline > .entry', '.split > .panel', '.side-stack > .panel',
+    '.section > .wrap > .panel', '.credits > .panel'].join(', ');
+  var REVEAL_MS = 450, STAGGER_MS = 60, STAGGER_MAX = 4;
+  var revealIO = null, revealPending = [];
+
+  /* Delay for the next block of a group: 0, 60, 120ms and so on, the same from the fifth on. */
+  function staggerer() {
+    var parents = [], counts = [];
+    return function (el) {
+      var i = parents.indexOf(el.parentNode);
+      if (i === -1) { i = parents.push(el.parentNode) - 1; counts[i] = 0; }
+      return Math.min(counts[i]++, STAGGER_MAX) * STAGGER_MS;
+    };
+  }
+  function unstyle(el, prop) {
+    el.style[prop] = '';
+    if (!el.getAttribute('style')) el.removeAttribute('style');
+  }
+  function revealDone(el) {
+    el.classList.remove('rv'); el.classList.remove('rv-in');
+    unstyle(el, 'transitionDelay');
+  }
+  /* delay < 0 shows the block at once, with no fade */
+  function revealNow(el, delay) {
+    var i = revealPending.indexOf(el);
+    if (i === -1) return;
+    revealPending.splice(i, 1);
+    revealIO.unobserve(el);
+    if (delay < 0) { revealDone(el); return; }
+    el.style.transitionDelay = delay + 'ms';
+    el.classList.add('rv-in');
+    window.setTimeout(function () { revealDone(el); }, delay + REVEAL_MS + 100);
+  }
+  function onReveal(entries) {
+    var delay = staggerer(), any = false;
+    entries.forEach(function (e) {
+      if (!e.isIntersecting) return;
+      any = true;
+      revealNow(e.target, delay(e.target));
+    });
+    /* after a jump (an anchor link, the End key) the blocks that were skipped are shown at once */
+    if (any) revealPending.slice().forEach(function (el) { if (el.getBoundingClientRect().bottom < 0) revealNow(el, -1); });
+  }
+  /* A block that site.js adds to a part of the page that is on screen: a CSS animation that ends
+     on the block's normal style. */
+  function enter(el, delay) {
+    if (REDUCED) return;
+    el.style.animationDelay = delay + 'ms';
+    el.classList.add('enter');
+    window.setTimeout(function () { el.classList.remove('enter'); unstyle(el, 'animationDelay'); }, delay + REVEAL_MS + 100);
+  }
+  function enterChildren(box) {
+    var delay = staggerer();
+    Array.prototype.forEach.call(box.children, function (c) { enter(c, delay(c)); });
+  }
+  /* added: the blocks were just written by this script, so the ones on screen fade in too */
+  function reveal(root, added) {
+    if (REDUCED || !('IntersectionObserver' in window)) return;
+    if (!revealIO) revealIO = new IntersectionObserver(onReveal, { rootMargin: '0px 0px -32px 0px' });
+    /* forget blocks that have been replaced since */
+    revealPending = revealPending.filter(function (el) {
+      if (document.documentElement.contains(el)) return true;
+      revealIO.unobserve(el); return false;
+    });
+    var vh = window.innerHeight || document.documentElement.clientHeight;
+    var delay = staggerer();
+    Array.prototype.forEach.call(root.querySelectorAll(REVEAL), function (el) {
+      if (el.classList.contains('rv') || (el.parentElement && el.parentElement.closest(REVEAL))) return;
+      var r = el.getBoundingClientRect();
+      if (r.top >= vh) { el.classList.add('rv'); revealPending.push(el); revealIO.observe(el); }
+      else if (added && r.width && r.bottom > 0) enter(el, delay(el));
+    });
+  }
+  /* The header is clear at the very top of the page and solid after a few pixels of scrolling. */
+  function initHeader() {
+    var header = document.querySelector('.site-header');
+    if (!header) return;
+    var atTop = null;
+    function update() {
+      var t = (window.pageYOffset || document.documentElement.scrollTop || 0) < 8;
+      if (t !== atTop) { atTop = t; header.classList.toggle('at-top', t); }
+    }
+    header.style.transition = 'none'; /* no fade for the first state */
+    update();
+    void header.offsetWidth;
+    unstyle(header, 'transition');
+    window.addEventListener('scroll', update, { passive: true });
+  }
+
   function fmtDate(iso) {
     if (!iso) return '';
     var m = /^(\d{4}-\d{2}-\d{2})/.exec(String(iso));
@@ -286,7 +393,8 @@
       var latest = pickLatest(res.data);
       if (!latest) renderNoRelease(panel);
       else renderRelease(panel, res.data, latest, res);
-    }).catch(function (err) { renderError(panel, err); });
+      enterChildren(panel);
+    }).catch(function (err) { renderError(panel, err); enterChildren(panel); });
   }
 
   /* ---------- games: catalog ---------- */
@@ -385,7 +493,7 @@
     (kids || []).forEach(function (c) { if (c) el.appendChild(c); });
     return el;
   }
-  var C = { navy: '#22242D', lift: '#292B36', top: '#30323F', accent: '#82B4FF', hover: '#E6EEFF', text: '#F6F6FB', muted: '#BDBFD0', border: '#545667' };
+  var C = { navy: '#30333D', lift: '#363944', accent: '#9AC2FF', hover: '#E6EEFF', text: '#F8F8FB', muted: '#CDCFDA', border: '#636676' };
   function f1(n) { return Math.round(n * 10) / 10; }
   function hexPath(cx, cy, r) {
     var d = '';
@@ -462,16 +570,13 @@
   var MOTIF_NAMES = ['ridges', 'orbits', 'hexes', 'radar', 'bars', 'waves'];
   function coverArt(game) {
     if (COVERS[game.id]) return h('img', { class: 'cover-img', src: COVERS[game.id], alt: '', width: 240, height: 320, loading: 'lazy', decoding: 'async' });
-    var seed = hashStr(game.id), r = rng(seed), uid = 'c' + seed.toString(36);
+    var seed = hashStr(game.id), r = rng(seed);
     var m = seed ^ (seed >>> 16); m = Math.imul(m, 0x7feb352d) >>> 0; m ^= m >>> 15; m = Math.imul(m, 0x846ca68b) >>> 0; m ^= m >>> 16;
     var motif = MOTIF_NAMES[(m >>> 0) % MOTIF_NAMES.length];
-    var grad = sv('linearGradient', { id: uid + 'g', x1: 0, y1: 0, x2: 0, y2: 1 }, [
-      sv('stop', { offset: 0, 'stop-color': C.top }), sv('stop', { offset: 1, 'stop-color': C.navy })]);
     var g = sv('g');
     MOTIFS[motif](r, g);
     var svg = sv('svg', { class: 'cover-svg', viewBox: '0 0 240 320', 'aria-hidden': 'true', focusable: 'false', preserveAspectRatio: 'xMidYMid slice' }, [
-      sv('defs', null, [grad]),
-      sv('rect', { width: 240, height: 320, fill: 'url(#' + uid + 'g)' }),
+      sv('rect', { width: 240, height: 320, fill: C.navy }),
       g,
       sv('path', { d: 'M24 262H216M24 256v12M72 259v6M120 256v12M168 259v6M216 256v12', stroke: C.muted, 'stroke-opacity': 0.35 }),
       sv('path', { d: 'M24 290H' + (90 + Math.floor(r() * 90)), stroke: C.accent, 'stroke-opacity': 0.6, 'stroke-width': 2, 'stroke-linecap': 'round' }),
@@ -753,6 +858,7 @@
           window.scrollTo(0, 0);
           var t = document.getElementById('detail-title');
           if (t) t.focus({ preventScroll: true });
+          reveal(detail, true);
         } else {
           detail.hidden = true; clear(detail); browse.hidden = false;
           if (featured) featured.hidden = false;
@@ -767,6 +873,7 @@
       }
       window.addEventListener('hashchange', function () { route(false); });
       route(true);
+      reveal(browse, true);
     }).catch(function (err) {
       clear(status);
       append(status, h('div', { class: 'panel' }, stateBlock('alert', 'Could not load the game list',
@@ -787,6 +894,7 @@
           h('span', { class: 'badge ' + st.cls }, st.label)))));
       });
       el.appendChild(h('li', { class: 'more' }, h('span', null, 'More games are on the way')));
+      reveal(el, true);
     }).catch(function () { /* keep the static list */ });
   }
 
@@ -826,6 +934,7 @@
           img.width = Number(small.getAttribute('width'));
           img.height = Number(small.getAttribute('height'));
         }
+        dlg.classList.toggle('tall', img.height > img.width);
         caption.textContent = cap ? cap.textContent : '';
         dlg.showModal();
       });
@@ -834,6 +943,7 @@
 
   /* ---------- start ---------- */
   function start() {
+    initHeader();
     var shots = document.querySelectorAll('.shot > a');
     if (shots.length) initViewer(shots);
     /* covers written into the page: the featured game and the home page list */
@@ -850,6 +960,8 @@
     if (mini) initGamesMini(mini);
     var authors = document.querySelector('[data-credits-authors]');
     if (authors) initCreditsAuthors(authors);
+    /* last, when the page has its final static layout */
+    reveal(document, false);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();

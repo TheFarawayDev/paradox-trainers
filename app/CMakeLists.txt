@@ -23,6 +23,7 @@ add_library(paradox_app_core STATIC
     src/core/library.cpp src/core/library.h
     src/core/running.cpp src/core/running.h
     src/core/plugin.cpp src/core/plugin.h
+    src/core/covers.cpp src/core/covers.h
     src/core/helper.cpp src/core/helper.h)
 target_include_directories(paradox_app_core PUBLIC "${PARADOX_APP_DIR}")
 target_compile_definitions(paradox_app_core PRIVATE ${PARADOX_DEFINES})
@@ -35,12 +36,13 @@ add_executable(Paradox WIN32
     src/library_window.cpp src/library_window.h
     src/splash.cpp src/splash.h
     src/kit/kit.h src/kit/theme.cpp src/kit/widgets.cpp
-    src/Paradox.manifest)
+    src/Paradox.manifest
+    res/paradox.rc)
 set_target_properties(Paradox PROPERTIES OUTPUT_NAME "Paradox")
 target_compile_definitions(Paradox PRIVATE ${PARADOX_DEFINES} PARADOX_APP_VERSION="${PROJECT_VERSION}")
 target_compile_options(Paradox PRIVATE ${PARADOX_CXX_FLAGS} /WX)
 target_link_libraries(Paradox PRIVATE paradox_app_core paradox_imgui
-    d3d11 dxgi d3dcompiler dwmapi windowscodecs uuid ole32 shell32 user32 gdi32)
+    d3d11 dxgi d3dcompiler dwmapi windowscodecs uuid ole32 shell32 user32 gdi32 winhttp)
 
 # The library reads <exe dir>\games\catalog.json and the cheat files it points to: copy the
 # games/ tree (catalog, trainer.json, sigs.ini) next to Paradox.exe after every build.
