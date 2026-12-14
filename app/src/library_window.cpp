@@ -593,7 +593,9 @@ void LibraryWindow::drawPageHead(const w::Shell& sh, float h)
     dl->AddLine(ImVec2(a.x, a.y + h - 0.5f), ImVec2(a.x + width, a.y + h - 0.5f), w::Col(w::Alpha(kWhite, 0.07f)));
     const float pagePad = width >= w::Px(900) ? w::Px(32) : w::Px(24);
     const float bw = w::ButtonIconW("Back to library");
-    ImGui::SetCursorScreenPos(ImVec2(a.x + pagePad, a.y + std::round((h - w::ControlH()) * 0.5f)));
+    // On the page content's right edge, which moves in when the page has a scrollbar.
+    const float right = pageRight_ > a.x + bw ? std::min(pageRight_, a.x + width - pagePad) : a.x + width - pagePad;
+    ImGui::SetCursorScreenPos(ImVec2(std::round(right - bw), a.y + std::round((h - w::ControlH()) * 0.5f)));
     if (w::ButtonIcon("##back", w::Icon::ChevronLeft, "Back to library", w::ButtonKind::Secondary, ImVec2(bw, 0))) page_ = Page::Library;
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal) && trainer_.hasFile())
         w::Tooltip("The trainer keeps running while you browse; the sidebar shows it and brings you back. Esc also goes back.");

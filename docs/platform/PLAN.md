@@ -299,7 +299,7 @@ Trainers write to other processes' memory, so antivirus products often flag them
    the window is two panels floating on a navy backdrop with a gap between them, the sidebar
    (brand, pages, and at its foot the one thing that is running: the open trainer or the running
    game, then the credit) and the page (`ShellFor`, `ShellPanel`; `ShellCorners` rounds the page
-   off after it is drawn); the game page has a strip along its top with Back to library; a cheat
+   off after it is drawn); the game page has a strip along its top with Back to library at its right end; a cheat
    file opened on its own is one such panel; headings are heavy (Segoe UI Black for page and game
    titles, Bold for card titles and the brand, with Semibold as the fallback);
    the side cards are fact rows with hairlines (`InfoRow`) and a hotkey quick-reference list, and
