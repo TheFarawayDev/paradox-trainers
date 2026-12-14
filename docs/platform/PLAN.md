@@ -296,8 +296,12 @@ Trainers write to other processes' memory, so antivirus products often flag them
    scrolling pages fade at the edge they run under; the game page header is a title row and a row
    of equal status tiles as tall as the buttons, with no process name, process id or dates (the
    page is for people who want the cheats; those facts are in the side card and in tooltips);
-   Back to library sits at the right end of the title bar, on the page content's right edge;
-   the bottom bar shows one thing, the open trainer or the running game (`FooterStatus`);
+   the window is two panels floating on a navy backdrop with a gap between them, the sidebar
+   (brand, pages, and at its foot the one thing that is running: the open trainer or the running
+   game, then the credit) and the page (`ShellFor`, `ShellPanel`; `ShellCorners` rounds the page
+   off after it is drawn); the game page has a strip along its top with Back to library; a cheat
+   file opened on its own is one such panel; headings are heavy (Segoe UI Black for page and game
+   titles, Bold for card titles and the brand, with Semibold as the fallback);
    the side cards are fact rows with hairlines (`InfoRow`) and a hotkey quick-reference list, and
    the Cheat file card and technical tooltips show only for a cheat file opened on its own or in
    developer mode (`HeroChrome::plain`); Settings leads with General, Appearance and Window and

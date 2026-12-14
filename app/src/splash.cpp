@@ -21,7 +21,7 @@ constexpr double kPanelIn = 0.20, kPanelLen = 0.85; // the panel stands up from 
 constexpr double kTraceIn = 0.70, kTraceLen = 0.95;
 constexpr double kFreezeAt = 0.62;                 // share of the trace width where it goes flat
 constexpr double kStepsIn = 1.35, kStepGap = 0.2, kStepLen = 0.38;   // the checklist, one line after another
-constexpr double kFadeIn = 2.45, kFadeLen = 0.65;  // the way out: the brand moves to the title bar
+constexpr double kFadeIn = 2.45, kFadeLen = 0.65;  // the way out: the brand moves to the sidebar
 // On the way out the panel and the list go first (they fly at the viewer), over a backdrop that is
 // still solid; the backdrop then clears to show the app. The two never show through each other.
 constexpr float kContentOut = 0.40f;   // share of the way out by which the panel and list are gone
@@ -327,6 +327,12 @@ bool Splash::draw(double now, const std::vector<std::string>& steps)
     return true;
 }
 
+bool Splash::showsBrand(double now) const
+{
+    if (start_ < 0) return false;
+    return now - start_ < kFadeIn + kFadeLen && !(skipAt_ >= 0 && now - skipAt_ >= kSkipFade);
+}
+
 void Splash::drawAt(double t, const std::vector<std::string>& steps) { render(t, Phase(t, kFadeIn, kFadeLen), steps); }
 
 void Splash::render(double t, double fade, const std::vector<std::string>& steps)
@@ -352,7 +358,7 @@ void Splash::render(double t, double fade, const std::vector<std::string>& steps
 
     // ---- the camera. It flies in from behind and to one side, keeps swinging slowly round the
     // stage while the work is shown, and is square on again by the time the panel has gone, so
-    // the brand lands in the title bar exactly.
+    // the brand lands in the sidebar exactly.
     const double freezeT = kTraceIn + kTraceLen * (1.0 - std::cbrt(1.0 - kFreezeAt));
     const float camK = layer;
     const float settle = Ease(t / 1.3);
@@ -392,7 +398,7 @@ void Splash::render(double t, double fade, const std::vector<std::string>& steps
     const float exitZ = -eye * 0.5f * zoom * zoom;
 
     // ---- brand row. The mark flies in turning, its two lines drawing themselves; the name's
-    // letters stand up one after another. On the way out the row travels to where the title bar
+    // letters stand up one after another. On the way out the row travels to where the sidebar
     // shows it (the mark turning over once on the way), so the app's own brand is exactly under it
     // when the layer is gone.
     ImFont* df = th::F().display;
@@ -406,15 +412,12 @@ void Splash::render(double t, double fade, const std::vector<std::string>& steps
         // In the middle of the window ...
         const ImVec2 p0(std::round(cx - rowW * 0.5f), std::round(cy - blockH * 0.5f));
         const ImVec2 n0(p0.x + mark + w::Px(16), std::round(p0.y + (mark - dpx) * 0.5f));
-        // ... and in the title bar (the same numbers as the windows' drawTitleBar).
-        const float barH = w::Px(56), barMark = w::Px(28);
-        const ImVec2 p1(o.x + w::Px(16), o.y + std::round((barH - barMark) * 0.5f));
-        const ImVec2 n1(p1.x + barMark + w::Px(12), std::floor(o.y + (barH - bpx) * 0.5f));
-        if (e > 0.0f) {
-            // Cover the title bar's own brand while this one is on its way there.
-            const ImVec4 bar = w::Mix(th::Bg(), th::BgLift(), 0.92f);
-            dl->AddRectFilled(ImVec2(o.x + w::Px(4), o.y + w::Px(4)), ImVec2(n1.x + w::TextW(bf, "Paradox") + w::Px(12), o.y + barH - w::Px(4)), C(bar, 1.0f));
-        }
+        // ... and at the top of the sidebar, where the window shows it (it leaves its own out until
+        // this one has landed). A narrow window's sidebar has the mark alone.
+        const w::Shell shell = w::ShellFor(o, sz);
+        const float barMark = shell.markSize;
+        const ImVec2 p1 = shell.markPos, n1 = shell.namePos;
+        const float nameOut = shell.wide ? 1.0f : 1.0f - e;
         const ImVec2 p(p0.x + (p1.x - p0.x) * e, p0.y + (p1.y - p0.y) * e), np(n0.x + (n1.x - n0.x) * e, n0.y + (n1.y - n0.y) * e);
         const float size = mark + (barMark - mark) * e;
         {
@@ -456,11 +459,11 @@ void Splash::render(double t, double fade, const std::vector<std::string>& steps
                 x += cw;
             }
         } else {
-            // Shrinking to the title bar's size, the display face giving way to the bar's own.
+            // Shrinking to the sidebar's size, the display face giving way to the brand's own.
             const float px = dpx + (bpx - dpx) * e;
             const int v0 = dl->VtxBuffer.Size;
-            dl->AddText(df, px, np, C(th::Text(), 1.0f - e), "Paradox");
-            dl->AddText(bf, px, np, C(th::Text(), e), "Paradox");
+            dl->AddText(df, px, np, C(th::Text(), (1.0f - e) * nameOut), "Paradox");
+            dl->AddText(bf, px, np, C(th::Text(), e * nameOut), "Paradox");
             Warp(dl, v0, sc, flat);
         }
     }

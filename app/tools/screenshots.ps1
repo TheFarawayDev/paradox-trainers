@@ -189,7 +189,7 @@ try {
     Shot 'library-1280x800-scale150' (@('--size', '1280x800', '--scale', '1.5', '--delay', '0') + $LibArgs) $LibSettings
     Shot 'library-dev-search' (@('--size', '1280x800', '--delay', '0', '--dev', '--search', 'a') + $LibArgs) $LibSettings
     Shot 'library-search-none' (@('--size', '800x560', '--delay', '0', '--search', 'zzz') + $LibArgs) $LibSettings
-    Shot 'library-hover-badge' (@('--size', '1280x800', '--delay', '0', '--mouse', '320,736') + $LibArgs) $LibSettings
+    Shot 'library-hover-badge' (@('--size', '1280x800', '--delay', '0', '--mouse', '332,692') + $LibArgs) $LibSettings
     Shot 'legacy-1280x800' (@('--size', '1280x800', '--delay', '0', '--page', 'game:supremeruler2030') + $LibArgs) $LibSettings
     Shot 'legacy-800x560' (@('--size', '800x560', '--delay', '0', '--page', 'game:supremeruler2030') + $LibArgs) $LibSettings
     Shot 'manual-no-trainer-1280x800' (@('--size', '1280x800', '--delay', '0', '--page', 'game:manual-coppervalley') + $LibArgs) $LibSettings
@@ -284,9 +284,9 @@ try {
     Shot 'badfile-800x560' @('--size', '800x560', (& $q (Join-Path $Root 'app\tests\data\bad\trainer.json')))
 
     # Tooltips (mouse positions are logical px in the 1280x800 layout).
-    Shot 'sigfail-hover-unavailable' @('--size', '1280x800', '--pid', $tpid, '--mouse', '70,513', (& $q $sigfail))
-    Shot 'sigfail-hover-signatures' @('--size', '1280x800', '--pid', $tpid, '--mouse', '780,156', (& $q $sigfail))
-    Shot 'attached-hover-hotkey' (@('--size', '1280x800', '--mouse', '875,345') + $attachedArgs)
+    Shot 'sigfail-hover-unavailable' @('--size', '1280x800', '--pid', $tpid, '--mouse', '82,529', (& $q $sigfail))
+    Shot 'sigfail-hover-signatures' @('--size', '1280x800', '--pid', $tpid, '--mouse', '780,172', (& $q $sigfail))
+    Shot 'attached-hover-hotkey' (@('--size', '1280x800', '--mouse', '864,353') + $attachedArgs)
 
     # The hotkey editor end to end: a captured key goes to the engine and into the per-game ini;
     # a key that another cheat uses is refused with a message on the row.

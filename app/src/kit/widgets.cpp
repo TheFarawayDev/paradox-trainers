@@ -192,7 +192,7 @@ float StatusTiles(ImVec2 pos, float width, const std::vector<StatusTile>& tiles,
 
 void FooterBar(ImDrawList* dl, ImVec2 a, ImVec2 b)
 {
-    dl->AddRectFilled(a, b, Col(Alpha(theme::BgLift(), 0.92f)));
+    // A strip along the bottom of a panel: the panel's own fill, with a hairline above.
     dl->AddLine(ImVec2(a.x, a.y + 0.5f), ImVec2(b.x, a.y + 0.5f), Col(Alpha(kWhite, 0.07f)));
 }
 
@@ -245,6 +245,12 @@ float DrawCredit(ImDrawList* dl, ImFont* f, float px, ImVec2 rightTop)
     dl->AddText(f, px, ImVec2(rightTop.x - vw, rightTop.y), Col(theme::TextDim()), version);
     dl->AddText(f, px, ImVec2(rightTop.x - vw - gap - cw, rightTop.y), Col(theme::TextMuted()), kAppCredit);
     return std::ceil(vw + gap + cw);
+}
+
+float CreditW(ImFont* f, float px)
+{
+    f = FontOr(f);
+    return std::ceil(f->CalcTextSizeA(px, FLT_MAX, 0.0f, "v" PARADOX_APP_VERSION).x + Px(10) + f->CalcTextSizeA(px, FLT_MAX, 0.0f, kAppCredit).x);
 }
 
 std::string EndEllipsis(ImFont* f, const char* text, float maxW, bool* clipped)
@@ -416,7 +422,7 @@ void GlassSheen(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius)
 
 void GlassBar(ImDrawList* dl, ImVec2 a, ImVec2 b)
 {
-    dl->AddRectFilled(a, b, Col(Alpha(theme::BgLift(), 0.92f)));
+    // A strip along the top of a panel: the panel's own fill, with a hairline below.
     dl->AddLine(ImVec2(a.x, b.y - 0.5f), ImVec2(b.x, b.y - 0.5f), Col(Alpha(kWhite, 0.07f)));
 }
 
@@ -460,6 +466,115 @@ void Backdrop(ImDrawList* dl, ImVec2 a, ImVec2 b, float strength)
         RadialGlow(dl, c, r, Col(Alpha(l.col, l.alpha * strength)), Col(Alpha(l.col, 0.0f)), 48);
     }
     dl->PopClipRect();
+}
+
+// ---------------------------------------------------------------- the window's shell
+namespace {
+ImVec2 g_shellBackA, g_shellBackB;   // where ShellBackdrop was last drawn (for ShellCorners)
+
+// What shows between and around the panels: the lit backdrop under a wash of navy, bluer and a
+// step brighter than the panels' near-black, so they stand off it.
+void PaintShellBackdrop(ImDrawList* dl, ImVec2 a, ImVec2 b)
+{
+    Backdrop(dl, a, b, 2.0f);
+    const ImVec4 navy(0x16 / 255.0f, 0x30 / 255.0f, 0x5A / 255.0f, 1.0f);
+    dl->AddRectFilledMultiColor(a, b, Col(Alpha(navy, 0.50f)), Col(Alpha(navy, 0.50f)), Col(Alpha(navy, 0.30f)), Col(Alpha(navy, 0.30f)));
+}
+}
+
+Shell ShellFor(ImVec2 pos, ImVec2 size, bool sidebar)
+{
+    Shell s;
+    s.margin = Px(12);
+    s.gap = Px(12);
+    s.radius = Px(12);
+    s.brandH = Px(60);
+    s.markSize = Px(28);
+    const ImVec2 a(pos.x + s.margin, pos.y + s.margin), b(pos.x + size.x - s.margin, pos.y + size.y - s.margin);
+    s.wide = sidebar && size.x >= Px(1000);
+    const float sideW = !sidebar ? 0.0f : s.wide ? Px(220) : Px(60);
+    s.sideA = a;
+    s.sideB = ImVec2(a.x + sideW, b.y);
+    s.mainA = ImVec2(sidebar ? s.sideB.x + s.gap : a.x, a.y);
+    s.mainB = b;
+    const float rowY = a.y + std::round((s.brandH - s.markSize) * 0.5f);
+    if (!sidebar || s.wide) {
+        s.markPos = ImVec2(a.x + Px(18), rowY);
+    } else {
+        s.markPos = ImVec2(std::round(a.x + (sideW - s.markSize) * 0.5f), rowY);
+    }
+    s.namePos = ImVec2(s.markPos.x + s.markSize + Px(12), std::floor(a.y + (s.brandH - FontPx(theme::F().brand)) * 0.5f));
+    return s;
+}
+
+ImVec4 ShellFill() { return Alpha(theme::BgLift(), 0.97f); }
+
+void ShellBackdrop(ImDrawList* dl, ImVec2 a, ImVec2 b)
+{
+    g_shellBackA = a;
+    g_shellBackB = b;
+    PaintShellBackdrop(dl, a, b);
+}
+
+void ShellPanel(ImDrawList* dl, ImVec2 a, ImVec2 b)
+{
+    const float r = Px(12);
+    dl->AddRectFilled(a, b, Col(ShellFill()), r);
+    dl->AddRect(a, b, Col(Alpha(kWhite, 0.10f)), r);
+}
+
+void ShellCorners(const char* id, ImVec2 a, ImVec2 b)
+{
+    if (b.x - a.x < Px(40) || b.y - a.y < Px(40)) return;
+    ImGuiContext& g = *ImGui::GetCurrentContext();
+    ImGuiWindow* parent = g.CurrentWindow;
+    const ImGuiLastItemData keptItem = g.LastItemData;
+    const ImVec2 keptPos = parent->DC.CursorPos, keptMax = parent->DC.CursorMaxPos, keptPrev = parent->DC.CursorPosPrevLine;
+    const ImVec2 keptLine = parent->DC.CurrLineSize, keptPrevLine = parent->DC.PrevLineSize;
+    const bool keptSame = parent->DC.IsSameLine;
+
+    ImGui::SetCursorScreenPos(a);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 1.0f);
+    if (ImGui::BeginChild(id, ImVec2(b.x - a.x, b.y - a.y), ImGuiChildFlags_None,
+                          ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
+                              ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing)) {
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const float r = Px(12);
+        const float quarter = 1.5707963f;
+        struct Corner {
+            ImVec2 lo, hi;     // the square that holds the corner
+            ImVec2 c;          // the centre of its arc
+            float from;        // the angle the arc starts at
+        };
+        const Corner corners[4] = {
+            {a, ImVec2(a.x + r, a.y + r), ImVec2(a.x + r, a.y + r), quarter * 2.0f},
+            {ImVec2(b.x - r, a.y), ImVec2(b.x, a.y + r), ImVec2(b.x - r, a.y + r), quarter * 3.0f},
+            {ImVec2(b.x - r, b.y - r), b, ImVec2(b.x - r, b.y - r), 0.0f},
+            {ImVec2(a.x, b.y - r), ImVec2(a.x + r, b.y), ImVec2(a.x + r, b.y - r), quarter},
+        };
+        for (const Corner& k : corners) {
+            dl->PushClipRect(k.lo, k.hi, true);
+            // The backdrop as it is outside the panel, then the panel's own corner over it.
+            PaintShellBackdrop(dl, g_shellBackA, g_shellBackB);
+            dl->PathLineTo(k.c);
+            dl->PathArcTo(k.c, r, k.from, k.from + quarter, 12);
+            dl->PathFillConvex(Col(ShellFill()));
+            dl->PopClipRect();
+        }
+        // The hairline, over whatever ran under the edge.
+        dl->AddRect(a, b, Col(Alpha(kWhite, 0.10f)), r);
+    }
+    ImGui::EndChild();
+    ImGui::PopStyleVar(2);
+
+    parent->DC.CursorPos = keptPos;
+    parent->DC.CursorMaxPos = keptMax;
+    parent->DC.CursorPosPrevLine = keptPrev;
+    parent->DC.CurrLineSize = keptLine;
+    parent->DC.PrevLineSize = keptPrevLine;
+    parent->DC.IsSameLine = keptSame;
+    g.LastItemData = keptItem;
 }
 
 void GridSparks(ImDrawList* dl, ImVec2 a, ImVec2 b, float cell, ImVec2 glow)
@@ -730,11 +845,11 @@ void EndScrollChild()
                           ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
                               ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing)) {
         ImDrawList* dl = ImGui::GetWindowDrawList();
-        const ImU32 none = Col(Alpha(theme::Bg(), 0.0f));
+        const ImU32 none = Col(Alpha(theme::BgLift(), 0.0f));
         if (top > 0.0f)
-            GradientRect(dl, pos, ImVec2(pos.x + size.x, pos.y + fadeH), 0.0f, Col(Alpha(theme::Bg(), 0.90f * top)), none, true);
+            GradientRect(dl, pos, ImVec2(pos.x + size.x, pos.y + fadeH), 0.0f, Col(Alpha(theme::BgLift(), 0.90f * top)), none, true);
         if (bottom > 0.0f)
-            GradientRect(dl, ImVec2(pos.x, pos.y + size.y - fadeH), ImVec2(pos.x + size.x, pos.y + size.y), 0.0f, none, Col(Alpha(theme::Bg(), 0.90f * bottom)), true);
+            GradientRect(dl, ImVec2(pos.x, pos.y + size.y - fadeH), ImVec2(pos.x + size.x, pos.y + size.y), 0.0f, none, Col(Alpha(theme::BgLift(), 0.90f * bottom)), true);
     }
     ImGui::EndChild();
     ImGui::PopStyleVar();

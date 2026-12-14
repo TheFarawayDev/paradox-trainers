@@ -107,7 +107,8 @@ code { font-size: 13px; padding: 0 5px; background: var(--inset); border-radius:
 /* Key caps: the hotkey chips of the app, used only for hotkeys. */
 kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 24px; padding: 0 6px; vertical-align: middle;
   font: 500 12px/1 var(--mono); color: var(--text); background: var(--inset); border: var(--edge-ctl); border-radius: var(--rk); white-space: nowrap; }
-h1, h2, h3 { margin: 0; font-weight: 500; }
+h1, h2, h3 { margin: 0; font-weight: 700; }
+h1, h2 { font-weight: 900; }
 h1 { font-size: 36px; line-height: 44px; letter-spacing: -0.01em; }
 h2 { font-size: 28px; line-height: 36px; letter-spacing: -0.005em; }
 h3 { font-size: 16px; line-height: 24px; }
@@ -133,7 +134,7 @@ p { margin: 0; }
 .brand { display: inline-flex; align-items: center; gap: var(--s3); min-height: var(--tap); color: var(--text); flex: none; }
 .brand:hover { color: var(--text); text-decoration: none; }
 .brand-mark { width: 28px; height: 28px; flex: none; }
-.brand-name { font-size: 17px; line-height: 1; font-weight: 600; }
+.brand-name { font-size: 17px; line-height: 1; font-weight: 700; }
 .site-nav { display: flex; align-items: center; gap: var(--s1); margin-left: auto; }
 .site-nav a { height: var(--ctl); display: inline-flex; align-items: center; padding: 0 var(--s3); border-radius: var(--r); color: var(--muted); font-size: 14px; white-space: nowrap; transition: color var(--t) var(--ease), background-color var(--t) var(--ease); }
 .site-nav a:hover { color: var(--text); background-color: rgba(255, 255, 255, 0.05); text-decoration: none; }

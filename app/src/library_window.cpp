@@ -1,8 +1,10 @@
 // The library shell, laid out on the kit's 4 px grid (docs/platform/mockup, #library):
 //
-//   | title bar (glass): brand, Back to library, trainer pill                          |
-//   | sidebar (glass) | page: Library grid / game page / Updates / Settings              |
-//   | footer: status line                                                    version |
+//   two panels floating on the backdrop, a gap between them (w::ShellFor):
+//
+//   | sidebar: brand        |   | page: Library grid / game page / Updates / Settings   |
+//   |          pages        |   |       (the game page has a strip on top: Back)        |
+//   |          status, credit |   |                                                     |
 //
 // The sidebar collapses to icons below 1000 px so the game page keeps the trainer's row layout
 // at the minimum window size.
@@ -425,7 +427,7 @@ void LibraryWindow::drawBackdrop(ImDrawList* dl, const LibraryGame& g, ImVec2 a,
     // Veil behind the title: heavier on the left, gone at the bottom, where the backdrop takes over.
     const ImU32 none = w::Col(w::Alpha(th::Bg(), 0.0f));
     dl->AddRectFilledMultiColor(a, fb, w::Col(w::Alpha(th::Bg(), 0.50f)), w::Col(w::Alpha(th::Bg(), 0.10f)), none, none);
-    // The art fades out toward the title bar above and the sidebar on the left, so the game
+    // The art fades out toward the panel's top and left edges, so the game
     // panel grows out of the app's own surfaces instead of meeting them at a hard edge. Two
     // gradients each, a long faint one and a short strong one, for a soft falloff.
     {
@@ -434,8 +436,8 @@ void LibraryWindow::drawBackdrop(ImDrawList* dl, const LibraryGame& g, ImVec2 a,
         const float steps[2][2] = {{w::Px(160), 0.55f}, {w::Px(56), 0.88f}};
         for (const auto& st : steps) {
             const ImU32 edge = w::Col(w::Alpha(chrome, st[1]));
-            dl->AddRectFilledMultiColor(a, ImVec2(b.x, std::min(b.y, a.y + st[0])), edge, edge, clear, clear);   // under the title bar
-            dl->AddRectFilledMultiColor(a, ImVec2(std::min(b.x, a.x + st[0]), b.y), edge, clear, clear, edge);   // beside the sidebar
+            dl->AddRectFilledMultiColor(a, ImVec2(b.x, std::min(b.y, a.y + st[0])), edge, edge, clear, clear);   // at the top
+            dl->AddRectFilledMultiColor(a, ImVec2(std::min(b.x, a.x + st[0]), b.y), edge, clear, clear, edge);   // on the left
         }
     }
     w::PageGrid(dl, a, b, w::Px(32), ImVec2(b.x - w::Px(160), a.y));
@@ -488,21 +490,24 @@ void LibraryWindow::draw()
     handleShortcuts();
 
     const float W = vp->Size.x, H = vp->Size.y;
-    const float titleH = w::Px(56), footerH = w::Px(32);
-    const float sideW = W >= w::Px(1000) ? w::Px(232) : w::Px(64);
+    // Two panels float on the backdrop: the sidebar and the page.
+    const w::Shell sh = w::ShellFor(vp->Pos, vp->Size);
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    w::Backdrop(dl, vp->Pos, ImVec2(vp->Pos.x + W, vp->Pos.y + H));
+    w::ShellBackdrop(dl, vp->Pos, ImVec2(vp->Pos.x + W, vp->Pos.y + H));
+    w::ShellPanel(dl, sh.sideA, sh.sideB);
+    w::ShellPanel(dl, sh.mainA, sh.mainB);
+    // The game page has a strip along its top with the way back.
+    const float headH = page_ == Page::Game ? w::Px(52) : 0.0f;
+    const ImVec2 pageA(sh.mainA.x, sh.mainA.y + headH), pageB = sh.mainB;
 
     // The grid under every page (the game page draws it over its art), glowing from the top right,
     // with a few small lights running along its lines.
     {
-        const ImVec2 ga(vp->Pos.x + sideW, vp->Pos.y + titleH), gb(vp->Pos.x + W, vp->Pos.y + H - footerH);
-        const ImVec2 glow(vp->Pos.x + W - w::Px(160), vp->Pos.y + titleH);
-        w::PageGrid(dl, ga, gb, w::Px(32), glow);
-        w::GridSparks(dl, ga, gb, w::Px(32), glow);
+        const ImVec2 glow(pageB.x - w::Px(160), pageA.y);
+        w::PageGrid(dl, pageA, pageB, w::Px(32), glow);
+        w::GridSparks(dl, pageA, pageB, w::Px(32), glow);
     }
-    drawSidebar(0, titleH, sideW, H - titleH - footerH);
-    const float mainW = W - sideW, mainH = std::max(1.0f, H - titleH - footerH);
+    drawSidebar(sh);
     // A short fade and rise when the page changes (not in the render harness, which shoots the
     // first frames).
     if (page_ != shownPage_ || pageShownAt_ < 0) {
@@ -512,8 +517,10 @@ void LibraryWindow::draw()
     float enter = 1.0f;
     if (!opt_.harness) enter = std::clamp(static_cast<float>(ImGui::GetTime() - pageShownAt_) / 0.22f, 0.0f, 1.0f);
     const float eased = 1.0f - (1.0f - enter) * (1.0f - enter) * (1.0f - enter);   // cubic out
+    const float rise = std::round((1.0f - eased) * w::Px(8));
+    const float mainW = pageB.x - pageA.x, mainH = std::max(1.0f, pageB.y - pageA.y - rise);
     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 0.15f + 0.85f * eased);
-    ImGui::SetCursorPos(ImVec2(sideW, titleH + std::round((1.0f - eased) * w::Px(8))));
+    ImGui::SetCursorScreenPos(ImVec2(pageA.x, pageA.y + rise));
     switch (page_) {
     case Page::Library: drawLibrary(mainW, mainH); break;
     case Page::Updates: drawUpdates(mainW, mainH); break;
@@ -523,12 +530,11 @@ void LibraryWindow::draw()
     case Page::Game: drawGamePage(mainW, mainH); break;
     }
     ImGui::PopStyleVar();
-    ImGui::SetCursorPos(ImVec2(0, 0));
-    drawTitleBar(W, titleH, sideW);
-    ImGui::SetCursorPos(ImVec2(0, H - footerH));
-    drawFooter(W, footerH);
+    if (headH > 0.0f) drawPageHead(sh, headH);
+    // Pages are cut to a plain rectangle; this rounds them off to the panel.
+    w::ShellCorners("##pagecorners", sh.mainA, sh.mainB);
 
-    // Toast, bottom right above the footer.
+    // Toast, in the page panel's bottom right corner.
     if (!toast_.empty() && ImGui::GetTime() < toastUntil_) {
         // It rises in and fades out (still in the render harness).
         const double now = ImGui::GetTime();
@@ -546,8 +552,8 @@ void LibraryWindow::draw()
         ImFont* sf = th::F().smallText;
         const float tw = std::min(w::TextW(sf, toast_.c_str()), W * 0.6f);
         const float th2 = w::Px(40);
-        const float rise = std::round((1.0f - inE) * w::Px(8));
-        const ImVec2 b(vp->Pos.x + W - w::Px(24), vp->Pos.y + H - footerH - w::Px(16) + rise);
+        const float toastRise = std::round((1.0f - inE) * w::Px(8));
+        const ImVec2 b(sh.mainB.x - w::Px(20), sh.mainB.y - w::Px(20) + toastRise);
         const ImVec2 a(b.x - tw - w::Px(32), b.y - th2);
         ImDrawList* fg = ImGui::GetForegroundDrawList();
         ImGui::PushStyleVar(ImGuiStyleVar_Alpha, inE * out);
@@ -577,46 +583,43 @@ void LibraryWindow::handleShortcuts()
     else if (page_ == Page::Library && search_[0] != 0) search_[0] = 0;
 }
 
-// ---------------------------------------------------------------- title bar
-void LibraryWindow::drawTitleBar(float width, float h, float sideW)
+// ---------------------------------------------------------------- page head
+// The strip along the top of the game page: the way back to the library.
+void LibraryWindow::drawPageHead(const w::Shell& sh, float h)
 {
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ImVec2 o = ImGui::GetWindowPos();
-    w::GlassBar(dl, o, ImVec2(o.x + width, o.y + h));
-    const float mark = w::Px(28);
-    const float x = o.x + w::Px(16);
-    w::BrandMarkAt(dl, ImVec2(x, o.y + std::round((h - mark) * 0.5f)), mark);
-    ImFont* bf = th::F().brand;
-    const float bpx = w::FontPx(bf);
-    const float ty = std::floor(o.y + (h - bpx) * 0.5f);
-    const bool wideSide = sideW > w::Px(100);
-    if (wideSide || width >= w::Px(700)) dl->AddText(bf, bpx, ImVec2(x + mark + w::Px(12), ty), w::Col(th::Text()), "Paradox");
-
-    // Back to library (game page): top right, its right edge on the page content's right edge,
-    // which the page reported when it drew (it moves with the page's scrollbar).
-    if (page_ == Page::Game) {
-        const float bw = w::ButtonIconW("Back to library");
-        const float pagePad = width - sideW >= w::Px(900) ? w::Px(32) : w::Px(24);
-        const float edge = pageRight_ > 0.0f ? pageRight_ : o.x + width - pagePad;
-        ImGui::SetCursorScreenPos(ImVec2(std::round(edge - bw), o.y + std::round((h - w::ControlH()) * 0.5f)));
-        if (w::ButtonIcon("##back", w::Icon::ChevronLeft, "Back to library", w::ButtonKind::Secondary, ImVec2(bw, 0))) page_ = Page::Library;
-        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal) && trainer_.hasFile())
-            w::Tooltip("The trainer keeps running while you browse; the bar at the bottom brings you back. Esc also goes back.");
-        else if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
-            w::Tooltip("Back to your games. Esc does the same.");
-    }
+    const ImVec2 a = sh.mainA;
+    const float width = sh.mainB.x - sh.mainA.x;
+    dl->AddLine(ImVec2(a.x, a.y + h - 0.5f), ImVec2(a.x + width, a.y + h - 0.5f), w::Col(w::Alpha(kWhite, 0.07f)));
+    const float pagePad = width >= w::Px(900) ? w::Px(32) : w::Px(24);
+    const float bw = w::ButtonIconW("Back to library");
+    ImGui::SetCursorScreenPos(ImVec2(a.x + pagePad, a.y + std::round((h - w::ControlH()) * 0.5f)));
+    if (w::ButtonIcon("##back", w::Icon::ChevronLeft, "Back to library", w::ButtonKind::Secondary, ImVec2(bw, 0))) page_ = Page::Library;
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal) && trainer_.hasFile())
+        w::Tooltip("The trainer keeps running while you browse; the sidebar shows it and brings you back. Esc also goes back.");
+    else if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+        w::Tooltip("Back to your games. Esc does the same.");
 }
 
 // ---------------------------------------------------------------- sidebar
-void LibraryWindow::drawSidebar(float x, float y, float sw, float sh)
+// A panel of its own: the brand, the pages, and at its foot what is running.
+void LibraryWindow::drawSidebar(const w::Shell& sh)
 {
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ImVec2 o = ImGui::GetWindowPos();
-    const ImVec2 a(o.x + x, o.y + y), b(o.x + x + sw, o.y + y + sh);
-    dl->AddRectFilled(a, b, w::Col(w::Alpha(th::BgDeep(), 0.45f)));
-    dl->AddLine(ImVec2(b.x - 0.5f, a.y), ImVec2(b.x - 0.5f, b.y), w::Col(w::Alpha(kWhite, 0.10f)));
-    const bool wide = sw > w::Px(100);
-    const float pad = wide ? w::Px(16) : w::Px(12);
+    const ImVec2 a = sh.sideA, b = sh.sideB;
+    const float sw = b.x - a.x;
+    const bool wide = sh.wide;
+    const float pad = wide ? w::Px(12) : w::Px(8);
+
+    // The brand. The startup animation lands its own exactly here and draws it until then.
+    if (!hideBrand_) {
+        w::BrandMarkAt(dl, sh.markPos, sh.markSize);
+        if (wide) {
+            ImFont* bf = th::F().brand;
+            dl->AddText(bf, w::FontPx(bf), sh.namePos, w::Col(th::Text()), "Paradox");
+        }
+    }
+
     struct Item {
         const char* label;
         w::Icon icon;
@@ -630,8 +633,9 @@ void LibraryWindow::drawSidebar(float x, float y, float sw, float sh)
         {"Settings", w::Icon::Gear, Page::Settings, "Settings folder, developer mode, detection"},
         {"Credits", w::Icon::Info, Page::Credits, "Who made Paradox, trainer authors and licenses"},
     };
-    float iy = a.y + pad;
+    float iy = a.y + sh.brandH + w::Px(4);
     const float itemH = w::Px(36);
+    const float icon = w::Px(16);
     for (const Item& it : items) {
         const bool on = page_ == it.page || (it.page == Page::Library && page_ == Page::Game);
         const ImVec2 ia(a.x + pad, iy), ib(b.x - pad, iy + itemH);
@@ -652,7 +656,6 @@ void LibraryWindow::drawSidebar(float x, float y, float sw, float sh)
             dl->AddRectFilled(ia, ib, w::Col(w::Alpha(kWhite, 0.08f)), w::Radius());
         }
         const ImVec4 ink = on || hov ? th::Text() : th::TextMuted();
-        const float icon = w::Px(16);
         const float icx = wide ? ia.x + w::Px(12) + icon * 0.5f : (ia.x + ib.x) * 0.5f;
         w::DrawIcon(dl, it.icon, ImVec2(std::round(icx), std::round(iy + itemH * 0.5f)), w::Col(on ? th::Accent() : ink), icon);
         if (wide) {
@@ -663,66 +666,124 @@ void LibraryWindow::drawSidebar(float x, float y, float sw, float sh)
         if (hov) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
         iy += itemH + w::Px(4);
     }
-    if (wide) {
-        // Foot: version and catalog.
-        ImFont* sf = th::F().smallText;
-        const float lineH = w::Px(18);
-        const bool dev = opt_.devArg || settings_.dev;
-        // Nothing here for most people: the catalog date is a developer detail. A catalog that
-        // did not load is shown to everyone.
-        const std::string l1 = catalog_.updated.empty() ? std::string("No catalog loaded") : dev ? "Catalog of " + catalog_.updated : std::string();
-        const std::string l2 = dev ? "Developer mode on" : "";
-        if (!l1.empty()) {
-            const float fy = b.y - pad - lineH * (dev ? 2.0f : 1.0f);
-            dl->AddLine(ImVec2(a.x + pad, fy - w::Px(12) + 0.5f), ImVec2(b.x - pad, fy - w::Px(12) + 0.5f), w::Col(th::Border()));
-            w::DrawTextFit(dl, sf, ImVec2(a.x + pad, fy), th::TextMuted(), l1.c_str(), sw - pad * 2);
-            w::DrawTextFit(dl, sf, ImVec2(a.x + pad, fy + lineH), th::TextDim(), l2.c_str(), sw - pad * 2);
-        }
-    }
-}
 
-// ---------------------------------------------------------------- footer
-void LibraryWindow::drawFooter(float width, float height)
-{
-    if (page_ == Page::Game && trainer_.hasFile() && gameId_ == trainerGameId_) {
-        trainer_.drawStatusBar(width, height);
-        return;
-    }
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ImVec2 o = ImGui::GetCursorScreenPos();
-    w::FooterBar(dl, o, ImVec2(o.x + width, o.y + height));
-    ImFont* sf = th::F().smallText;
-    const float spx = SmallPx();
-    const float vw = w::DrawCredit(dl, sf, spx, ImVec2(o.x + width - w::Px(16), std::floor(o.y + (height - spx) * 0.5f)));
-    const float maxW = width - w::Px(16) - vw - w::Px(24);
-
-    // One thing only: the trainer that is open, else a game that is running. Click to go to it.
+    // ---- the foot: one thing only, the trainer that is open, else a game that is running.
+    // Click to go to it.
     const RunningGame* run = nullptr;
     for (const RunningGame& r : running_)
         if (!run || (r.hasTrainer && !run->hasTrainer)) run = &r;
-    bool hov = false;
-    if (!catalogError_.empty()) {
-        w::FooterStatus("##status", o, height, maxW, th::Bad(), "Catalog not loaded", catalogError_.c_str(), false, &hov);
-        if (hov) w::Tooltip(catalogError_.c_str());
+    TrainerWindow::StatusLine st;
+    st.dot = th::TextDim();
+    enum class Go : uint8_t { Nowhere, TrainerGame, RunningGame } go = Go::Nowhere;
+    if (page_ == Page::Game && trainer_.hasFile() && gameId_ == trainerGameId_) {
+        st = trainer_.statusLine();
+    } else if (!catalogError_.empty()) {
+        st.dot = th::Bad();
+        st.name = "Catalog not loaded";
+        st.detail = catalogError_;
+        st.tip = catalogError_;
     } else if (trainer_.hasFile()) {
-        const EngineStatus& st = trainer_.engineStatus();
-        const std::string name = trainer_.windowTitle().size() > 10 ? trainer_.windowTitle().substr(10) : std::string("Trainer");
-        const char* detail = st.state == EngineState::Attached ? "Trainer attached" : st.state == EngineState::Waiting ? "Waiting for the game" : "Trainer open";
-        const ImVec4 dot = st.state == EngineState::Attached ? th::Good() : st.state == EngineState::Waiting ? th::Warn() : th::TextDim();
-        if (w::FooterStatus("##status", o, height, maxW, dot, name.c_str(), detail, true, &hov)) {
+        const EngineStatus& es = trainer_.engineStatus();
+        st.name = trainer_.windowTitle().size() > 10 ? trainer_.windowTitle().substr(10) : std::string("Trainer");
+        st.detail = es.state == EngineState::Attached ? "Trainer attached" : es.state == EngineState::Waiting ? "Waiting for the game" : "Trainer open";
+        st.dot = es.state == EngineState::Attached ? th::Good() : es.state == EngineState::Waiting ? th::Warn() : th::TextDim();
+        st.tip = "Back to the game whose trainer is open.";
+        go = Go::TrainerGame;
+    } else if (run) {
+        st.dot = th::Good();
+        st.name = run->name;
+        st.detail = run->hasTrainer ? "Running, trainer ready" : "Running";
+        st.tip = run->hasTrainer ? "This game is running. Click to open its trainer." : "This game is running. Click to open its page.";
+        go = Go::RunningGame;
+    } else if (!detected_.problems.empty()) {
+        st.dot = th::Warn();
+        st.detail = detected_.problems.front();
+        st.tip = detected_.problems.front();
+    } else {
+        st.detail = "No game running";
+    }
+    const auto follow = [&] {
+        if (go == Go::TrainerGame) {
             if (!trainerGameId_.empty()) openGame(trainerGameId_);
             else page_ = Page::Game;
+        } else if (go == Go::RunningGame && run) {
+            openGame(run->gameId);
         }
-        if (hov) w::Tooltip("Back to the game whose trainer is open.");
-    } else if (run) {
-        if (w::FooterStatus("##status", o, height, maxW, th::Good(), run->name.c_str(), run->hasTrainer ? "Running, trainer ready" : "Running", true, &hov)) openGame(run->gameId);
-        if (hov) w::Tooltip(run->hasTrainer ? "This game is running. Click to open its trainer." : "This game is running. Click to open its page.");
-    } else if (!detected_.problems.empty()) {
-        w::FooterStatus("##status", o, height, maxW, th::Warn(), "", detected_.problems.front().c_str(), false, &hov);
-        if (hov) w::Tooltip(detected_.problems.front().c_str());
-    } else {
-        w::FooterStatus("##status", o, height, maxW, th::TextDim(), "", "No game running", false);
+    };
+
+    ImFont* sf = th::F().smallText;
+    const float spx = SmallPx();
+    if (!wide) {
+        // Icons only: the dot, with the rest in its tooltip.
+        const ImVec2 ia(a.x + pad, b.y - pad - itemH), ib(b.x - pad, b.y - pad);
+        ImGui::SetCursorScreenPos(ia);
+        const bool clicked = ImGui::InvisibleButton("##status", ImVec2(ib.x - ia.x, itemH));
+        const bool hov = ImGui::IsItemHovered();
+        if (hov && go != Go::Nowhere) {
+            dl->AddRectFilled(ia, ib, w::Col(w::Alpha(kWhite, 0.08f)), w::Radius());
+            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        }
+        w::StatusDot(dl, ImVec2(std::round((ia.x + ib.x) * 0.5f), std::round((ia.y + ib.y) * 0.5f)), st.dot);
+        if (hov) {
+            std::string tip = st.name;
+            if (!st.detail.empty()) tip += (tip.empty() ? "" : "\n") + st.detail;
+            if (go != Go::Nowhere && !st.tip.empty()) tip += "\n" + st.tip;
+            w::Tooltip(tip.c_str());
+        }
+        if (clicked) follow();
+        return;
     }
+
+    const float lineH = w::Px(18);
+    const float textX = a.x + pad + w::Px(12) + icon + w::Px(12);   // in line with the page names
+    const float textW = b.x - pad - w::Px(8) - textX;
+    float fy = b.y - pad - w::Px(4);
+    // The credit, last.
+    fy -= lineH;
+    w::DrawCredit(dl, sf, spx, ImVec2(a.x + pad + w::Px(12) + w::CreditW(sf, spx), fy));
+    fy -= w::Px(8);
+    // The status, above it.
+    const bool two = !st.name.empty() && !st.detail.empty();
+    const float rowH = two ? w::Px(48) : itemH;
+    fy -= rowH;
+    {
+        const ImVec2 ia(a.x + pad, fy), ib(b.x - pad, fy + rowH);
+        ImGui::SetCursorScreenPos(ia);
+        const bool clicked = ImGui::InvisibleButton("##status", ImVec2(ib.x - ia.x, rowH));
+        const bool hov = ImGui::IsItemHovered();
+        if (go != Go::Nowhere) {
+            // Something to go to: a quiet row that lifts a step under the pointer.
+            dl->AddRectFilled(ia, ib, w::Col(w::Alpha(kWhite, hov ? 0.10f : 0.05f)), w::Radius());
+            if (hov) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        }
+        const float first = two ? fy + w::Px(7) : std::floor(fy + (rowH - spx) * 0.5f);
+        w::StatusDot(dl, ImVec2(std::round(a.x + pad + w::Px(12) + icon * 0.5f), std::round(first + spx * 0.5f + w::Px(1))), st.dot);
+        bool cutName = false, cutDetail = false;
+        if (two) {
+            cutName = w::DrawTextFit(dl, th::F().smallText, ImVec2(textX, first), th::Text(), st.name.c_str(), textW);
+            cutDetail = w::DrawTextFit(dl, sf, ImVec2(textX, first + lineH), th::TextMuted(), st.detail.c_str(), textW);
+        } else {
+            const std::string& only = st.name.empty() ? st.detail : st.name;
+            cutDetail = w::DrawTextFit(dl, sf, ImVec2(textX, first), st.name.empty() ? th::TextMuted() : th::Text(), only.c_str(), textW);
+        }
+        if (hov) {
+            std::string tip = st.tip;
+            if (tip.empty() && (cutName || cutDetail)) tip = st.name + (two ? "\n" : "") + st.detail;
+            if (!tip.empty()) w::Tooltip(tip.c_str());
+        }
+        if (clicked) follow();
+    }
+    // Developer mode: the catalog's date. A catalog that did not load is shown to everyone.
+    const bool dev = opt_.devArg || settings_.dev;
+    const std::string l1 = catalog_.updated.empty() ? std::string("No catalog loaded") : dev ? "Catalog of " + catalog_.updated : std::string();
+    const std::string l2 = dev ? "Developer mode on" : "";
+    if (!l1.empty()) {
+        fy -= w::Px(8) + lineH * (dev ? 2.0f : 1.0f);
+        w::DrawTextFit(dl, sf, ImVec2(a.x + pad + w::Px(12), fy), th::TextMuted(), l1.c_str(), sw - pad * 2 - w::Px(20));
+        w::DrawTextFit(dl, sf, ImVec2(a.x + pad + w::Px(12), fy + lineH), th::TextDim(), l2.c_str(), sw - pad * 2 - w::Px(20));
+    }
+    fy -= w::Px(12);
+    dl->AddLine(ImVec2(a.x + pad, fy + 0.5f), ImVec2(b.x - pad, fy + 0.5f), w::Col(th::Border()));
 }
 
 // ---------------------------------------------------------------- shared page parts
@@ -1866,7 +1927,7 @@ void LibraryWindow::drawSettings(float mw, float mh)
     mark("Appearance");
     if (w::BeginCard("##appearance", ImVec2(cw, 0))) {
         w::CardHeader("Appearance", nullptr);
-        drawSettingToggle("##startanim", "Startup animation", "A two-second animation when Paradox opens. Click to skip it.",
+        drawSettingToggle("##startanim", "Startup animation", "A three-second animation when Paradox opens. Click to skip it.",
                           settings_.startupAnimation, false, [this] {
                               settings_.startupAnimation = !settings_.startupAnimation;
                               saveSettings();

@@ -87,6 +87,8 @@ public:
     bool startupAnimation() const { return settings_.startupAnimation; }
     bool backgroundAnimation() const { return settings_.backgroundAnimation; }
     std::vector<std::string> splashSteps() const;   // the startup animation's checklist
+    // The startup animation draws the brand itself until it has landed in the sidebar.
+    void hideBrand(bool on) { hideBrand_ = on; }
     const AppSettings& appSettings() const { return settings_; }
     // Work that must go on while the window is hidden in the notification area: running games
     // (auto-open) and the trainer's status (Remember cheats).
@@ -107,9 +109,8 @@ public:
 private:
     enum class Page : uint8_t { Library, Updates, Help, Settings, Credits, Game };
 
-    void drawTitleBar(float w, float h, float sideW);
-    void drawSidebar(float x, float y, float w, float h);
-    void drawFooter(float w, float h);
+    void drawSidebar(const ui::w::Shell& sh);
+    void drawPageHead(const ui::w::Shell& sh, float h);
     void drawLibrary(float w, float h);
     void drawCard(const LibraryGame& g, size_t index, ImVec2 pos, float w, float coverH, float metaH);
     void drawGamePage(float w, float h);
@@ -192,7 +193,8 @@ private:
     uint64_t processRevision_ = 0;
     bool runningKnown_ = false;            // the first list was matched (no "started" toasts for it)
     std::vector<RunningGame> running_;
-    float pageRight_ = 0.0f;   // screen x of the game page's content right edge (for the Back button)
+    float pageRight_ = 0.0f;   // screen x of the game page's content right edge
+    bool hideBrand_ = false;
     // In-game trainers.
     PluginLoader plugin_;
     CoverFetcher covers_;

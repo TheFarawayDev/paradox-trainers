@@ -17,6 +17,10 @@
 #include "imgui.h"
 #include "paradox/engine.h"
 
+namespace paradox::ui::w {
+struct Shell;
+}
+
 namespace paradox::app {
 
 // Smallest client area (logical px) the layout is designed for; main.cpp enforces it.
@@ -71,7 +75,13 @@ public:
     // this size at the cursor, plus the popups. The library draws the title bar and sidebar.
     void setChrome(HeroChrome chrome) { chrome_ = std::move(chrome); }
     void drawEmbedded(float width, float height);
-    void drawStatusBar(float width, float height) { drawFooter(width, height); }
+    // What a status line says about this trainer: a dot, the game, what Paradox is doing with it,
+    // and the longer text for a tooltip.
+    struct StatusLine {
+        ImVec4 dot;
+        std::string name, detail, tip;
+    };
+    StatusLine statusLine() const;
     // Screen x of the embedded page's content right edge, from the last drawEmbedded (0 before it).
     float contentRight() const { return contentRight_; }
     std::string takeHeroAction();          // id of a chrome action clicked ("" = none)
@@ -122,7 +132,7 @@ private:
     void poll(bool force);
     void drawBody(float width);
     void drawOverlays();
-    void drawTitleBar(float width);
+    void drawTitleBar(const ui::w::Shell& sh, float width);
     void drawEmpty(float width);
     void drawHero(float width);
     void drawBanner(float width);

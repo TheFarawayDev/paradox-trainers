@@ -8,7 +8,7 @@
 // same picture as the website's hero). The press knocks the panel back and sends a ring out over
 // the floor. Under it, what startup really did swings in as a short checklist (catalog, store scan,
 // games found). The camera keeps swinging slowly round all of it. On the way out the panel and the
-// list fly at the viewer and past, the brand travels to its place in the title bar and the
+// list fly at the viewer and past, the brand travels to its place at the top of the sidebar and the
 // backdrop clears to the library already drawn behind it. Any click or key skips it. One easing
 // curve (cubic out).
 //
@@ -35,6 +35,8 @@ public:
     // Harness: draw the moment 't' seconds in, without input handling or ending.
     void drawAt(double t, const std::vector<std::string>& steps);
     bool active() const { return start_ >= 0; }
+    // True while draw() at this time would still draw the brand (the window leaves its own out).
+    bool showsBrand(double now) const;
 
 private:
     void render(double t, double fade, const std::vector<std::string>& steps);

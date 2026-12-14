@@ -34,7 +34,7 @@ POSTERS = [
         "title": "Hotkeys on every cheat",
         "text": "Press a key in the game, or use the switch on its row. Keys are yours to change.",
         "shot": "poster-trainer-2x.png",
-        "zoom": 1.2, "x": 0, "y": 182,
+        "zoom": 1.24, "x": 12, "y": 198,
     },
     {
         "name": "poster-presets",
@@ -42,7 +42,7 @@ POSTERS = [
         "title": "Presets you save and apply",
         "text": "Name a set of switches once. One click turns it on and everything else off.",
         "shot": "poster-presets-2x.png",
-        "zoom": 1.8, "x": 128, "y": 308,
+        "zoom": 1.8, "x": 140, "y": 324,
     },
     {
         "name": "poster-checks",
@@ -50,7 +50,7 @@ POSTERS = [
         "title": "Checked before it writes",
         "text": "Paradox matches the trainer to your exact game version and finds every address first.",
         "shot": "poster-checks-2x.png",
-        "zoom": 1.45, "x": 70, "y": 100,
+        "zoom": 1.45, "x": 82, "y": 116,
     },
     {
         "name": "poster-library",
@@ -58,7 +58,7 @@ POSTERS = [
         "title": "Only the games you own",
         "text": "The library lists the games installed on your PC that have a trainer. Nothing else.",
         "shot": "poster-library-2x.png",
-        "zoom": 1.3, "x": 60, "y": 60,
+        "zoom": 1.36, "x": 84, "y": 12,
     },
 ]
 
@@ -73,10 +73,10 @@ html,body{margin:0;width:%(W)dpx;height:%(H)dpx;overflow:hidden;background:#0B0F
   linear-gradient(rgba(230,238,255,.03) 1px,transparent 1px),
   linear-gradient(90deg,rgba(230,238,255,.03) 1px,transparent 1px);
   background-size:36px 36px;-webkit-mask-image:radial-gradient(900px 700px at 100%% 0%%,#000,transparent 75%%)}
-.brand{position:absolute;left:60px;top:60px;display:flex;align-items:center;gap:16px;font-size:28px;font-weight:600}
+.brand{position:absolute;left:60px;top:60px;display:flex;align-items:center;gap:16px;font-size:28px;font-weight:700}
 .mark{width:48px;height:48px;display:block;filter:drop-shadow(0 3px 8px rgba(0,0,0,.35))}
 .off{position:absolute;left:60px;top:176px;font:22px/28px "Cascadia Mono",Consolas,monospace;color:#4DB0FF}
-h1{position:absolute;left:60px;top:216px;width:960px;margin:0;font-size:72px;line-height:80px;font-weight:600}
+h1{position:absolute;left:60px;top:216px;width:960px;margin:0;font-size:68px;line-height:80px;font-weight:900}
 p{position:absolute;left:60px;top:%(ptop)dpx;width:820px;margin:0;font-size:30px;line-height:42px;color:#A3AFBB}
 .frame{position:absolute;left:60px;top:%(ft)dpx;width:958px;height:%(fh)dpx;border-radius:8px 8px 0 0;
   border:1px solid rgba(255,255,255,.12);border-bottom:0;overflow:hidden;background:#10161D;
@@ -105,10 +105,10 @@ html,body{margin:0;width:1200px;height:630px;overflow:hidden;background:#0B0F14;
   radial-gradient(600px 460px at 0% 100%,rgba(77,176,255,.06),transparent 70%),
   linear-gradient(180deg,#0D1218,#090C11)}
 .l{position:absolute;left:72px;top:150px;width:470px}
-.brand{display:flex;align-items:center;gap:20px;font-size:44px;font-weight:600}
+.brand{display:flex;align-items:center;gap:20px;font-size:44px;font-weight:700}
 .mark{width:64px;height:64px;display:block;filter:drop-shadow(0 4px 10px rgba(0,0,0,.35))}
 .by{margin:8px 0 0 84px;font-size:20px;color:#77838F}
-h1{margin:44px 0 0;font-size:44px;line-height:54px;font-weight:600}
+h1{margin:44px 0 0;font-size:42px;line-height:54px;font-weight:900}
 h1 span{color:#4DB0FF}
 p{margin:24px 0 0;font-size:23px;line-height:34px;color:#A3AFBB}
 .shot{position:absolute;left:600px;top:96px;width:760px;border-radius:8px;border:1px solid rgba(255,255,255,.12);

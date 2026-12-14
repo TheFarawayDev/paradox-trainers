@@ -72,15 +72,19 @@ std::string Narrow(const std::wstring& w)
     return s;
 }
 
-ImFont* LoadFont(ImFontAtlas* atlas, const std::wstring& dir, const wchar_t* file, float px)
+// Loads the first of `file`, `fallback` that this PC has (the heavy weights are not on every
+// Windows install), else ImGui's built-in font.
+ImFont* LoadFont(ImFontAtlas* atlas, const std::wstring& dir, const wchar_t* file, float px, const wchar_t* fallback = nullptr)
 {
-    const std::wstring path = dir + file;
-    const DWORD attr = GetFileAttributesW(path.c_str());
-    if (attr != INVALID_FILE_ATTRIBUTES && !(attr & FILE_ATTRIBUTE_DIRECTORY)) {
+    for (const wchar_t* name : {file, fallback}) {
+        if (!name) continue;
+        const std::wstring path = dir + name;
+        const DWORD attr = GetFileAttributesW(path.c_str());
+        if (attr == INVALID_FILE_ATTRIBUTES || (attr & FILE_ATTRIBUTE_DIRECTORY)) continue;
         ImFontConfig fc;
         fc.OversampleH = 2;
         fc.OversampleV = 1;
-        std::snprintf(fc.Name, sizeof(fc.Name), "%s %.0fpx", Narrow(file).c_str(), static_cast<double>(px));
+        std::snprintf(fc.Name, sizeof(fc.Name), "%s %.0fpx", Narrow(name).c_str(), static_cast<double>(px));
         if (ImFont* f = atlas->AddFontFromFileTTF(Narrow(path).c_str(), px, &fc, kTextRanges)) return f;
     }
     ImFontConfig fc;
@@ -190,13 +194,14 @@ void Setup(float scale)
     g_fonts.body = LoadFont(atlas, dir, L"segoeui.ttf", px(15));
     g_fonts.bodyBold = LoadFont(atlas, dir, L"seguisb.ttf", px(15));
     g_fonts.smallText = LoadFont(atlas, dir, L"segoeui.ttf", px(13));
-    g_fonts.brand = LoadFont(atlas, dir, L"seguisb.ttf", px(16));
-    g_fonts.heading = LoadFont(atlas, dir, L"seguisb.ttf", px(18));
-    g_fonts.title = LoadFont(atlas, dir, L"seguisb.ttf", px(24));
+    // Headings are heavy: Bold for the small ones, Black for page and game titles.
+    g_fonts.brand = LoadFont(atlas, dir, L"segoeuib.ttf", px(16), L"seguisb.ttf");
+    g_fonts.heading = LoadFont(atlas, dir, L"segoeuib.ttf", px(18), L"seguisb.ttf");
+    g_fonts.title = LoadFont(atlas, dir, L"seguibl.ttf", px(24), L"segoeuib.ttf");
     g_fonts.mono = LoadFont(atlas, dir, L"consola.ttf", px(14));
     g_fonts.monoSmall = LoadFont(atlas, dir, L"consola.ttf", px(12));
-    g_fonts.display = LoadFont(atlas, dir, L"seguisb.ttf", px(40));
-    g_fonts.hero = LoadFont(atlas, dir, L"seguisb.ttf", px(32));
+    g_fonts.display = LoadFont(atlas, dir, L"seguibl.ttf", px(40), L"segoeuib.ttf");
+    g_fonts.hero = LoadFont(atlas, dir, L"seguibl.ttf", px(32), L"segoeuib.ttf");
     io.FontDefault = g_fonts.body;
     io.FontGlobalScale = 1.0f;
     ApplyStyle(k);

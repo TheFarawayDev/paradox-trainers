@@ -459,22 +459,27 @@ void TrainerWindow::draw()
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(w::GapSm(), 0.0f));
 
     const float W = vp->Size.x, H = vp->Size.y;
-    const float titleH = w::Px(56), footerH = w::Px(32);
-    // The same lit backdrop as the library, for a trainer opened on its own.
-    w::Backdrop(ImGui::GetWindowDrawList(), vp->Pos, ImVec2(vp->Pos.x + W, vp->Pos.y + H));
-    drawTitleBar(W);
+    // One panel floating on the backdrop (the library has two: its sidebar and this).
+    const w::Shell sh = w::ShellFor(vp->Pos, vp->Size, false);
+    const float titleH = sh.brandH, footerH = w::Px(32);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    w::ShellBackdrop(dl, vp->Pos, ImVec2(vp->Pos.x + W, vp->Pos.y + H));
+    w::ShellPanel(dl, sh.mainA, sh.mainB);
+    const float pw = sh.mainB.x - sh.mainA.x, ph = sh.mainB.y - sh.mainA.y;
+    drawTitleBar(sh, pw);
 
     const float padX = W >= w::Px(1000) ? w::Px(32) : w::Px(24);
-    ImGui::SetCursorPos(ImVec2(0, titleH));
+    ImGui::SetCursorScreenPos(ImVec2(sh.mainA.x, sh.mainA.y + titleH));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(padX, w::Px(24)));
-    ImGui::BeginChild("##main", ImVec2(W, std::max(1.0f, H - titleH - footerH)), ImGuiChildFlags_AlwaysUseWindowPadding, 0);
+    ImGui::BeginChild("##main", ImVec2(pw, std::max(1.0f, ph - titleH - footerH)), ImGuiChildFlags_AlwaysUseWindowPadding, 0);
     ImGui::PopStyleVar();
     drawBody(ImGui::GetContentRegionAvail().x);
     w::EndScrollChild();
 
-    ImGui::SetCursorPos(ImVec2(0, H - footerH));
-    drawFooter(W, footerH);
+    ImGui::SetCursorScreenPos(ImVec2(sh.mainA.x, sh.mainB.y - footerH));
+    drawFooter(pw, footerH);
     drawOverlays();
+    w::ShellCorners("##corners", sh.mainA, sh.mainB);
     ImGui::PopStyleVar();
     ImGui::End();
 }
@@ -543,25 +548,20 @@ void TrainerWindow::drawOverlays()
 }
 
 // ---------------------------------------------------------------- title strip
-void TrainerWindow::drawTitleBar(float width)
+void TrainerWindow::drawTitleBar(const w::Shell& sh, float width)
 {
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ImVec2 o = ImGui::GetWindowPos();
-    const float h = w::Px(56);
+    const ImVec2 o = sh.mainA;
+    const float h = sh.brandH;
     w::GlassBar(dl, o, ImVec2(o.x + width, o.y + h));
-    const float mark = w::Px(28);
-    const float x = o.x + w::Px(16);
-    w::BrandMarkAt(dl, ImVec2(x, o.y + std::round((h - mark) * 0.5f)), mark);
+    w::BrandMarkAt(dl, sh.markPos, sh.markSize);
     ImFont* bf = th::F().brand;
-    const float bpx = w::FontPx(bf);
-    const float ty = std::floor(o.y + (h - bpx) * 0.5f);
-    const float tx = x + mark + w::Px(12);
-    dl->AddText(bf, bpx, ImVec2(tx, ty), w::Col(th::Text()), "Paradox");
+    dl->AddText(bf, w::FontPx(bf), sh.namePos, w::Col(th::Text()), "Paradox");
 
     if (engine_) {
         const char* label = "Open cheat file";
         const float btnW = w::ButtonW(label);
-        ImGui::SetCursorPos(ImVec2(width - w::Px(16) - btnW, std::round((h - w::ControlH()) * 0.5f)));
+        ImGui::SetCursorScreenPos(ImVec2(o.x + width - w::Px(16) - btnW, o.y + std::round((h - w::ControlH()) * 0.5f)));
         if (w::Button(label, w::ButtonKind::Ghost)) openRequested_ = true;
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) w::Tooltip("Open another game's trainer.json. The current game is detached first.");
     }
@@ -1543,7 +1543,7 @@ void TrainerWindow::drawSideCards(float width)
     ImGui::SetCursorPosX(x0);
     if (w::BeginCard("##file", ImVec2(width, 0))) {
         w::CardHeader("Cheat file", u8(file_.filename()).c_str());
-        kv("Folder", u8(file_.parent_path().filename()), "The cheat file's folder. Hover the title bar's Open button to pick another file.");
+        kv("Folder", u8(file_.parent_path().filename()), "The cheat file's folder. Open cheat file, at the top, picks another file.");
         if (!cf.game.id.empty()) kv("Game id", cf.game.id);
         kv("Signatures", cf.signatures.empty() ? "-" : cf.signatures);
         kv("Values", std::to_string(cf.values.size()));
@@ -1562,6 +1562,43 @@ void TrainerWindow::drawSideCards(float width)
 }
 
 // ---------------------------------------------------------------- footer
+TrainerWindow::StatusLine TrainerWindow::statusLine() const
+{
+    StatusLine line;
+    line.dot = th::TextDim();
+    if (!engine_) {
+        line.detail = "No cheat file open";
+        return line;
+    }
+    // The game and what Paradox is doing with it; the full message and the last log line are in
+    // the tooltip.
+    const CheatFile& cf = engine_->file();
+    line.name = cf.game.name.empty() ? u8(file_.filename()) : cf.game.name;
+    switch (status_.state) {
+    case EngineState::Attached:
+        line.dot = status_.cheatsBlocked ? th::Bad() : th::Good();
+        line.detail = status_.cheatsBlocked ? "Online, cheats off" : "Attached";
+        break;
+    case EngineState::Waiting:
+        line.dot = th::Warn();
+        line.detail = "Waiting for the game";
+        break;
+    case EngineState::Refused:
+        line.dot = th::Bad();
+        line.detail = "Refused";
+        break;
+    case EngineState::BadFile:
+        line.dot = th::Bad();
+        line.detail = "Cheat file has errors";
+        break;
+    case EngineState::Detached: line.detail = "Detached"; break;
+    case EngineState::Stopped: line.detail = "Stopped"; break;
+    }
+    line.tip = status_.message;
+    if (!status_.log.empty() && !status_.log.back().empty()) line.tip += (line.tip.empty() ? "" : "\n") + status_.log.back();
+    return line;
+}
+
 void TrainerWindow::drawFooter(float width, float height)
 {
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -1571,43 +1608,10 @@ void TrainerWindow::drawFooter(float width, float height)
     const float spx = SmallPx();
     const float vw = w::DrawCredit(dl, sf, spx, ImVec2(o.x + width - w::Px(16), std::floor(o.y + (height - spx) * 0.5f)));
     const float maxW = width - w::Px(16) - vw - w::Px(24);
-    if (!engine_) {
-        w::FooterStatus("##status", o, height, maxW, th::TextDim(), "", "No cheat file open", false);
-        return;
-    }
-    // The game and what Paradox is doing with it; the full message and the last log line are in
-    // the tooltip.
-    const CheatFile& cf = engine_->file();
-    const std::string name = cf.game.name.empty() ? u8(file_.filename()) : cf.game.name;
-    ImVec4 dot = th::TextDim();
-    std::string detail;
-    switch (status_.state) {
-    case EngineState::Attached:
-        dot = status_.cheatsBlocked ? th::Bad() : th::Good();
-        detail = status_.cheatsBlocked ? "Online, cheats off" : "Attached";
-        break;
-    case EngineState::Waiting:
-        dot = th::Warn();
-        detail = "Waiting for the game";
-        break;
-    case EngineState::Refused:
-        dot = th::Bad();
-        detail = "Refused";
-        break;
-    case EngineState::BadFile:
-        dot = th::Bad();
-        detail = "Cheat file has errors";
-        break;
-    case EngineState::Detached: detail = "Detached"; break;
-    case EngineState::Stopped: detail = "Stopped"; break;
-    }
+    const StatusLine line = statusLine();
     bool hov = false;
-    w::FooterStatus("##status", o, height, maxW, dot, name.c_str(), detail.c_str(), false, &hov);
-    if (hov) {
-        std::string tip = status_.message;
-        if (!status_.log.empty() && !status_.log.back().empty()) tip += (tip.empty() ? "" : "\n") + status_.log.back();
-        if (!tip.empty()) w::Tooltip(tip.c_str());
-    }
+    w::FooterStatus("##status", o, height, maxW, line.dot, line.name.c_str(), line.detail.c_str(), false, &hov);
+    if (hov && !line.tip.empty()) w::Tooltip(line.tip.c_str());
 }
 
 // ---------------------------------------------------------------- popups

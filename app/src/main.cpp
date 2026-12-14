@@ -806,6 +806,7 @@ int RunWindow(const AppArgs& args, const std::filesystem::path& settings)
                 splash.start(ImGui::GetTime());
                 wantSplash = false;
             }
+            if (lib) lib->hideBrand(splash.showsBrand(ImGui::GetTime()));
             if (lib) lib->draw();
             else app.draw();
             if (splash.active() && lib) splash.draw(ImGui::GetTime(), lib->splashSteps());
@@ -907,6 +908,7 @@ int RunScreenshot(const AppArgs& args, const std::filesystem::path& settings)
             else io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
             ImGui_ImplDX11_NewFrame();
             ImGui::NewFrame();
+            if (lib) lib->hideBrand(args.splashAt >= 0 && args.splashAt < paradox::app::Splash::kLength);
             if (lib) lib->draw();
             else app.draw();
             if (args.splashAt >= 0 && lib) splash.drawAt(args.splashAt, lib->splashSteps());

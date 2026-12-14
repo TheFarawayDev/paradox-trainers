@@ -36,13 +36,13 @@ struct Fonts {
     ImFont* body = nullptr;       // Segoe UI 15px
     ImFont* bodyBold = nullptr;   // Segoe UI Semibold 15px
     ImFont* smallText = nullptr;     // Segoe UI 13px
-    ImFont* brand = nullptr;      // Segoe UI Semibold 16px
-    ImFont* heading = nullptr;    // Segoe UI Semibold 18px
-    ImFont* title = nullptr;      // Segoe UI Semibold 24px
+    ImFont* brand = nullptr;      // Segoe UI Bold 16px
+    ImFont* heading = nullptr;    // Segoe UI Bold 18px (card titles)
+    ImFont* title = nullptr;      // Segoe UI Black 24px (page titles)
     ImFont* mono = nullptr;       // Consolas 14px
     ImFont* monoSmall = nullptr;  // Consolas 12px
-    ImFont* display = nullptr;    // Segoe UI Semibold 40px (placeholder cover initials)
-    ImFont* hero = nullptr;       // Segoe UI Semibold 32px (game page title)
+    ImFont* display = nullptr;    // Segoe UI Black 40px (placeholder cover initials, startup)
+    ImFont* hero = nullptr;       // Segoe UI Black 32px (game page title)
 };
 // Loads the fonts from %WINDIR%\Fonts at 'scale' (DPI scale, 1 = 96 dpi) and applies the style.
 // May be called again when the DPI changes; the renderer must rebuild its font texture after it.
@@ -116,6 +116,7 @@ bool DrawTextFit(ImDrawList* dl, ImFont* f, ImVec2 pos, ImVec4 color, const char
 // The app credit for status bars, right-aligned so it ends at rightTop.x:
 // "Paradox by thefarawaydev   v0.1.0". Returns its width.
 float DrawCredit(ImDrawList* dl, ImFont* f, float px, ImVec2 rightTop);
+float CreditW(ImFont* f, float px);
 inline constexpr const char* kAppCredit = "Paradox by thefarawaydev";
 // Tooltip with wrapped text (ImGui::SetTooltip does not wrap).
 void Tooltip(const char* text);
@@ -171,6 +172,32 @@ bool FooterStatus(const char* id, ImVec2 o, float height, float maxW, ImVec4 dot
 // The window's backdrop, which the glass panels sit on: the base colour running from light (top)
 // to deep (bottom), and slow coloured lights drifting over it. 'strength' scales the lights.
 void Backdrop(ImDrawList* dl, ImVec2 a, ImVec2 b, float strength = 1.0f);
+
+// ---- the window's shell: the sidebar and the page are two panels that float on the backdrop,
+// with a gap between them and a margin to the window's edge.
+struct Shell {
+    float margin = 0.0f, gap = 0.0f, radius = 0.0f;
+    ImVec2 sideA, sideB;      // the sidebar panel
+    ImVec2 mainA, mainB;      // the page panel
+    bool wide = false;        // the sidebar shows labels (else icons only)
+    float brandH = 0.0f;      // the brand row at the top of the sidebar
+    ImVec2 markPos;           // the brand mark in that row ...
+    float markSize = 0.0f;
+    ImVec2 namePos;           // ... and where "Paradox" starts beside it (wide only)
+};
+// The shell for a window at `pos` of `size`. `sidebar` false gives one panel (mainA/mainB) and
+// puts the brand in its top left.
+Shell ShellFor(ImVec2 pos, ImVec2 size, bool sidebar = true);
+ImVec4 ShellFill();
+// The backdrop behind the panels: the lit backdrop under a navy wash, so the panels stand off it.
+void ShellBackdrop(ImDrawList* dl, ImVec2 a, ImVec2 b);
+// One panel: its fill and hairline.
+void ShellPanel(ImDrawList* dl, ImVec2 a, ImVec2 b);
+// Call after everything inside a panel is drawn. Whatever is in the panel is clipped to a plain
+// rectangle (pages, their art, scrollbars), so this repaints the four corners outside the
+// panel's rounding with the backdrop and puts the hairline back on top. It makes a child window
+// that takes no input; ShellBackdrop must have been drawn this frame.
+void ShellCorners(const char* id, ImVec2 a, ImVec2 b);
 // Small lights that run along the lines of a PageGrid drawn with the same cell and glow point.
 void GridSparks(ImDrawList* dl, ImVec2 a, ImVec2 b, float cell, ImVec2 glow);
 // The clock of the background animation. The app advances it once a frame (not at all when
