@@ -39,6 +39,7 @@
 #include "imgui_impl_dx11.h"
 #include "imgui_impl_win32.h"
 #include "install.h"
+#include "kit/frame.h"
 #include "kit/gfx.h"
 #include "kit/kit.h"
 #include "pack.h"
@@ -53,7 +54,7 @@ namespace th = paradox::ui::theme;
 using namespace paradox::setup;
 using namespace paradox::ui::gfx;
 
-constexpr int kWidth = 560, kHeight = 460;   // logical px of the client area
+constexpr int kWidth = 560, kHeight = 484;   // logical px of the client area
 const ImVec4 kWhite(1.0f, 1.0f, 1.0f, 1.0f);
 
 enum class Step { Welcome, Working, Done, Failed, ConfirmRemove, Removed };
@@ -411,6 +412,7 @@ void SetupImGui(float scale)
     io.LogFilename = nullptr;
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
     paradox::ui::theme::Setup(scale);
+    paradox::ui::frame::Enable();   // room for the title strip in the shell
 }
 
 void Clear(Gfx& gfx)
@@ -468,6 +470,7 @@ int RunScreenshot(const Args& args, Ui& ui)
         ImGui_ImplDX11_NewFrame();
         ImGui::NewFrame();
         Draw(ui);
+        paradox::ui::frame::Draw({true, false}, false, true);
         ImGui::Render();
         Clear(gfx);
         ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
@@ -490,6 +493,7 @@ UINT g_resizeW = 0, g_resizeH = 0;
 LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 {
     if (ImGui_ImplWin32_WndProcHandler(hwnd, msg, wp, lp)) return 1;
+    if (LRESULT framed = 0; paradox::ui::frame::HandleMessage(hwnd, msg, wp, lp, &framed)) return framed;
     switch (msg) {
     case WM_SIZE:
         if (wp != SIZE_MINIMIZED) {
@@ -534,22 +538,14 @@ int RunWindow(Ui& ui)
     const UINT dpi = GetDpiForWindow(g_hwnd);
     const float scale = dpi / 96.0f;
     {
-        RECT r{0, 0, MulDiv(kWidth, static_cast<int>(dpi), 96), MulDiv(kHeight, static_cast<int>(dpi), 96)};
-        AdjustWindowRectExForDpi(&r, style, FALSE, 0, dpi);
+        const SIZE want = paradox::ui::frame::WindowSizeFor(g_hwnd, MulDiv(kWidth, static_cast<int>(dpi), 96), MulDiv(kHeight, static_cast<int>(dpi), 96));
         MONITORINFO mi{sizeof(mi)};
         GetMonitorInfoW(MonitorFromWindow(g_hwnd, MONITOR_DEFAULTTONEAREST), &mi);
         const RECT& wa = mi.rcWork;
-        const int ww = r.right - r.left, wh = r.bottom - r.top;
+        const int ww = want.cx, wh = want.cy;
         SetWindowPos(g_hwnd, nullptr, wa.left + (wa.right - wa.left - ww) / 2, wa.top + (wa.bottom - wa.top - wh) / 2, ww, wh, SWP_NOZORDER);
     }
-    const BOOL dark = TRUE;
-    DwmSetWindowAttribute(g_hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof(dark));
-    const COLORREF caption = RGB(0x0D, 0x12, 0x18);
-    DwmSetWindowAttribute(g_hwnd, 35 /* DWMWA_CAPTION_COLOR */, &caption, sizeof(caption));
-    const DWORD corners = 2;   // DWMWCP_ROUND
-    DwmSetWindowAttribute(g_hwnd, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &corners, sizeof(corners));
-    const COLORREF edge = RGB(0x1A, 0x2B, 0x47);
-    DwmSetWindowAttribute(g_hwnd, 34 /* DWMWA_BORDER_COLOR */, &edge, sizeof(edge));
+    paradox::ui::frame::Apply(g_hwnd);
 
     Gfx gfx;
     if (!CreateDevice(gfx, g_hwnd, false) && !CreateDevice(gfx, g_hwnd, true)) {
@@ -583,10 +579,12 @@ int RunWindow(Ui& ui)
         ImGui::NewFrame();
         w::AdvanceMotion(ImGui::GetIO().DeltaTime, true);
         Draw(ui);
+        const paradox::ui::frame::Action frameAction = paradox::ui::frame::Draw({true, false}, false, GetForegroundWindow() == g_hwnd);
         ImGui::Render();
         Clear(gfx);
         ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
         gfx.swapChain->Present(1, 0);
+        paradox::ui::frame::Perform(g_hwnd, frameAction);
 
         if (ui.wantPick) {
             ui.wantPick = false;

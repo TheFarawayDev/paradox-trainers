@@ -35,6 +35,7 @@
 #include "imgui.h"
 #include "imgui_impl_dx11.h"
 #include "imgui_impl_win32.h"
+#include "kit/frame.h"
 #include "kit/gfx.h"
 #include "kit/kit.h"
 #include "core/running.h"
@@ -207,6 +208,7 @@ void SetupImGui(float scale)
     io.LogFilename = nullptr;
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
     paradox::ui::theme::Setup(scale);
+    paradox::ui::frame::Enable();   // room for the title strip in the shell
 }
 
 // ============================================================================ window mode
@@ -346,9 +348,8 @@ std::string SetStartWithWindows(bool on)
 SIZE MinWindowSize(HWND hwnd)
 {
     const UINT dpi = GetDpiForWindow(hwnd);
-    RECT r{0, 0, MulDiv(paradox::app::kMinWidth, static_cast<int>(dpi), 96), MulDiv(paradox::app::kMinHeight, static_cast<int>(dpi), 96)};
-    AdjustWindowRectExForDpi(&r, WS_OVERLAPPEDWINDOW, FALSE, 0, dpi);
-    return SIZE{r.right - r.left, r.bottom - r.top};
+    return paradox::ui::frame::WindowSizeFor(hwnd, MulDiv(paradox::app::kMinWidth, static_cast<int>(dpi), 96),
+                                             MulDiv(paradox::app::kMinHeight, static_cast<int>(dpi), 96));
 }
 
 LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
@@ -381,6 +382,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         return 0;
     }
     if (ImGui_ImplWin32_WndProcHandler(hwnd, msg, wp, lp)) return 1;
+    if (LRESULT framed = 0; paradox::ui::frame::HandleMessage(hwnd, msg, wp, lp, &framed)) return framed;
     switch (msg) {
     case WM_CLOSE:
         if (g_lib && g_lib->appSettings().closeToTray) {
@@ -560,25 +562,17 @@ int RunWindow(const AppArgs& args, const std::filesystem::path& settings)
     const UINT dpi = GetDpiForWindow(g_hwnd);
     g_dpiScale = dpi / 96.0f;
     {
-        RECT r{0, 0, MulDiv(paradox::app::kDefaultWidth, static_cast<int>(dpi), 96), MulDiv(paradox::app::kDefaultHeight, static_cast<int>(dpi), 96)};
-        AdjustWindowRectExForDpi(&r, WS_OVERLAPPEDWINDOW, FALSE, 0, dpi);
+        const SIZE want = paradox::ui::frame::WindowSizeFor(g_hwnd, MulDiv(paradox::app::kDefaultWidth, static_cast<int>(dpi), 96),
+                                                            MulDiv(paradox::app::kDefaultHeight, static_cast<int>(dpi), 96));
         MONITORINFO mi{sizeof(mi)};
         GetMonitorInfoW(MonitorFromWindow(g_hwnd, MONITOR_DEFAULTTONEAREST), &mi);
         const RECT& wa = mi.rcWork;
-        const int w = std::min<int>(r.right - r.left, wa.right - wa.left);
-        const int h = std::min<int>(r.bottom - r.top, wa.bottom - wa.top);
+        const int w = std::min<int>(want.cx, wa.right - wa.left);
+        const int h = std::min<int>(want.cy, wa.bottom - wa.top);
         SetWindowPos(g_hwnd, nullptr, wa.left + (wa.right - wa.left - w) / 2, wa.top + (wa.bottom - wa.top - h) / 2, w, h, SWP_NOZORDER);
     }
-    const BOOL dark = TRUE;
-    DwmSetWindowAttribute(g_hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof(dark));
-    const COLORREF caption = RGB(0x0D, 0x12, 0x18);
-    DwmSetWindowAttribute(g_hwnd, 35 /* DWMWA_CAPTION_COLOR */, &caption, sizeof(caption));
-    // Rounded window corners with a navy edge, on Windows 11. Windows 10 has neither setting and
-    // keeps its square window; the calls then fail and change nothing.
-    const DWORD corners = 2;   // DWMWCP_ROUND
-    DwmSetWindowAttribute(g_hwnd, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &corners, sizeof(corners));
-    const COLORREF edge = RGB(0x1A, 0x2B, 0x47);
-    DwmSetWindowAttribute(g_hwnd, 34 /* DWMWA_BORDER_COLOR */, &edge, sizeof(edge));
+    // The app's own title strip and buttons in place of Windows' title bar (kit/frame.h).
+    paradox::ui::frame::Apply(g_hwnd);
 
     Gfx gfx;
     if (!CreateDevice(gfx, g_hwnd, false) && !CreateDevice(gfx, g_hwnd, true)) {
@@ -718,12 +712,14 @@ int RunWindow(const AppArgs& args, const std::filesystem::path& settings)
             if (lib) lib->draw();
             else app.draw();
             if (splash.active() && lib) splash.draw(ImGui::GetTime(), lib->splashSteps());
+            const paradox::ui::frame::Action frameAction = paradox::ui::frame::Draw({}, IsZoomed(g_hwnd) != FALSE, GetForegroundWindow() == g_hwnd);
             ImGui::Render();
             const float clear[4] = {0x0B / 255.0f, 0x0F / 255.0f, 0x14 / 255.0f, 1.0f};
             gfx.context->OMSetRenderTargets(1, &gfx.rtv, nullptr);
             gfx.context->ClearRenderTargetView(gfx.rtv, clear);
             ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
             gfx.swapChain->Present(1, 0);
+            paradox::ui::frame::Perform(g_hwnd, frameAction);
 
             if (!g_dropPath.empty()) {
                 if (lib) lib->openCheatFile(g_dropPath);
@@ -820,6 +816,7 @@ int RunScreenshot(const AppArgs& args, const std::filesystem::path& settings)
             if (lib) lib->draw();
             else app.draw();
             if (args.splashAt >= 0 && lib) splash.drawAt(args.splashAt, lib->splashSteps());
+            paradox::ui::frame::Draw({}, false, true);
             ImGui::Render();
             const float clear[4] = {0x0B / 255.0f, 0x0F / 255.0f, 0x14 / 255.0f, 1.0f};
             gfx.context->OMSetRenderTargets(1, &gfx.rtv, nullptr);

@@ -311,7 +311,11 @@ Trainers write to other processes' memory, so antivirus products often flag them
    the window is two panels floating on a navy backdrop with a gap between them, the sidebar
    (brand, pages, and at its foot the one thing that is running: the open trainer or the running
    game, then the credit) and the page (`ShellFor`, `ShellPanel`; `ShellCorners` rounds the page
-   off after it is drawn); the game page has a strip along its top with Back to library at its right end; a cheat
+   off after it is drawn); Windows' title bar is gone and the window draws its own title strip
+   above the panels, with its own minimize, maximize and close buttons (`kit/frame.h`; the
+   window stays a normal Windows window, so it keeps its shadow, rounded corners on Windows 11,
+   snapping, snap layouts and the system menu; the installer uses the same frame);
+   the game page has a strip along its top with Back to library at its right end; a cheat
    file opened on its own is one such panel; headings are heavy (Segoe UI Black for page and game
    titles, Bold for card titles and the brand, with Semibold as the fallback);
    the side cards are fact rows with hairlines (`InfoRow`) and a hotkey quick-reference list, and

@@ -196,6 +196,10 @@ struct Shell {
 // The shell for a window at `pos` of `size`. `sidebar` false gives one panel (mainA/mainB) and
 // puts the brand in its top left.
 Shell ShellFor(ImVec2 pos, ImVec2 size, bool sidebar = true);
+// A window that draws its own title strip (kit/frame.h) sets the strip's height here, in logical
+// pixels; the shell's panels then start below it instead of one margin from the top. 0 is none.
+void SetTopStrip(float logical);
+float TopStrip();
 ImVec4 ShellFill();
 // The backdrop behind the panels: the lit backdrop under a navy wash, so the panels stand off it.
 void ShellBackdrop(ImDrawList* dl, ImVec2 a, ImVec2 b, const Shell& sh);

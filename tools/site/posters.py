@@ -34,7 +34,7 @@ POSTERS = [
         "title": "Hotkeys on every cheat",
         "text": "Press a key in the game, or use the switch on its row. Keys are yours to change.",
         "shot": "poster-trainer-2x.png",
-        "zoom": 1.24, "x": 12, "y": 198,
+        "zoom": 1.24, "x": 12, "y": 222,
     },
     {
         "name": "poster-presets",
@@ -42,7 +42,7 @@ POSTERS = [
         "title": "Presets you save and apply",
         "text": "Name a set of switches once. One click turns it on and everything else off.",
         "shot": "poster-presets-2x.png",
-        "zoom": 1.8, "x": 140, "y": 324,
+        "zoom": 1.8, "x": 140, "y": 348,
     },
     {
         "name": "poster-checks",
@@ -50,7 +50,7 @@ POSTERS = [
         "title": "Checked before it writes",
         "text": "Paradox matches the trainer to your exact game version and finds every address first.",
         "shot": "poster-checks-2x.png",
-        "zoom": 1.45, "x": 82, "y": 116,
+        "zoom": 1.45, "x": 82, "y": 140,
     },
     {
         "name": "poster-library",
@@ -58,7 +58,7 @@ POSTERS = [
         "title": "Only the games you own",
         "text": "The library lists the games installed on your PC that have a trainer. Nothing else.",
         "shot": "poster-library-2x.png",
-        "zoom": 1.36, "x": 84, "y": 12,
+        "zoom": 1.36, "x": 84, "y": 36,
     },
 ]
 

@@ -500,6 +500,11 @@ void ShellOutline(ImDrawList* dl, ImVec2 a, ImVec2 b)
 }
 }
 
+float g_topStrip = 0.0f;   // logical px; see SetTopStrip
+
+void SetTopStrip(float logical) { g_topStrip = logical; }
+float TopStrip() { return g_topStrip; }
+
 Shell ShellFor(ImVec2 pos, ImVec2 size, bool sidebar)
 {
     Shell s;
@@ -508,7 +513,8 @@ Shell ShellFor(ImVec2 pos, ImVec2 size, bool sidebar)
     s.radius = RadiusShell();
     s.brandH = Px(60);
     s.markSize = Px(28);
-    const ImVec2 a(pos.x + s.margin, pos.y + s.margin), b(pos.x + size.x - s.margin, pos.y + size.y - s.margin);
+    const float top = g_topStrip > 0.0f ? Px(g_topStrip) : s.margin;
+    const ImVec2 a(pos.x + s.margin, pos.y + top), b(pos.x + size.x - s.margin, pos.y + size.y - s.margin);
     s.wide = sidebar && size.x >= Px(1000);
     const float sideW = !sidebar ? 0.0f : s.wide ? Px(220) : Px(60);
     s.sideA = a;

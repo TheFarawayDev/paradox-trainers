@@ -29,6 +29,7 @@ set(PARADOX_SETUP_SOURCES
     src/main.cpp
     "${PARADOX_KIT_DIR}/kit/kit.h" "${PARADOX_KIT_DIR}/kit/theme.cpp" "${PARADOX_KIT_DIR}/kit/widgets.cpp"
     "${PARADOX_KIT_DIR}/kit/gfx.h" "${PARADOX_KIT_DIR}/kit/gfx.cpp"
+    "${PARADOX_KIT_DIR}/kit/frame.h" "${PARADOX_KIT_DIR}/kit/frame.cpp"
     src/Setup.manifest)
 
 function(paradox_setup_target name output rc)
