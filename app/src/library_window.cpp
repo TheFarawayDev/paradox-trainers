@@ -106,15 +106,6 @@ ImVec4 ToneColor(BadgeTone t)
     return th::TextMuted();
 }
 
-// A badge over cover art: a navy backing so it reads on any image.
-float CoverBadge(ImDrawList* dl, ImVec2 pos, const Badge& b, float maxW)
-{
-    const std::string text = w::EndEllipsis(th::F().smallText, b.text.c_str(), maxW - w::Px(16));
-    const float bw = w::BadgeW(text.c_str());
-    dl->AddRectFilled(pos, ImVec2(pos.x + bw, pos.y + w::Px(20)), w::Col(w::Alpha(th::Bg(), 0.88f)), w::RadiusSm());
-    return w::BadgeAt(dl, pos, text.c_str(), ToneColor(b.tone));
-}
-
 std::string MultiplayerText(const std::string& m)
 {
     if (m == "plugin") return "Synced by plugin";
@@ -803,23 +794,28 @@ void LibraryWindow::drawLibrary(float mw, float mh)
         ImGui::EndChild();
         return;
     }
-    // Section label with the count, then the toolbar: search (inset) and Add game.
+    // One row: the section label with its count on the left, search and Add game on the right.
+    // Narrow windows put the label on its own row above.
+    const float addW = w::ButtonIconW("Add game");
+    const float labelW = w::TextW(th::F().heading, "Your games") + w::Px(8) + w::TextW(th::F().smallText, std::to_string(ownedCount).c_str());
+    const bool oneRow = cw >= labelW + w::Px(32) + w::Px(200) + w::GapSm() + addW;
     {
         ImDrawList* ldl = ImGui::GetWindowDrawList();
         const ImVec2 lp = ImGui::GetCursorScreenPos();
         ImFont* hf = th::F().heading;
         ImFont* sf = th::F().smallText;
-        const float lh = w::Px(24);
+        const float lh = oneRow ? w::ControlH() : w::Px(24);
         ldl->AddText(hf, w::FontPx(hf), ImVec2(lp.x, std::floor(lp.y + (lh - w::FontPx(hf)) * 0.5f)), w::Col(th::Text()), "Your games");
         const std::string n = std::to_string(ownedCount);
         ldl->AddText(sf, SmallPx(), ImVec2(lp.x + w::TextW(hf, "Your games") + w::Px(8), std::floor(lp.y + (lh - SmallPx()) * 0.5f + w::Px(1))),
                      w::Col(th::TextMuted()), n.c_str());
-        ImGui::Dummy(ImVec2(cw, lh + w::Px(12)));
+        if (!oneRow) ImGui::Dummy(ImVec2(cw, lh + w::Px(12)));
     }
-    // Toolbar: search (inset) and Add game.
-    const ImVec2 tb = ImGui::GetCursorScreenPos();
-    const float addW = w::ButtonIconW("Add game");
-    const float searchW = std::max(w::Px(160), std::min(w::Px(360), cw - addW - w::Px(16)));
+    const ImVec2 bar = ImGui::GetCursorScreenPos();
+    const float searchW = oneRow ? std::min(w::Px(320), cw - labelW - w::Px(32) - w::GapSm() - addW)
+                                 : std::max(w::Px(160), std::min(w::Px(360), cw - addW - w::Px(16)));
+    const ImVec2 tb(oneRow ? bar.x + cw - addW - w::GapSm() - searchW : bar.x, bar.y);
+    ImGui::SetCursorScreenPos(tb);
     ImGui::SetNextItemWidth(searchW);
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(w::Px(12 + 16 + 8), ImGui::GetStyle().FramePadding.y));
     if (focusSearch_) {
@@ -841,11 +837,11 @@ void LibraryWindow::drawLibrary(float mw, float mh)
         ImGui::PopStyleVar();
     }
     w::DrawIcon(dl, w::Icon::Search, ImVec2(tb.x + w::Px(12 + 8), std::round(tb.y + w::ControlH() * 0.5f)), w::Col(th::TextMuted()), w::Px(16));
-    ImGui::SetCursorScreenPos(ImVec2(tb.x + cw - addW, tb.y));
+    ImGui::SetCursorScreenPos(ImVec2(bar.x + cw - addW, bar.y));
     if (w::ButtonIcon("##addgame", w::Icon::Plus, "Add game")) addGameRequested_ = true;
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
         w::Tooltip("Pick a game's exe to add it to your library, for games Paradox did not find in a store.");
-    ImGui::SetCursorScreenPos(ImVec2(tb.x, tb.y + w::ControlH() + w::Px(24)));
+    ImGui::SetCursorScreenPos(ImVec2(bar.x, bar.y + w::ControlH() + w::Px(20)));
 
     // Grid.
     std::vector<size_t> shown;
@@ -932,7 +928,7 @@ void LibraryWindow::drawFeatured(const LibraryGame& g, float cw)
     const ImVec2 ca(a.x + pad, a.y + pad), cb(ca.x + coverW, ca.y + coverH);
     w::RaisedShadow(dl, ca, cb, w::Radius(), 1.0f);
     drawCover(dl, g, ca, cb, w::Radius(), 0, pad - w::Px(6));
-    dl->AddRect(ca, cb, w::Col(w::Alpha(th::Sky(), 0.16f)), w::Radius());
+    dl->AddRect(ca, cb, w::Col(w::Alpha(kWhite, 0.10f)), w::Radius());
 
     // Right column (wide only): a few of the trainer's cheats, by name.
     float rightW = 0;
@@ -971,15 +967,23 @@ void LibraryWindow::drawFeatured(const LibraryGame& g, float cw)
     const bool clipped = w::DrawTextFit(dl, hf, ImVec2(tx, y), th::Text(), g.entry.name.c_str(), textW);
     if (clipped && ImGui::IsMouseHoveringRect(ImVec2(tx, y), ImVec2(tx + textW, y + w::FontPx(hf)))) w::Tooltip(g.entry.name.c_str());
     y += w::FontPx(hf) + w::Px(6);
-    std::string meta;
-    if (g.installed) meta = installSourceName(g.source);
-    auto add = [&](const std::string& part) {
-        if (part.empty()) return;
-        meta += (meta.empty() ? "" : "  -  ") + part;
-    };
-    add(std::to_string(g.entry.cheats) + (g.entry.cheats == 1 ? " cheat" : " cheats"));
-    if (!g.entry.version.empty()) add("Trainer " + g.entry.version + (g.entry.author.empty() ? std::string() : " by " + g.entry.author));
-    w::DrawTextFit(dl, sf, ImVec2(tx, y), th::TextMuted(), meta.c_str(), textW);
+    {
+        // Short facts with a small dot between them.
+        std::vector<std::string> facts;
+        if (g.installed) facts.push_back(installSourceName(g.source));
+        facts.push_back(std::to_string(g.entry.cheats) + (g.entry.cheats == 1 ? " cheat" : " cheats"));
+        float fx = tx;
+        dl->PushClipRect(ImVec2(tx, y), ImVec2(tx + textW, y + w::Px(20)), true);
+        for (size_t i = 0; i < facts.size(); ++i) {
+            if (i) {
+                dl->AddCircleFilled(ImVec2(std::round(fx + w::Px(10)), std::round(y + spx * 0.5f) + w::Px(1) + 0.5f), w::Px(1.5f), w::Col(th::TextDim()), 8);
+                fx += w::Px(20);
+            }
+            dl->AddText(sf, spx, ImVec2(std::round(fx), y), w::Col(th::TextMuted()), facts[i].c_str());
+            fx += w::TextW(sf, facts[i].c_str());
+        }
+        dl->PopClipRect();
+    }
     y += w::Px(20);
     // Summary, if two lines of it fit above the buttons.
     const float btnY = cb.y - w::ControlH();
@@ -1013,21 +1017,24 @@ void LibraryWindow::drawFeatured(const LibraryGame& g, float cw)
 
     if (rightW > 0) {
         const float rx = b.x - pad - rightW;
-        float ry = ca.y + w::Px(2);
+        float ry = ca.y;
         dl->AddLine(ImVec2(rx - w::Px(24), ca.y), ImVec2(rx - w::Px(24), cb.y), w::Col(w::Alpha(th::Sky(), 0.10f)));
         dl->AddText(sf, spx, ImVec2(rx, std::floor(ry + (w::Px(20) - spx) * 0.5f)), w::Col(th::TextMuted()), "Includes");
-        ry += w::Px(28);
+        if (g.entry.cheats > static_cast<int>(names)) {
+            const std::string more = "+" + std::to_string(g.entry.cheats - static_cast<int>(names)) + " more";
+            dl->AddText(sf, spx, ImVec2(std::round(rx + rightW - w::TextW(sf, more.c_str())), std::floor(ry + (w::Px(20) - spx) * 0.5f)), w::Col(th::TextDim()), more.c_str());
+        }
+        // Four rows share what is left of the cover's height, so the last one ends on its bottom edge.
+        const float listTop = ca.y + w::Px(28), gapY = w::Px(6);
+        const float rowH = std::floor((cb.y - listTop - gapY * 3.0f) / 4.0f);
+        ry = names == 4 ? cb.y - (rowH * 4.0f + gapY * 3.0f) : listTop;
         for (size_t i = 0; i < names; ++i) {
             const std::string& n = g.entry.cheatNames[i];
-            dl->AddRectFilled(ImVec2(rx, ry), ImVec2(rx + rightW, ry + w::Px(28)), w::Col(w::Alpha(th::Inset(), 0.55f)), w::RadiusSm());
-            dl->AddRect(ImVec2(rx, ry), ImVec2(rx + rightW, ry + w::Px(28)), w::Col(w::Alpha(th::Sky(), 0.08f)), w::RadiusSm());
-            dl->AddCircleFilled(ImVec2(rx + w::Px(12), ry + w::Px(14)), w::Px(2.5f), w::Col(th::Accent()));
-            w::DrawTextFit(dl, sf, ImVec2(rx + w::Px(22), std::floor(ry + (w::Px(28) - spx) * 0.5f)), th::Text(), n.c_str(), rightW - w::Px(32));
-            ry += w::Px(32);
-        }
-        if (g.entry.cheats > static_cast<int>(names)) {
-            const std::string more = "and " + std::to_string(g.entry.cheats - static_cast<int>(names)) + " more";
-            dl->AddText(sf, spx, ImVec2(rx, std::floor(ry + w::Px(2))), w::Col(th::TextDim()), more.c_str());
+            dl->AddRectFilled(ImVec2(rx, ry), ImVec2(rx + rightW, ry + rowH), w::Col(w::Alpha(th::Inset(), 0.55f)), w::RadiusSm());
+            dl->AddRect(ImVec2(rx, ry), ImVec2(rx + rightW, ry + rowH), w::Col(w::Alpha(kWhite, 0.08f)), w::RadiusSm());
+            dl->AddCircleFilled(ImVec2(rx + w::Px(12), ry + rowH * 0.5f), w::Px(2.5f), w::Col(th::Accent()));
+            w::DrawTextFit(dl, sf, ImVec2(rx + w::Px(22), std::floor(ry + (rowH - spx) * 0.5f)), th::Text(), n.c_str(), rightW - w::Px(32));
+            ry += rowH + gapY;
         }
     }
 
@@ -1105,38 +1112,38 @@ void LibraryWindow::drawCard(const LibraryGame& g, size_t index, ImVec2 p, float
     dl->AddRect(p, b, w::Col(w::Alpha(kWhite, 0.05f)), r);
     if (ht > 0.0f) dl->AddRect(p, b, w::Col(w::Alpha(th::Accent(), 0.45f * ht)), r);
 
+    // Name, then the trainer's status on the left (a dot and a few words) and the cheat count on
+    // the right. Nothing sits on the art.
     const std::vector<Badge> badges = libraryBadges(g);
-    if (!badges.empty()) {
-        const ImVec2 bp(p.x + w::Px(8), p.y + w::Px(8));
-        CoverBadge(dl, bp, badges.front(), cw - w::Px(16));
-        if (hov && ImGui::IsMouseHoveringRect(bp, ImVec2(bp.x + w::BadgeW(badges.front().text.c_str()), bp.y + w::Px(20))))
-            w::Tooltip(badges.front().tip.c_str());
-    }
-
-    // Name, then "Steam" / Not installed on the left and the cheat count on the right.
     const float mx = p.x + w::Px(12), my = p.y + coverH + w::Px(12), mw = cw - w::Px(24);
     ImFont* nf = th::F().bodyBold;
     const bool nameClipped = w::DrawTextFit(dl, nf, ImVec2(mx, my + std::floor((w::Px(20) - w::FontPx(nf)) * 0.5f)), th::Text(), g.entry.name.c_str(), mw);
     ImFont* sf = th::F().smallText;
     const float spx = SmallPx();
     const float ly = my + w::Px(20 + 6);
+    const float sty = std::floor(ly + (w::Px(20) - spx) * 0.5f);
     std::string right;
-    if (g.entry.status == TrainerStatus::Planned || !g.inCatalog) right = "No trainer yet";
-    else right = std::to_string(g.entry.cheats) + (g.entry.cheats == 1 ? " cheat" : " cheats");
-    const float rw = w::TextW(sf, right.c_str());
-    dl->AddText(sf, spx, ImVec2(std::round(mx + mw - rw), std::floor(ly + (w::Px(20) - spx) * 0.5f)), w::Col(th::TextMuted()), right.c_str());
+    if (g.inCatalog && g.entry.status != TrainerStatus::Planned) right = std::to_string(g.entry.cheats) + (g.entry.cheats == 1 ? " cheat" : " cheats");
+    const float rw = right.empty() ? 0.0f : w::TextW(sf, right.c_str());
+    if (!right.empty()) dl->AddText(sf, spx, ImVec2(std::round(mx + mw - rw), sty), w::Col(th::TextMuted()), right.c_str());
+    const float leftW = mw - (rw > 0.0f ? rw + w::Px(8) : 0.0f);
+    std::string statusTip;
     if (findRunning(running_, g.entry.id)) {
         w::DrawIcon(dl, w::Icon::Pulse, ImVec2(std::round(mx + w::Px(7)), std::round(ly + w::Px(10))), w::Col(th::Good()), w::Px(14));
-        w::DrawTextFit(dl, sf, ImVec2(mx + w::Px(20), std::floor(ly + (w::Px(20) - spx) * 0.5f)), th::Good(), "Running", mw - rw - w::Px(28));
-    } else if (g.installed) {
-        w::DrawTextFit(dl, sf, ImVec2(mx, std::floor(ly + (w::Px(20) - spx) * 0.5f)), th::TextMuted(), installSourceName(g.source), mw - rw - w::Px(8));
-    } else {
-        for (const Badge& bd : badges)
-            if (bd.text == "Not installed") w::BadgeAt(dl, ImVec2(mx, ly), bd.text.c_str(), th::TextDim());
+        w::DrawTextFit(dl, sf, ImVec2(mx + w::Px(20), sty), th::Good(), "Running", leftW - w::Px(20));
+    } else if (!g.installed) {
+        w::StatusDot(dl, ImVec2(mx + w::Px(4), ly + w::Px(10)), th::TextDim());
+        w::DrawTextFit(dl, sf, ImVec2(mx + w::Px(16), sty), th::TextMuted(), "Not installed", leftW - w::Px(16));
+    } else if (!badges.empty()) {
+        const Badge& bd = badges.front();
+        w::StatusDot(dl, ImVec2(mx + w::Px(4), ly + w::Px(10)), ToneColor(bd.tone));
+        const bool cut = w::DrawTextFit(dl, sf, ImVec2(mx + w::Px(16), sty), th::TextMuted(), bd.text.c_str(), leftW - w::Px(16));
+        statusTip = cut ? bd.text + ". " + bd.tip : bd.tip;
     }
     if (hov) {
         ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
         if (nameClipped && ImGui::IsMouseHoveringRect(ImVec2(mx, my), ImVec2(mx + mw, my + w::Px(20)))) w::Tooltip(g.entry.name.c_str());
+        else if (!statusTip.empty() && ImGui::IsMouseHoveringRect(ImVec2(mx, ly), ImVec2(mx + leftW, ly + w::Px(20)))) w::Tooltip(statusTip.c_str());
     }
     if (clicked) openGame(g.entry.id);
 }

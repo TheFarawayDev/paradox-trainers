@@ -189,7 +189,7 @@ try {
     Shot 'library-1280x800-scale150' (@('--size', '1280x800', '--scale', '1.5', '--delay', '0') + $LibArgs) $LibSettings
     Shot 'library-dev-search' (@('--size', '1280x800', '--delay', '0', '--dev', '--search', 'a') + $LibArgs) $LibSettings
     Shot 'library-search-none' (@('--size', '800x560', '--delay', '0', '--search', 'zzz') + $LibArgs) $LibSettings
-    Shot 'library-hover-badge' (@('--size', '1280x800', '--delay', '0', '--mouse', '360,322') + $LibArgs) $LibSettings
+    Shot 'library-hover-badge' (@('--size', '1280x800', '--delay', '0', '--mouse', '320,736') + $LibArgs) $LibSettings
     Shot 'legacy-1280x800' (@('--size', '1280x800', '--delay', '0', '--page', 'game:supremeruler2030') + $LibArgs) $LibSettings
     Shot 'legacy-800x560' (@('--size', '800x560', '--delay', '0', '--page', 'game:supremeruler2030') + $LibArgs) $LibSettings
     Shot 'manual-no-trainer-1280x800' (@('--size', '1280x800', '--delay', '0', '--page', 'game:manual-coppervalley') + $LibArgs) $LibSettings

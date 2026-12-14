@@ -249,7 +249,7 @@ std::vector<Badge> libraryBadges(const LibraryGame& g)
     } else {
         switch (g.entry.status) {
         case TrainerStatus::Legacy:
-            out.push_back({"Legacy launcher", BadgeTone::Info,
+            out.push_back({"Own launcher", BadgeTone::Info,
                            "This trainer still runs with its own launcher; it moves into the Paradox app in a later update."});
             break;
         case TrainerStatus::Planned:
@@ -267,7 +267,7 @@ std::vector<Badge> libraryBadges(const LibraryGame& g)
             } else if (g.cheatFile.empty())
                 out.push_back({"Trainer missing", BadgeTone::Warn, "The catalog lists a trainer, but its cheat file is not in this copy of Paradox."});
             else if (g.installed && g.build == BuildMatch::NotVerified)
-                out.push_back({"Not verified on your game version", BadgeTone::Warn,
+                out.push_back({"Untested game version", BadgeTone::Warn,
                                "Your game's exe is a build the trainer was not verified on. Most cheats usually still work; "
                                "the ones whose signatures are not found are shown as unavailable."});
             else if (g.entry.status == TrainerStatus::Beta)

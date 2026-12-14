@@ -361,7 +361,7 @@ TEST(library_from_fixtures)
     CHECK(ht->build == BuildMatch::NotVerified);   // exe found in Binaries\Win64, unknown build
     CHECK_EQ(ht->exe.filename().string(), std::string("HarborTycoon.exe"));
     CHECK_EQ(ht->exeTimestamp, uint32_t{0x6A0000FF});
-    CHECK_EQ(join(badgeTexts(*ht)), std::string("Not verified on your game version"));
+    CHECK_EQ(join(badgeTexts(*ht)), std::string("Untested game version"));
 
     const LibraryGame* sr = byId(games, "supremeruler2030");
     REQUIRE(sr);
