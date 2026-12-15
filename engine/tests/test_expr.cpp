@@ -164,3 +164,47 @@ TEST(expr_cycle_message)
         CHECK_EQ(std::string(e.what()), std::string("${} cycle: a -> b -> a"));
     }
 }
+
+// A Unity IL2CPP metadata global holds a small odd number until the game fills it in. The address
+// that number gives may be mapped, so the chain must stop at the global itself: no address, no
+// read, and so nothing a freeze could write to.
+TEST(expr_odd_pointer_is_not_followed)
+{
+    std::map<uint64_t, uint64_t> q;            // 8-byte cells of a little world
+    const uint64_t global = 0x7FF600001000ull;
+    const uint64_t token = 0xC003E291ull;      // what the global holds before first use
+    const uint64_t object = 0x1D000002000ull;
+    q[global] = token;
+    q[token + 0x20] = object;                  // by chance readable: this is the case to stop
+    q[object + 0x10] = 0x3F800000ull;
+    std::map<std::string, ValueResolver::Def> defs;
+    defs["v"] = {ValueType::F32, Expr::parse("[[g]+0x20]+0x10")};
+    int reads = 0;
+    auto make = [&] {
+        return ValueResolver(&defs, [&](const std::string&) { return global; },
+                             [](const std::string&) -> uint64_t { throw ExprError("no"); },
+                             [&](uint64_t a, void* out, size_t n) {
+                                 ++reads;
+                                 auto it = q.find(a);
+                                 if (it == q.end() || n > 8) return false;
+                                 std::memcpy(out, &it->second, n);
+                                 return true;
+                             });
+    };
+    for (int pass = 0; pass < 2; ++pass) {
+        ValueResolver r = make();
+        reads = 0;
+        try {
+            if (pass == 0) r.address("v"); else r.read("v");
+            CHECK(false);
+        } catch (const ExprError& e) {
+            CHECK(std::string(e.what()).find("is not set yet") != std::string::npos);
+        }
+        CHECK_EQ(reads, 1);                    // the global, and nothing behind the number in it
+    }
+    q[global] = 0x1D000004000ull;              // the game has filled the global in
+    q[0x1D000004000ull + 0x20] = object;
+    ValueResolver r = make();
+    CHECK_EQ(r.address("v"), object + 0x10);
+    CHECK(r.read("v").toDouble() == 1.0);
+}

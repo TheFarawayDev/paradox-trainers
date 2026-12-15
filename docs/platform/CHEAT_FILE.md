@@ -125,7 +125,9 @@ A value is a typed memory location. The keys of `values` are the value names: le
   - `module.exe+0x10`: module base plus offset. A module name is a file name ending in `.exe` or
     `.dll` (it may contain `-`, as in `Game-Win64-Shipping.exe`); write a name with spaces in single
     quotes: `'My Game.exe'+0x10`;
-  - `[expr]`: read a pointer (8 bytes) at `expr`;
+  - `[expr]`: read a pointer (8 bytes) at `expr`. The engine does not follow an odd number as a
+    pointer: the value is then unavailable and nothing is written (a Unity IL2CPP game keeps such a
+    number in a metadata global until its code fills the global in);
   - `${value}`: the current integer value of another value, which must have an integer or bool
     type (no cycles allowed);
   - operators `+`, `-`, `*` and parentheses, with the usual precedence; `-` also works as a sign.

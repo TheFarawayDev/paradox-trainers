@@ -1,10 +1,10 @@
 {
   "format": 1,
-  "x_note": "Made by static analysis of GameAssembly.dll and global-metadata.dat (Steam build 25796331): the class layouts and method addresses come from paradox-re il2cpp, every site was read in the disassembly of the file on disk, and nothing in this file has been tried in the running game yet. Schedule I is a Unity IL2CPP game, so the signatures are matched in GameAssembly.dll and the builds entry is that module's. The values are reached by pointer paths that copy the game's own inlined singleton getter (a metadata global holding the MethodInfo of get_Instance, then its class, the class's generic context, the owning class, its static fields and the instance); sigs.ini shows the code and explains what happens before the game has filled a metadata global in. No value goes through a FishNet SyncVar object: the plain copy of each field is what the game reads locally. The toggles patch one instruction each; the instruction replaced and what the replacement leaves in its place are in sigs.ini. Looked for and left out: free purchases (the shops take cash or bank money through many callers, and the cash and bank cheats already cover it), larger stacks (the stack limit is read inline all over the code, with no single site), and energy (this build has no such stat). For a future online-session detector: Player.PlayerList, a static list at +0x20 of the Player class's static fields, holds every player of the session.",
+  "x_note": "Made by static analysis of GameAssembly.dll and global-metadata.dat (Steam build 25796331): the class layouts and method addresses come from paradox-re il2cpp, every site was read in the disassembly of the file on disk, and nothing in this file has been tried in the running game yet. Schedule I is a Unity IL2CPP game, so the signatures are matched in GameAssembly.dll and the builds entry is that module's. The values are reached by pointer paths that copy the game's own inlined singleton getter (a metadata global holding the MethodInfo of get_Instance, then its class, the class's generic context, the owning class, its static fields and the instance); before the game has filled a metadata global in it holds an odd number, which the engine does not follow, so the value is unavailable until then. No value goes through a FishNet SyncVar object: the plain copy of each field is what the game reads locally. The toggles replace one instruction each (some by two shorter instructions of the same total length), so the game can run the code while it is changed; the instruction replaced and what the replacement leaves in its place are in sigs.ini. Version 0.2.0 added free shop goods, the five station cheats, rank and tier, and Lose the police, and changed Never wanted so that a wanted level can still drop to none. Looked for and left out, with the reasons in sigs.ini: larger stacks (one virtual getter serves every caller, but a replacement that leaves single items single does not fit into one instruction), items that are not used up, no trash, and vehicle fuel or damage (this build has no such values). The cash and bank amounts on screen are redrawn by events only, so they catch up at the next change. No code was found that asks a manager for its changed flag when saving, so written values should be saved with the next save. For a future online-session detector: Player.PlayerList, a static list at +0x20 of the Player class's static fields, holds every player of the session.",
   "x_catalog": {
     "status": "ready",
     "hidden": false,
-    "summary": "Edit and freeze your cash and bank balance, take no damage, keep the police away, add experience, and control the clock and plant growth in single player."
+    "summary": "Edit and freeze your cash and bank balance, shop for free, take no damage, keep the police away, set your rank, and speed up plants, mixing, cooking and drying in single player."
   },
   "game": {
     "id": "schedule1",
@@ -17,7 +17,7 @@
     ]
   },
   "trainer": {
-    "version": "0.1.0",
+    "version": "0.2.0",
     "author": "thefarawaydev",
     "updated": "2026-12-15",
     "multiplayer": "blocked",
@@ -31,6 +31,12 @@
       "x_note": "MoneyManager instance -> onlineBalance (+0x128), the plain copy of the synced field" },
     "health": { "type": "f32", "address": "[[[[g_player_class]+0xB8]+0x18]+0x168]+0x11C",
       "x_note": "Player class -> static fields -> Player.Local (+0x18) -> Health (+0x168) -> CurrentHealth (+0x11C), 0 to 100" },
+    "time_since_sighted": { "type": "f32", "address": "[[[[g_player_class]+0xB8]+0x18]+0x170]+0x15C",
+      "x_note": "Player.Local -> CrimeData (+0x170) -> TimeSinceSighted (+0x15C), seconds; over the search time the game ends the chase itself" },
+    "rank": { "type": "i32", "address": "[[[[[[g_level]+0x20]+0xC0]+0x10]+0xB8]]+0x120",
+      "x_note": "LevelManager instance -> Rank (+0x120), 0 Street Rat to 10 Kingpin" },
+    "tier": { "type": "i32", "address": "[[[[[[g_level]+0x20]+0xC0]+0x10]+0xB8]]+0x128",
+      "x_note": "LevelManager instance -> Tier (+0x128), 1 to 5 within a rank" },
     "xp": { "type": "i32", "address": "[[[[[[g_level]+0x20]+0xC0]+0x10]+0xB8]]+0x12C",
       "x_note": "LevelManager instance -> XP (+0x12C), the experience towards the next tier" },
     "clock_speed": { "type": "f32", "address": "[[[[[[g_time]+0x20]+0xC0]+0x10]+0xB8]]+0x134",
@@ -41,6 +47,7 @@
   "categories": [
     { "id": "player", "name": "Player" },
     { "id": "money", "name": "Money and resources" },
+    { "id": "items", "name": "Items and equipment" },
     { "id": "world", "name": "World" }
   ],
   "cheats": [
@@ -58,9 +65,34 @@
       "description": "Punches, melee swings and skateboard pushes use no stamina.",
       "warning": "Single player only. In a multiplayer session your game stops matching the host's." },
     { "id": "never_wanted", "name": "Never wanted", "category": "player", "control": "toggle",
-      "action": "patch", "site": "set_pursuit_level", "bytes": "E9 29 02 00 00 90", "original": "0F 85 28 02 00 00",
+      "action": "patch", "site": "set_pursuit_level", "bytes": "85 FF", "original": "84 C0",
       "hotkey": "F3",
-      "description": "Your wanted level cannot change, so the police do not come after you. Turn it on while nobody is chasing you: a chase that has already started would not end.",
+      "description": "Your wanted level cannot go up, so the police do not come after you. A chase that is already running ends the usual way, or at once with Lose the police.",
+      "warning": "Single player only. In a multiplayer session your game stops matching the host's." },
+    { "id": "lose_police", "name": "Lose the police", "category": "player", "control": "button", "action": "set",
+      "value": "time_since_sighted", "to": 1000, "hotkey": "F10",
+      "description": "Ends a police chase: the game counts you as out of sight for long enough to have escaped. If an officer is looking at you right then, press it again once you are out of view.",
+      "warning": "Single player only. In a multiplayer session your game stops matching the host's." },
+    { "id": "rank", "name": "Rank", "category": "player", "control": "select", "action": "set",
+      "value": "rank",
+      "options": [
+        { "name": "Street Rat", "value": 0 },
+        { "name": "Hoodlum", "value": 1 },
+        { "name": "Peddler", "value": 2 },
+        { "name": "Hustler", "value": 3 },
+        { "name": "Bagman", "value": 4 },
+        { "name": "Enforcer", "value": 5 },
+        { "name": "Shot Caller", "value": 6 },
+        { "name": "Block Boss", "value": 7 },
+        { "name": "Underlord", "value": 8 },
+        { "name": "Baron", "value": 9 },
+        { "name": "Kingpin", "value": 10 }
+      ],
+      "description": "Your rank. Shops and dealers check it directly, so goods that need a rank open up at once. The rank shown on screen and new map regions follow the next time you gain a rank step in the game.",
+      "warning": "Single player only. In a multiplayer session your game stops matching the host's." },
+    { "id": "tier", "name": "Rank tier", "category": "player", "control": "number", "action": "set",
+      "value": "tier", "min": 1, "max": 5, "step": 1,
+      "description": "The step within your rank, from 1 to 5. Type a number and press Enter or Apply.",
       "warning": "Single player only. In a multiplayer session your game stops matching the host's." },
     { "id": "xp", "name": "Experience", "category": "player", "control": "number", "action": "set",
       "value": "xp", "min": 0, "max": 100000, "step": 100,
@@ -94,6 +126,10 @@
       "value": "bank", "hotkey": "F8",
       "description": "Keeps your bank balance where it is, whatever you pay or receive.",
       "warning": "Single player only. In a multiplayer session your game stops matching the host's." },
+    { "id": "free_shopping", "name": "Free shop goods", "category": "items", "control": "toggle",
+      "action": "patch", "site": "shop_price", "bytes": "0F 57 C0 C3", "original": "48 83 EC 28",
+      "description": "Everything in the shops costs nothing, at the counter and in the phone's delivery shop. A delivery fee still applies. Vehicles, properties, dealers and suppliers keep their prices.",
+      "warning": "Single player only. In a multiplayer session your game stops matching the host's." },
     { "id": "clock_speed", "name": "Clock speed", "category": "world", "control": "select", "action": "set",
       "value": "clock_speed",
       "options": [
@@ -117,6 +153,26 @@
     { "id": "fast_growth", "name": "Fast plant growth", "category": "world", "control": "toggle",
       "action": "patch", "site": "plant_growth", "bytes": "0F 1F 40 00", "original": "F3 0F 5E F8", "hotkey": "F9",
       "description": "Plants are fully grown about a minute of game time after you plant them. They still need water.",
+      "warning": "Single player only. In a multiplayer session your game stops matching the host's." },
+    { "id": "fast_mixing", "name": "Fast mixing", "category": "world", "control": "toggle",
+      "action": "patch", "site": "mix_time", "bytes": "8D 4A 7F", "original": "8D 0C 16",
+      "description": "A mixing station finishes its mix within a few game minutes.",
+      "warning": "Single player only. In a multiplayer session your game stops matching the host's." },
+    { "id": "fast_chemistry", "name": "Fast chemistry station", "category": "world", "control": "toggle",
+      "action": "patch", "site": "chem_cook_time", "bytes": "FE 41 39", "original": "01 71 38",
+      "description": "A cook at the chemistry station is done within a few game minutes.",
+      "warning": "Single player only. In a multiplayer session your game stops matching the host's." },
+    { "id": "fast_oven", "name": "Fast lab oven", "category": "world", "control": "toggle",
+      "action": "patch", "site": "oven_cook_time", "bytes": "FE 41 41", "original": "FF 41 40",
+      "description": "The lab oven finishes cooking within a few game minutes.",
+      "warning": "Single player only. In a multiplayer session your game stops matching the host's." },
+    { "id": "fast_cauldron", "name": "Fast cauldron", "category": "world", "control": "toggle",
+      "action": "patch", "site": "cauldron_cook_time", "bytes": "33 C0", "original": "2B C7",
+      "description": "A cauldron finishes cooking at the next game minute.",
+      "warning": "Single player only. In a multiplayer session your game stops matching the host's." },
+    { "id": "fast_drying", "name": "Fast drying", "category": "world", "control": "toggle",
+      "action": "patch", "site": "drying_time", "bytes": "0F 28 F7 90", "original": "F3 0F 59 F0",
+      "description": "Everything on a drying rack gains one quality step every game minute.",
       "warning": "Single player only. In a multiplayer session your game stops matching the host's." }
   ]
 }

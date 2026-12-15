@@ -353,6 +353,11 @@ uint64_t ValueResolver::readPtr(uint64_t address)
 {
     uint64_t p = 0;
     if (!read_(address, &p, sizeof p)) throw ExprError("cannot read the pointer at " + hexAddr(address));
+    // What [ ] reads is followed as a pointer to an object, and objects are aligned: an odd number is
+    // not a pointer. A Unity IL2CPP game keeps exactly such a number (an index with bit 0 set) in a
+    // metadata global until its code fills the global in. It must never be followed: the address it
+    // gives could by chance be mapped, and a freeze would then write there.
+    if (p & 1) throw ExprError("the pointer at " + hexAddr(address) + " is not set yet");
     return p;
 }
 
