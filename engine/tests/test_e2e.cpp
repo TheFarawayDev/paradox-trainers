@@ -969,6 +969,82 @@ TEST(e2e_unknown_build_and_destructor_restores)
     t.stop();
 }
 
+// A patch with a code cave: the target's 'gold += 1' jumps to a cave that adds 100 instead when the
+// inventory is the one whose pointer the engine keeps in the cave's slot.
+TEST(e2e_cave_patch)
+{
+    const auto exe = test::targetExe();
+    REQUIRE(!exe.empty());
+    const auto base = writeCheatFile(exe, true);
+    REQUIRE(!base.empty());
+    json::Value doc;
+    json::Error jerr;
+    REQUIRE(json::parse(test::readText(base), doc, jerr));
+    for (auto& [k, v] : doc.members()) {
+        if (k == "values") {
+            json::Value inv = json::Value::object();
+            inv.set("type", json::Value::string("u64"));
+            inv.set("address", json::Value::string("[[g_session] + session_off_player] + player_off_inventory"));
+            v.set("inventory", inv);
+        } else if (k == "cheats") {
+            json::Value c = json::Value::object();
+            c.set("id", json::Value::string("gold_boost"));
+            c.set("name", json::Value::string("Gold grows by 100"));
+            c.set("category", json::Value::string("money"));
+            c.set("control", json::Value::string("toggle"));
+            c.set("action", json::Value::string("patch"));
+            c.set("value", json::Value::string("inventory"));
+            c.set("site", json::Value::string("gold_inc"));
+            c.set("original", json::Value::string("FF 42 ?? 48 63 42 04"));   // ?? and @2: the byte comes from the site
+            // cmp rdx, [slot]; jne L1; add dword [rdx+4], 100; jmp L2; L1: inc dword [rdx+4];
+            // L2: movsxd rax, dword [rdx+4]; jmp site+7
+            c.set("cave", json::Value::string("48 3B 15 slot 75 06 83 42 04 64 EB 03 FF 42 @2 48 63 42 04 E9 site+7"));
+            v.push(c);
+        }
+    }
+    const auto file = base.parent_path() / "trainer-cave.json";
+    test::writeText(file, doc.dump());
+
+    Target t;
+    REQUIRE(t.start(exe, test::workDir() / "e2e" / "truth-cave.json"));
+    EngineOptions opt;
+    opt.cheatFile = file;
+    opt.pid = t.pid();
+    opt.hotkeys = false;
+    uint64_t siteAddr = 0;
+    {
+        Engine eng(opt);
+        REQUIRE(eng.start());
+        CHECK_MSG(waitFor([&] { return eng.status().state == EngineState::Attached; }), describe(eng.status()));
+        const auto site = signature(eng.status(), "gold_inc");
+        REQUIRE(site && site->ok);
+        siteAddr = site->result;
+        CHECK(waitFor([&] { return isAvailable(eng, "gold_boost"); }));
+        CommandResult r = eng.toggle("gold_boost", true);
+        CHECK_MSG(r.ok, r.message);
+        CHECK_EQ(codeAt(t, siteAddr)[0], uint8_t{0xE9});
+        std::this_thread::sleep_for(300ms);   // the engine fills the slot on its next tick
+        t.cmd("set gold 10");
+        t.cmd("tick");
+        CHECK_EQ(t.getI("gold"), 110LL);
+        // off: the original code is back
+        r = eng.toggle("gold_boost", false);
+        CHECK_MSG(r.ok, r.message);
+        CHECK(codeAt(t, siteAddr) == kOriginal);
+        t.cmd("tick");
+        CHECK_EQ(t.getI("gold"), 111LL);
+        // on again: the same cave is used
+        CHECK(eng.toggle("gold_boost", true).ok);
+        std::this_thread::sleep_for(300ms);
+        t.cmd("tick");
+        CHECK_EQ(t.getI("gold"), 211LL);
+    }   // ~Engine restores the site
+    CHECK(codeAt(t, siteAddr) == kOriginal);
+    t.cmd("tick");
+    CHECK_EQ(t.getI("gold"), 212LL);
+    t.stop();
+}
+
 // A file with errors that still has values and cheats (the app shows them with the problems).
 TEST(e2e_bad_cheat_file_with_cheats)
 {

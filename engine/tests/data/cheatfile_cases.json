@@ -1150,6 +1150,446 @@
    ]
   },
   {
+   "name": "cave patch",
+   "edits": [
+    {
+     "op": "remove",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "bytes"
+     ]
+    },
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "original"
+     ],
+     "value": "74 05 90 90 90"
+    },
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "cave"
+     ],
+     "value": "80 3D slot 00 0F 85 site+5 E9 site+7"
+    }
+   ],
+   "expect": []
+  },
+  {
+   "name": "cave patch with slot value",
+   "edits": [
+    {
+     "op": "remove",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "bytes"
+     ]
+    },
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "original"
+     ],
+     "value": "74 05 90 90 90"
+    },
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "cave"
+     ],
+     "value": "80 3D slot 00 0F 85 site+5 E9 site+7"
+    },
+    {
+     "op": "set",
+     "path": [
+      "values",
+      "me"
+     ],
+     "value": {
+      "type": "u64",
+      "address": "target.exe + 0x200"
+     }
+    },
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "value"
+     ],
+     "value": "me"
+    }
+   ],
+   "expect": []
+  },
+  {
+   "name": "cave patch with bytes too",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "cave"
+     ],
+     "value": "80 3D slot 00 0F 85 site+5 E9 site+7"
+    }
+   ],
+   "expect": [
+    "error: cheat no_reload: a patch needs one of \"bytes\" and \"cave\"",
+    "error: cheat no_reload: a patch with a cave replaces 5 to 32 bytes (\"original\")"
+   ]
+  },
+  {
+   "name": "cave patch without bytes or cave",
+   "edits": [
+    {
+     "op": "remove",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "bytes"
+     ]
+    }
+   ],
+   "expect": [
+    "error: cheat no_reload: a patch needs one of \"bytes\" and \"cave\""
+   ]
+  },
+  {
+   "name": "cave patch short original",
+   "edits": [
+    {
+     "op": "remove",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "bytes"
+     ]
+    },
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "cave"
+     ],
+     "value": "80 3D slot 00 0F 85 site+5 E9 site+7"
+    }
+   ],
+   "expect": [
+    "error: cheat no_reload: a patch with a cave replaces 5 to 32 bytes (\"original\")"
+   ]
+  },
+  {
+   "name": "cave patch long original",
+   "edits": [
+    {
+     "op": "remove",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "bytes"
+     ]
+    },
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "original"
+     ],
+     "value": "90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90"
+    },
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "cave"
+     ],
+     "value": "80 3D slot 00 0F 85 site+5 E9 site+7"
+    }
+   ],
+   "expect": [
+    "error: cheat no_reload: a patch with a cave replaces 5 to 32 bytes (\"original\")"
+   ]
+  },
+  {
+   "name": "cave patch bad text",
+   "edits": [
+    {
+     "op": "remove",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "bytes"
+     ]
+    },
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "original"
+     ],
+     "value": "74 05 90 90 90"
+    },
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "cave"
+     ],
+     "value": "90 site+x zz"
+    }
+   ],
+   "expect": [
+    "error: cheat no_reload: \"cave\" '90 site+x zz' is not code cave text: hex bytes, site+N, site-N and slot"
+   ]
+  },
+  {
+   "name": "cave patch too long",
+   "edits": [
+    {
+     "op": "remove",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "bytes"
+     ]
+    },
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "original"
+     ],
+     "value": "74 05 90 90 90"
+    },
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "cave"
+     ],
+     "value": "90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90"
+    }
+   ],
+   "expect": [
+    "error: cheat no_reload: the cave is longer than 512 bytes"
+   ]
+  },
+  {
+   "name": "cave patch with open bytes",
+   "edits": [
+    {
+     "op": "remove",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "bytes"
+     ]
+    },
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "original"
+     ],
+     "value": "74 ?? 90 ??90"
+    },
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "cave"
+     ],
+     "value": "@0 @1 80 3D slot 00 0F 85 site+5 E9 site+7"
+    }
+   ],
+   "expect": []
+  },
+  {
+   "name": "open bytes without cave",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "original"
+     ],
+     "value": "74 ??"
+    },
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "bytes"
+     ],
+     "value": "90 90"
+    }
+   ],
+   "expect": [
+    "error: cheat no_reload: ?? in \"original\" needs \"cave\""
+   ]
+  },
+  {
+   "name": "cave copies past original",
+   "edits": [
+    {
+     "op": "remove",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "bytes"
+     ]
+    },
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "original"
+     ],
+     "value": "74 05 90 90 90"
+    },
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "cave"
+     ],
+     "value": "@5 80 3D slot 00 0F 85 site+5 E9 site+7"
+    }
+   ],
+   "expect": [
+    "error: cheat no_reload: @5 is past the end of \"original\""
+   ]
+  },
+  {
+   "name": "patch value without cave",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "value"
+     ],
+     "value": "gold"
+    }
+   ],
+   "expect": [
+    "error: cheat no_reload: \"value\" on a patch needs \"cave\" (it fills the cave's slot)"
+   ]
+  },
+  {
+   "name": "cave slot value not a pointer",
+   "edits": [
+    {
+     "op": "remove",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "bytes"
+     ]
+    },
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "original"
+     ],
+     "value": "74 05 90 90 90"
+    },
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "cave"
+     ],
+     "value": "80 3D slot 00 0F 85 site+5 E9 site+7"
+    },
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "value"
+     ],
+     "value": "gold"
+    }
+   ],
+   "expect": [
+    "error: cheat no_reload: the cave slot value gold must be a u64 (a pointer)"
+   ]
+  },
+  {
+   "name": "cave slot value missing",
+   "edits": [
+    {
+     "op": "remove",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "bytes"
+     ]
+    },
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "original"
+     ],
+     "value": "74 05 90 90 90"
+    },
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "cave"
+     ],
+     "value": "80 3D slot 00 0F 85 site+5 E9 site+7"
+    },
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "value"
+     ],
+     "value": "nope"
+    }
+   ],
+   "expect": [
+    "error: cheat no_reload: value nope does not exist (add it to \"values\")"
+   ]
+  },
+  {
    "name": "step zero",
    "edits": [
     {

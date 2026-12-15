@@ -60,7 +60,8 @@ COMBOS: dict[tuple[str, str], tuple[tuple[str, ...], tuple[str, ...]]] = {
     ("toggle", "freeze"): (("value",), ("to",)),
     ("toggle", "set"): (("value", "on", "off"), ()),
     ("toggle", "bits"): (("value", "mask"), ()),
-    ("toggle", "patch"): (("site", "bytes", "original"), ()),
+    # "bytes" for a plain patch, or "cave" (and optionally "value") for a patch with a code cave
+    ("toggle", "patch"): (("site", "original"), ("bytes", "cave", "value")),
     ("number", "set"): (("value", "min", "max", "step"), ()),
     ("slider", "set"): (("value", "min", "max", "step"), ()),
     ("slider", "multiply"): (("value", "min", "max", "step"), ()),
@@ -73,9 +74,61 @@ for _c in CONTROLS:
 CHEAT_BASE = ("id", "name", "category", "control", "action")
 CHEAT_OPTIONAL = ("description", "hotkey", "requires", "warning")
 # key order of a cheat written by the tools
-CHEAT_ORDER = CHEAT_BASE + ("value", "to", "on", "off", "mask", "site", "bytes", "original", "min", "max",
+CHEAT_ORDER = CHEAT_BASE + ("value", "to", "on", "off", "mask", "site", "bytes", "original", "cave", "min", "max",
                             "step", "amount", "options", "plugin_command", "args") + CHEAT_OPTIONAL
 NUMBER_KEYS = ("to", "on", "off", "min", "max", "step", "amount")
+# patches with a code cave (CHEAT_FILE.md); the engine has the same limits (paradox/cheatfile.h)
+CAVE_MIN_STEAL, CAVE_MAX_STEAL, CAVE_MAX_CODE = 5, 32, 512
+
+
+def parse_cave(text: str):
+    """The "cave" text of a patch as a list of tokens: ("byte", n), ("site", n) or ("slot", 0); a
+    site or slot token stands for the four bytes of a rel32 and is listed four times. None when
+    malformed."""
+    out = []
+    for w in text.split(" "):
+        if not w:
+            continue
+        if w == "slot":
+            out += [("slot", 0)] * 4
+            continue
+        if re.fullmatch(r"@[0-9]{1,2}", w):
+            out.append(("sitebyte", int(w[1:])))
+            continue
+        m = re.fullmatch(r"site([+-])(0[xX][0-9A-Fa-f]{1,8}|[0-9]{1,8})", w)
+        if m:
+            n = int(m.group(2), 0) if m.group(2)[:2].lower() == "0x" else int(m.group(2))
+            out += [("site", -n if m.group(1) == "-" else n)] * 4
+            continue
+        if re.fullmatch(r"[0-9A-Fa-f]{2}", w):
+            out.append(("byte", int(w, 16)))
+            continue
+        return None
+    return out or None
+
+
+def original_matches(pattern: str, have: bytes) -> bool:
+    """Whether 'have' is what a patch's "original" (hex bytes and ??) spells."""
+    toks = pattern.replace(" ", "")
+    toks = [toks[i:i + 2] for i in range(0, len(toks), 2)]
+    return len(toks) == len(have) and all(t == "??" or int(t, 16) == b for t, b in zip(toks, have))
+
+
+def build_cave(tokens, cave: int, site: int, actual: bytes = b"", slot_offset: int = 0x1000) -> bytes:
+    """The bytes of a cave at 'cave' for a patch at 'site' (the engine's buildPatchCave); 'actual'
+    are the bytes found at the site, which @N copies."""
+    out = bytearray()
+    i = 0
+    while i < len(tokens):
+        kind, n = tokens[i]
+        if kind in ("byte", "sitebyte"):
+            out.append(n if kind == "byte" else (actual[n] if n < len(actual) else 0xCC))
+            i += 1
+            continue
+        target = cave + slot_offset if kind == "slot" else site + n
+        out += ((target - (cave + len(out) + 4)) & 0xFFFFFFFF).to_bytes(4, "little")
+        i += 4
+    return bytes(out)
 
 TOP_KEYS = ("format", "game", "trainer", "signatures", "values", "categories", "cheats")
 GAME_REQUIRED = ("id", "name", "process")
@@ -97,6 +150,9 @@ RE_VERSION = r"^[0-9]+\.[0-9]+\.[0-9]+$"
 RE_DATE = r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
 RE_PLUGIN = r"^[A-Za-z0-9_-]+$"
 RE_BYTES = r"^[0-9A-Fa-f]{2}( ?[0-9A-Fa-f]{2})*$"
+_CAVE_TOKEN = r"(?:[0-9A-Fa-f]{2}|slot|@[0-9]{1,2}|site[+-](?:0[xX][0-9A-Fa-f]{1,8}|[0-9]{1,8}))"
+RE_ORIGINAL = r"^(?:[0-9A-Fa-f]{2}|\?\?)( ?(?:[0-9A-Fa-f]{2}|\?\?))*$"
+RE_CAVE = r"^ *%s(?: +%s)* *$" % (_CAVE_TOKEN, _CAVE_TOKEN)
 RE_EXTRA = r"^x_"
 HOTKEY_KEYS = (["F%d" % i for i in range(1, 25)] + [chr(c) for c in range(ord("A"), ord("Z") + 1)]
                + [str(d) for d in range(10)] + ["Num%d" % d for d in range(10)]
@@ -632,7 +688,8 @@ def _structure_cheat(ck: _Checker, c, w: str) -> None:
     ck.string(c, "value", w, RE_NAME, "a value name")
     ck.string(c, "site", w, RE_NAME, "a signature name")
     ck.string(c, "bytes", w, RE_BYTES, "hex bytes like \"90 90\"")
-    ck.string(c, "original", w, RE_BYTES, "hex bytes like \"74 05\"")
+    ck.string(c, "original", w, RE_ORIGINAL, "hex bytes like \"74 05\" (?? for any byte, with \"cave\")")
+    ck.string(c, "cave", w, RE_CAVE, "code cave text: hex bytes, site+N, site-N and slot")
     ck.string(c, "plugin_command", w, RE_NAME, "a command name")
     for k in NUMBER_KEYS:
         if k in c and not _is_num(c[k]):
@@ -817,7 +874,31 @@ def _semantic_cheat(ck: _Checker, c: dict, w: str, vals: dict, trainer: dict, si
                 e = sigs.get(sig_names[site.lower()])
                 if e is not None and e.kind != "address":
                     ck.err(w, "site %s is a kind = %s signature; a patch site needs kind = address" % (site, e.kind))
-        b, o = c.get("bytes"), c.get("original")
+        b, o, cv = c.get("bytes"), c.get("original"), c.get("cave")
+        if ("bytes" in c) == ("cave" in c):
+            ck.err(w, 'a patch needs one of "bytes" and "cave"')
+        if "value" in c and "cave" not in c:
+            ck.err(w, '"value" on a patch needs "cave" (it fills the cave\'s slot)')
+        if _match(RE_ORIGINAL, o) and not _match(RE_BYTES, o) and "cave" not in c:
+            ck.err(w, '?? in "original" needs "cave"')
+        if isinstance(cv, str) and _match(RE_ORIGINAL, o):
+            n = len(o.replace(" ", "")) // 2
+            if n < CAVE_MIN_STEAL or n > CAVE_MAX_STEAL:
+                ck.err(w, 'a patch with a cave replaces %d to %d bytes ("original")' % (CAVE_MIN_STEAL, CAVE_MAX_STEAL))
+            t = parse_cave(cv)
+            if t is not None and len(t) > CAVE_MAX_CODE:
+                ck.err(w, "the cave is longer than %d bytes" % CAVE_MAX_CODE)
+            if t is not None:
+                past = [x for k, x in t if k == "sitebyte" and x >= n]
+                if past:
+                    ck.err(w, '@%d is past the end of "original"' % past[0])
+        vn = c.get("value")
+        if isinstance(vn, str) and "cave" in c:
+            v = vals.get(vn)
+            if not isinstance(v, dict):
+                ck.err(w, "value %s does not exist (add it to \"values\")" % vn)
+            elif v.get("type") in TYPES and v.get("type") not in ("u64", "i64"):
+                ck.err(w, "the cave slot value %s must be a u64 (a pointer)" % vn)
         if _match(RE_BYTES, b) and _match(RE_BYTES, o) and len(b.replace(" ", "")) != len(o.replace(" ", "")):
             ck.err(w, '"bytes" and "original" must have the same length')
         return
@@ -924,6 +1005,7 @@ def json_schema() -> dict:
         "number": {"type": "number"},
         "positive": {"type": "number", "exclusiveMinimum": 0},
         "hexbytes": s(RE_BYTES, desc="Hex bytes, for example \"90 90 90\"."),
+        "hexoriginal": s(RE_ORIGINAL, desc="Hex bytes, for example \"74 05\"; ?? (any byte) only in a patch with \"cave\"."),
         "hotkey": s(RE_HOTKEY, desc="Ctrl/Shift/Alt modifiers joined with + and a key: F1, Ctrl+F2, Shift+Num5."),
     }
     base_props = {"id": {"$ref": "#/$defs/id"}, "name": {"$ref": "#/$defs/text"},
@@ -934,7 +1016,9 @@ def json_schema() -> dict:
     extra_props = {"value": {"$ref": "#/$defs/name"}, "to": {"$ref": "#/$defs/number"},
                    "on": {"$ref": "#/$defs/number"}, "off": {"$ref": "#/$defs/number"},
                    "mask": {"type": "integer", "minimum": 1}, "site": {"$ref": "#/$defs/name"},
-                   "bytes": {"$ref": "#/$defs/hexbytes"}, "original": {"$ref": "#/$defs/hexbytes"},
+                   "bytes": {"$ref": "#/$defs/hexbytes"}, "original": {"$ref": "#/$defs/hexoriginal"},
+                   "cave": {"type": "string", "minLength": 1,
+                            "description": "Code cave text: hex bytes, site+N / site-N (a rel32 to the patch site plus N) and slot (a rel32 to the u64 the engine fills with \"value\")."},
                    "min": {"$ref": "#/$defs/number"}, "max": {"$ref": "#/$defs/number"},
                    "step": {"$ref": "#/$defs/positive"}, "amount": {"$ref": "#/$defs/number"},
                    "options": {"type": "array", "minItems": 1, "items": obj(
@@ -1320,12 +1404,30 @@ def resolve_static(cf: CheatFile, sigs, exe: str) -> tuple[list[tuple], list[Pro
             probs.append(Problem("error", "signature %s" % name, "%s against %s: %s (used by %s)"
                                  % (r.status, os.path.basename(exe), r.error or r.status, ", ".join(users))))
         rows.append((name, e.kind, r.status, res, ", ".join(users)))
+    # the bytes a patch replaces must be the ones in the exe; a patch with a code cave also gets the
+    # capture rules for whole instructions and branches into the replaced bytes
+    from types import SimpleNamespace
+    from .capture import check_site
+    for c in cf.cheats:
+        if not (isinstance(c, dict) and c.get("action") == "patch" and isinstance(c.get("site"), str)
+                and c["site"].lower() in sites and _match(RE_ORIGINAL, c.get("original"))):
+            continue
+        w = "cheat %s" % c.get("id")
+        n = len(c["original"].replace(" ", "")) // 2
+        rva = sites[c["site"].lower()]
+        have = img.read(rva, n) if img.in_image(rva, n) else b""
+        if not original_matches(c["original"], have):
+            probs.append(Problem("error", w, "the bytes at RVA %s are %s, not the original %s"
+                                 % (fmt_hex(rva), have.hex(" ").upper(), c["original"].upper())))
+        elif "cave" in c and n >= CAVE_MIN_STEAL:
+            errs, warns, _l = check_site(img, rva, SimpleNamespace(steal=n, original=have), movable=False)
+            probs += [Problem("error", w, m) for m in errs] + [Problem("warning", w, m) for m in warns]
     # a patch and a capture must never change the same bytes
     from .capture import patch_overlaps
     patches = []
     for c in cf.cheats:
         if isinstance(c, dict) and c.get("action") == "patch" and isinstance(c.get("site"), str) \
-                and c["site"].lower() in sites and _match(RE_BYTES, c.get("original")):
+                and c["site"].lower() in sites and _match(RE_ORIGINAL, c.get("original")):
             patches.append((str(c.get("id")), sites[c["site"].lower()], len(c["original"].replace(" ", "")) // 2))
     for cname, cid in patch_overlaps(captures, patches):
         probs.append(Problem("error", "cheat %s" % cid, "its patch bytes overlap the stolen bytes of capture %s; "
@@ -1455,18 +1557,19 @@ def evaluate_live(cf: CheatFile, sigs, proc) -> tuple[list[tuple], list[Problem]
         except AddressError as e:
             probs.append(Problem("error", w, str(e)))
             continue
-        want = bytes.fromhex(str(c.get("original", "")).replace(" ", ""))
-        patched = bytes.fromhex(str(c.get("bytes", "")).replace(" ", ""))
-        have = proc.try_read(site, len(want)) if want else None
+        pattern = str(c.get("original", ""))
+        n = len(pattern.replace(" ", "")) // 2 if _match(RE_ORIGINAL, pattern) else 0
+        patched = bytes.fromhex(str(c.get("bytes", "")).replace(" ", "")) if _match(RE_BYTES, c.get("bytes")) else b""
+        have = proc.try_read(site, n) if n else None
         if have is None:
             probs.append(Problem("error", w, "cannot read the patch site at %s" % fmt_addr(site)))
-        elif have == want:
+        elif original_matches(pattern, have):
             pass
-        elif have == patched:
+        elif have == patched or ("cave" in c and have[:1] == b"\xe9"):
             probs.append(Problem("warning", w, "the site at %s is currently patched" % proc.symbolize(site)))
         else:
             probs.append(Problem("error", w, "the bytes at %s are %s, not the original %s" % (
-                proc.symbolize(site), have.hex(" ").upper(), want.hex(" ").upper())))
+                proc.symbolize(site), have.hex(" ").upper(), pattern.upper())))
     return rows, probs, current
 
 

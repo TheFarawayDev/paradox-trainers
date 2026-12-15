@@ -339,4 +339,153 @@ HookResult removeCapture(Process& proc, CaptureHook& hook, std::string& err)
     return HookResult::Ok;
 }
 
+std::vector<uint8_t> buildPatchCave(uint64_t cave, uint64_t site, const std::vector<CaveToken>& code, const std::vector<uint8_t>& actual)
+{
+    std::vector<uint8_t> c;
+    for (size_t i = 0; i < code.size();) {
+        const CaveToken& t = code[i];
+        if (t.kind == CaveToken::Kind::Byte || t.kind == CaveToken::Kind::SiteByte) {
+            const size_t at = static_cast<size_t>(t.n);
+            c.push_back(t.kind == CaveToken::Kind::Byte ? static_cast<uint8_t>(t.n) : at < actual.size() ? actual[at] : 0xCC);
+            ++i;
+            continue;
+        }
+        const uint64_t target = t.kind == CaveToken::Kind::Slot ? cave + kPatchSlotOffset : site + static_cast<uint64_t>(t.n);
+        put32(c, static_cast<int64_t>(target - (cave + c.size() + 4)));
+        i += 4;   // a rel32 takes four tokens
+    }
+    return c;
+}
+
+namespace {
+// The bytes a cave patch replaced, as its data page keeps them (u32 count at +8, the bytes at +12).
+bool patchCaveOriginal(const Process& proc, uint64_t cave, size_t n, std::vector<uint8_t>& actual)
+{
+    uint32_t count = 0;
+    actual.assign(n, 0);
+    return proc.read(cave + kPatchSlotOffset + 8, &count, sizeof count) && count == n &&
+           proc.read(cave + kPatchSlotOffset + 12, actual.data(), n);
+}
+}  // namespace
+
+uint64_t patchCaveAt(const Process& proc, uint64_t site, size_t steal, const std::vector<CaveToken>& code)
+{
+    std::vector<uint8_t> have(steal);
+    if (steal < 5 || !proc.read(site, have.data(), steal) || have[0] != 0xE9) return 0;
+    int32_t rel = 0;
+    std::memcpy(&rel, have.data() + 1, 4);
+    const uint64_t cave = site + 5 + static_cast<int64_t>(rel);
+    if (buildSiteJump(cave, site, static_cast<int>(steal)) != have) return 0;
+    std::vector<uint8_t> actual;
+    if (!patchCaveOriginal(proc, cave, steal, actual)) return 0;
+    const std::vector<uint8_t> want = buildPatchCave(cave, site, code, actual);
+    std::vector<uint8_t> got(want.size());
+    Process::Region r;
+    if (!proc.queryRegion(cave, r) || r.protect != PAGE_EXECUTE_READ || !proc.read(cave, got.data(), got.size()) || got != want) return 0;
+    return cave;
+}
+
+HookResult installPatchCave(Process& proc, uint64_t site, const Cheat& c, uint64_t& cave, std::string& err)
+{
+    err.clear();
+    const size_t n = c.original.size();
+    if (n < 5 || n > 32 || c.cave.empty() || c.cave.size() > kCavePage - 64 || !site) {
+        err = "the cave patch is not valid";
+        return HookResult::Failed;
+    }
+    std::vector<uint8_t> have(n);
+    auto siteIsOriginal = [&]() {
+        if (!proc.read(site, have.data(), n)) {
+            err = "cannot read the patch site";
+            return false;
+        }
+        if (!originalMatches(c, have)) {
+            err = "the code at the patch site is " + hexBytes(have) + ", not " + hexBytes(c.original);
+            return false;
+        }
+        return true;
+    };
+    if (!siteIsOriginal()) return HookResult::Failed;
+    const std::vector<uint8_t> actual = have;   // the bytes to put back, and the ones @N copies
+    if (cave) {
+        // a cave of an earlier attach serves only when it was made for the same bytes
+        std::vector<uint8_t> kept;
+        if (!patchCaveOriginal(proc, cave, n, kept) || kept != actual) cave = 0;
+    }
+    if (!cave) {
+        uint64_t at = 0;
+        if (!proc.allocNear(site, kCaveSize, at, err)) return HookResult::Failed;
+        const std::vector<uint8_t> bytes = buildPatchCave(at, site, c.cave, actual);
+        const uint32_t count = static_cast<uint32_t>(n);
+        if (!proc.write(at, bytes.data(), bytes.size()) || !proc.write(at + kPatchSlotOffset + 8, &count, sizeof count) ||
+            !proc.write(at + kPatchSlotOffset + 12, actual.data(), n)) {
+            err = "cannot write the code cave";
+            return HookResult::Failed;
+        }
+        if (!proc.protect(at, kCavePage, PAGE_EXECUTE_READ, err)) return HookResult::Failed;
+        cave = at;
+    }
+    const uint64_t zero = 0;   // the slot starts empty: the engine fills it while the cheat is on
+    if (!proc.write(cave + kPatchSlotOffset, &zero, sizeof zero)) {
+        err = "cannot write the code cave";
+        return HookResult::Failed;
+    }
+    const int64_t reach = static_cast<int64_t>(cave - (site + 5));
+    if (reach > INT32_MAX || reach < INT32_MIN) {
+        err = "the code cave is out of reach of the site";
+        return HookResult::Failed;
+    }
+    const std::vector<uint8_t> jump = buildSiteJump(cave, site, static_cast<int>(n));
+    SuspendedThreads frozen(proc.pid());
+    if (!frozen.ok()) {
+        err = frozen.error();
+        return HookResult::Busy;
+    }
+    if (frozen.anyRipIn(site + 1, site + n)) {
+        err = "a thread is inside the patch site";
+        return HookResult::Busy;
+    }
+    if (!siteIsOriginal() || have != actual) return HookResult::Failed;
+    if (!proc.writeCode(site, jump.data(), jump.size(), err)) return HookResult::Failed;
+    if (!proc.read(site, have.data(), n) || have != jump) {
+        std::string ignore;
+        proc.writeCode(site, actual.data(), n, ignore);
+        err = "the jump at the patch site did not stick";
+        return HookResult::Failed;
+    }
+    return HookResult::Ok;
+}
+
+HookResult removePatchCave(Process& proc, uint64_t site, const Cheat& c, uint64_t cave, std::string& err)
+{
+    err.clear();
+    const size_t n = c.original.size();
+    std::vector<uint8_t> have(n);
+    if (!proc.read(site, have.data(), n)) {
+        err = "cannot read the patch site";
+        return HookResult::Failed;
+    }
+    if (originalMatches(c, have)) return HookResult::Ok;
+    std::vector<uint8_t> actual;
+    if (!cave || have != buildSiteJump(cave, site, static_cast<int>(n)) || !patchCaveOriginal(proc, cave, n, actual) ||
+        !originalMatches(c, actual)) {
+        err = "the code at the patch site is " + hexBytes(have) + ", not the engine's jump; left as it is";
+        return HookResult::Failed;
+    }
+    SuspendedThreads frozen(proc.pid());
+    if (!frozen.ok()) {
+        err = frozen.error();
+        return HookResult::Busy;
+    }
+    if (frozen.anyRipIn(site + 1, site + n)) {
+        err = "a thread is inside the patch site";
+        return HookResult::Busy;
+    }
+    // The slot goes back to 0 first, so a thread still inside the cave finds nothing to act on.
+    const uint64_t zero = 0;
+    proc.write(cave + kPatchSlotOffset, &zero, sizeof zero);
+    if (!proc.writeCode(site, actual.data(), n, err)) return HookResult::Failed;
+    return HookResult::Ok;
+}
+
 }  // namespace paradox::detail

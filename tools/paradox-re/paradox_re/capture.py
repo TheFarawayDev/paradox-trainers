@@ -55,9 +55,11 @@ def _why_not_movable(capstone, ins) -> str | None:
     return None
 
 
-def check_site(image, site_rva: int, spec) -> tuple[list[str], list[str], list[str]]:
+def check_site(image, site_rva: int, spec, movable: bool = True) -> tuple[list[str], list[str], list[str]]:
     """Check the stolen bytes of a capture at 'site_rva' of a pe.PEImage. 'spec' is the entry's
-    sigsfile.CaptureSpec. Returns (errors, warnings, listing): the listing is one text line per
+    sigsfile.CaptureSpec (or anything with .steal and .original). With movable=False (a patch with a
+    code cave, which writes its own code instead of moving the stolen bytes) the instructions need
+    not be position independent. Returns (errors, warnings, listing): the listing is one text line per
     stolen instruction ("+0  sub rsp, 0x48")."""
     capstone, md = _decoder()
     errors: list[str] = []
@@ -77,7 +79,7 @@ def check_site(image, site_rva: int, spec) -> tuple[list[str], list[str], list[s
         if total >= n:
             break
         listing.append("+%-2d %s" % (total, _text(ins)))
-        why = _why_not_movable(capstone, ins)
+        why = _why_not_movable(capstone, ins) if movable else None
         if why:
             errors.append("the instruction at +%d (%s) %s; it cannot be moved into the cave" % (total, _text(ins), why))
         total += ins.size

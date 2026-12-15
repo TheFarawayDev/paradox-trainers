@@ -40,6 +40,7 @@
 #include <string>
 #include <vector>
 
+#include "paradox/cheatfile.h"
 #include "paradox/process.h"
 #include "paradox/sigs.h"
 
@@ -84,6 +85,22 @@ enum class HookResult : uint8_t {
 std::vector<uint8_t> buildCaveCode(uint64_t cave, uint64_t site, const CaptureSpec& spec);
 // The bytes that replace the stolen bytes at the site: jmp cave, then nops.
 std::vector<uint8_t> buildSiteJump(uint64_t cave, uint64_t site, int steal);
+
+// ---------------------------------------------------------------- patches with a code cave
+// A patch cheat with "cave" (CHEAT_FILE.md): the 'original' bytes at the site become a jump to a
+// cave whose code the cheat file writes (paradox::CaveToken). The cave's data page holds one u64,
+// the slot, that the engine keeps filled with the cheat's value (0 while the value is not there),
+// then the bytes the jump replaced (u32 count at slot + 8, the bytes at slot + 12): "original" may
+// leave bytes open (??), so these are the ones put back, and the ones @N copies into the cave.
+// Install and remove work like a capture: every thread suspended, no thread inside the bytes that
+// change, and the site must hold exactly the original bytes (or the jump, to remove).
+constexpr uint64_t kPatchSlotOffset = kCavePage;
+std::vector<uint8_t> buildPatchCave(uint64_t cave, uint64_t site, const std::vector<CaveToken>& code,
+                                    const std::vector<uint8_t>& actual);
+// The cave the site jumps to when it holds this cave patch already (an earlier attach), else 0.
+uint64_t patchCaveAt(const Process& proc, uint64_t site, size_t steal, const std::vector<CaveToken>& code);
+HookResult installPatchCave(Process& proc, uint64_t site, const Cheat& c, uint64_t& cave, std::string& err);
+HookResult removePatchCave(Process& proc, uint64_t site, const Cheat& c, uint64_t cave, std::string& err);
 
 // A cave found in the game, as its header describes it.
 struct FoundCave {

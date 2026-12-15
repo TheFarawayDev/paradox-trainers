@@ -36,7 +36,7 @@ const std::vector<std::string> kBuildOptional = {"label"};
 const std::vector<std::string> kCheatBase = {"id", "name", "category", "control", "action"};
 const std::vector<std::string> kCheatOptional = {"description", "hotkey", "requires", "warning"};
 const std::vector<std::string> kCheatExtras = {"value", "to", "on", "off", "mask", "site", "bytes", "original", "min",
-                                               "max", "step", "amount", "options", "plugin_command", "args"};
+                                               "max", "step", "amount", "options", "plugin_command", "args", "cave"};
 const std::vector<std::string> kNumberKeys = {"to", "on", "off", "min", "max", "step", "amount"};
 
 const std::vector<StandardCategory> kStandardCategories = {
@@ -61,7 +61,8 @@ const Combo* comboFor(const std::string& ctl, const std::string& act)
         m[{"toggle", "freeze"}] = {{"value"}, {"to"}};
         m[{"toggle", "set"}] = {{"value", "on", "off"}, {}};
         m[{"toggle", "bits"}] = {{"value", "mask"}, {}};
-        m[{"toggle", "patch"}] = {{"site", "bytes", "original"}, {}};
+        // "bytes" for a plain patch, or "cave" (and optionally "value") for a patch with a code cave
+        m[{"toggle", "patch"}] = {{"site", "original"}, {"bytes", "cave", "value"}};
         m[{"number", "set"}] = {{"value", "min", "max", "step"}, {}};
         m[{"slider", "set"}] = {{"value", "min", "max", "step"}, {}};
         m[{"slider", "multiply"}] = {{"value", "min", "max", "step"}, {}};
@@ -165,6 +166,20 @@ bool rePlugin(std::string_view s)   // ^[A-Za-z0-9_-]+$
     for (char c : s)
         if (!(isLower(c) || isUpper(c) || isDigit(c) || c == '_' || c == '-')) return false;
     return true;
+}
+bool reOriginal(std::string_view s)   // ^(?:[0-9A-Fa-f]{2}|\?\?)( ?(?:[0-9A-Fa-f]{2}|\?\?))*$
+{
+    size_t i = 0;
+    bool first = true;
+    while (i < s.size()) {
+        if (!first && s[i] == ' ') ++i;
+        if (i + 2 > s.size()) return false;
+        const bool any = s[i] == '?' && s[i + 1] == '?';
+        if (!any && (!isHexC(s[i]) || !isHexC(s[i + 1]))) return false;
+        i += 2;
+        first = false;
+    }
+    return !first;
 }
 bool reBytes(std::string_view s)   // ^[0-9A-Fa-f]{2}( ?[0-9A-Fa-f]{2})*$
 {
@@ -430,7 +445,9 @@ void structureCheat(Checker& ck, const Value& c, const std::string& w)
     ck.string(c, "value", w, reName, "a value name");
     ck.string(c, "site", w, reName, "a signature name");
     ck.string(c, "bytes", w, reBytes, "hex bytes like \"90 90\"");
-    ck.string(c, "original", w, reBytes, "hex bytes like \"74 05\"");
+    ck.string(c, "original", w, reOriginal, "hex bytes like \"74 05\" (?? for any byte, with \"cave\")");
+    ck.string(c, "cave", w, [](std::string_view s) { std::vector<CaveToken> t; return parseCaveText(s, t); },
+              "code cave text: hex bytes, site+N, site-N and slot");
     ck.string(c, "plugin_command", w, reName, "a command name");
     for (const std::string& k : kNumberKeys)
         if (c.has(k) && !isNum(c.find(k))) ck.err(w, "\"" + k + "\" must be a number");
@@ -540,6 +557,30 @@ void semanticCheat(Checker& ck, const Value& c, const std::string& w, const Valu
         }
         const std::string* b = str(c.find("bytes"));
         const std::string* o = str(c.find("original"));
+        const std::string* cv = str(c.find("cave"));
+        if (c.has("bytes") == c.has("cave")) ck.err(w, "a patch needs one of \"bytes\" and \"cave\"");
+        if (c.has("value") && !c.has("cave")) ck.err(w, "\"value\" on a patch needs \"cave\" (it fills the cave's slot)");
+        if (o && reOriginal(*o) && !reBytes(*o) && !c.has("cave")) ck.err(w, "?? in \"original\" needs \"cave\"");
+        if (cv && o && reOriginal(*o)) {
+            std::vector<uint8_t> ob;
+            std::vector<bool> any;
+            parseOriginalBytes(*o, ob, any);
+            if (ob.size() < static_cast<size_t>(kCaveMinSteal) || ob.size() > static_cast<size_t>(kCaveMaxSteal))
+                ck.err(w, format("a patch with a cave replaces %d to %d bytes (\"original\")", kCaveMinSteal, kCaveMaxSteal));
+            std::vector<CaveToken> t;
+            if (parseCaveText(*cv, t) && t.size() > static_cast<size_t>(kCaveMaxCode)) ck.err(w, format("the cave is longer than %d bytes", kCaveMaxCode));
+            for (const CaveToken& x : t)
+                if (x.kind == CaveToken::Kind::SiteByte && static_cast<size_t>(x.n) >= ob.size()) {
+                    ck.err(w, format("@%d is past the end of \"original\"", static_cast<int>(x.n)));
+                    break;
+                }
+        }
+        if (const std::string* vn = str(c.find("value")); vn && c.has("cave")) {
+            const Value* v = vals.isObject() ? vals.find(*vn) : nullptr;
+            const std::string* tp = v && v->isObject() ? str(v->find("type")) : nullptr;
+            if (!v || !v->isObject()) ck.err(w, "value " + *vn + " does not exist (add it to \"values\")");
+            else if (tp && *tp != "u64" && *tp != "i64") ck.err(w, "the cave slot value " + *vn + " must be a u64 (a pointer)");
+        }
         if (b && o && reBytes(*b) && reBytes(*o)) {
             auto strip = [](std::string s) {
                 s.erase(std::remove(s.begin(), s.end(), ' '), s.end());
@@ -671,6 +712,86 @@ const char* multiplayerName(Multiplayer m)
 {
     static const char* n[] = {"blocked", "local", "plugin"};
     return n[static_cast<int>(m)];
+}
+
+bool parseCaveText(std::string_view text, std::vector<CaveToken>& out, std::string* err)
+{
+    out.clear();
+    auto fail = [&](const std::string& why) {
+        if (err) *err = why;
+        out.clear();
+        return false;
+    };
+    size_t i = 0;
+    while (i < text.size()) {
+        if (text[i] == ' ') { ++i; continue; }
+        size_t j = text.find(' ', i);
+        if (j == std::string_view::npos) j = text.size();
+        const std::string_view w = text.substr(i, j - i);
+        i = j;
+        CaveToken t;
+        if (w.size() >= 2 && w.size() <= 3 && w[0] == '@' && isDigit(w[1]) && (w.size() == 2 || isDigit(w[2]))) {
+            t.kind = CaveToken::Kind::SiteByte;
+            t.n = w.size() == 2 ? w[1] - '0' : (w[1] - '0') * 10 + (w[2] - '0');
+            out.push_back(t);
+            continue;
+        }
+        if (w == "slot") {
+            t.kind = CaveToken::Kind::Slot;
+            for (int k = 0; k < 4; ++k) out.push_back(t);   // a rel32 is four bytes
+            continue;
+        }
+        if (w.size() > 5 && w.substr(0, 4) == "site" && (w[4] == '+' || w[4] == '-')) {
+            std::string_view num = w.substr(5);
+            int base = 10;
+            if (num.size() > 2 && num[0] == '0' && (num[1] == 'x' || num[1] == 'X')) { base = 16; num = num.substr(2); }
+            if (num.empty() || num.size() > 8) return fail("bad offset in " + std::string(w));
+            int64_t n = 0;
+            for (char ch : num) {
+                const int d = isDigit(ch) ? ch - '0' : (base == 16 && isHexC(ch)) ? (ch | 0x20) - 'a' + 10 : -1;
+                if (d < 0) return fail("bad offset in " + std::string(w));
+                n = n * base + d;
+            }
+            t.kind = CaveToken::Kind::Site;
+            t.n = w[4] == '-' ? -n : n;
+            for (int k = 0; k < 4; ++k) out.push_back(t);
+            continue;
+        }
+        if (w.size() == 2 && isHexC(w[0]) && isHexC(w[1])) {
+            auto hv = [](char c) { return isDigit(c) ? c - '0' : (c | 0x20) - 'a' + 10; };
+            t.kind = CaveToken::Kind::Byte;
+            t.n = hv(w[0]) * 16 + hv(w[1]);
+            out.push_back(t);
+            continue;
+        }
+        return fail("\"" + std::string(w) + "\" is not a hex byte, site+N, site-N, slot or @N");
+    }
+    if (out.empty()) return fail("the cave is empty");
+    return true;
+}
+
+bool parseOriginalBytes(std::string_view text, std::vector<uint8_t>& out, std::vector<bool>& any)
+{
+    out.clear();
+    any.clear();
+    if (!reOriginal(text)) return false;
+    auto hv = [](char c) { return isDigit(c) ? c - '0' : (c | 0x20) - 'a' + 10; };
+    for (size_t i = 0; i < text.size();) {
+        if (text[i] == ' ') { ++i; continue; }
+        const bool a = text[i] == '?';
+        out.push_back(a ? 0 : static_cast<uint8_t>(hv(text[i]) * 16 + hv(text[i + 1])));
+        any.push_back(a);
+        i += 2;
+    }
+    return true;
+}
+
+bool originalMatches(const Cheat& c, const std::vector<uint8_t>& have)
+{
+    if (have.size() != c.original.size()) return false;
+    for (size_t i = 0; i < have.size(); ++i)
+        if ((i >= c.originalAny.size() || !c.originalAny[i]) && have[i] != c.original[i]) return false;
+    return true;
 }
 
 bool parseHexBytes(std::string_view text, std::vector<uint8_t>& out)
@@ -1116,7 +1237,8 @@ void buildModel(CheatFile& cf)
             }
             ch.site = s("site");
             parseHexBytes(s("bytes"), ch.bytes);
-            parseHexBytes(s("original"), ch.original);
+            parseOriginalBytes(s("original"), ch.original, ch.originalAny);
+            if (c.has("cave")) parseCaveText(s("cave"), ch.cave);
             if (const Value* o = c.find("options"); o && o->isArray()) {
                 for (const Value& item : o->items()) {
                     if (!item.isObject()) continue;

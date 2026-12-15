@@ -1,10 +1,10 @@
 {
   "format": 1,
-  "x_note": "Made by static analysis of the two game exes of Steam build 15987880 (the base game and Forces of Corruption): every site was read in the disassembly of the files on disk, and nothing in this file has been tried in the running game yet. Both games run under the same process name and use the same player code, so this one file serves both: every signature matches exactly once in each exe, and 'builds' lists both. The credits (f32 at +0x70) and the technology level (i32 at +0x84) are fields of the local player's object. The game keeps its players in a static list and picks the local one by an index stored in it; when a game ends the list is emptied but its array keeps the old pointers, so a plain pointer path could lead into freed memory. The signature 'players' is therefore a capture signature inside the game's own local-player function, behind its empty-list check: the values exist only while the game itself is asking for the local player, and every write happens right after such a call. The evidence is in sigs.ini. The same player object is expected to hold the credits in galactic conquest, in the battles fought from it and in skirmish (the display and the script commands read this one field); that was not checked in the running game. Only the local player's object is written and no game code is patched, so computer players are not affected. Looked for and left out: free or instant production, no population limit and fast hero respawn (the code that charges, times and limits them serves every player, computer players included, and a byte patch cannot tell the local player apart), invulnerable units (the game sets it per unit through a function call, there is no switch per player), revealing the map (the game does it through function calls that also rebuild the fog, not through a value) and the credit limit at +0x74 (the game computes it again by itself).",
+  "x_note": "Made by static analysis of the two game exes of Steam build 15987880 (the base game and Forces of Corruption): every site was read in the disassembly of the files on disk, and nothing in this file has been tried in the running game yet. Both games run under the same process name and use the same player code, so this one file serves both: every signature matches exactly once in each exe, and 'builds' lists both. The credits (f32 at +0x70) and the technology level (i32 at +0x84) are fields of the local player's object. The game keeps its players in a static list and picks the local one by an index stored in it; when a game ends the list is emptied but its array keeps the old pointers, so a plain pointer path could lead into freed memory. The signature 'players' is therefore a capture signature inside the game's own local-player function, behind its empty-list check: the values exist only while the game itself is asking for the local player, and every write happens right after such a call. The evidence is in sigs.ini. The same player object is expected to hold the credits in galactic conquest, in the battles fought from it and in skirmish (the display and the script commands read this one field); that was not checked in the running game. Only the local player's object is written and no game code is patched, so computer players are not affected. Instant construction (0.2.0) is a patch with a code cave: the game's build-time function looks up the player who owns the factory, and the cave compares that player with the local player's object (the cave's slot, which the engine keeps filled from the value local_player) and takes the game's own fast path only for the local player, so computer players build at their normal speed. Looked for and left out: free production (the build cost code differs between the base game and Forces of Corruption), no population limit and fast hero respawn (not traced yet), invulnerable units (the game sets it per unit through a function call, there is no switch per player), revealing the map (the game does it through function calls that also rebuild the fog, not through a value) and the credit limit at +0x74 (the game computes it again by itself).",
   "x_catalog": {
     "status": "ready",
     "hidden": false,
-    "summary": "Edit, add and freeze your credits and set your technology level in single player, for the base game and Forces of Corruption."
+    "summary": "Edit, add and freeze your credits, build everything in seconds and set your technology level in single player, for the base game and Forces of Corruption."
   },
   "game": {
     "id": "empire-at-war",
@@ -18,7 +18,7 @@
     ]
   },
   "trainer": {
-    "version": "0.1.0",
+    "version": "0.2.0",
     "author": "thefarawaydev",
     "updated": "2026-12-15",
     "multiplayer": "blocked",
@@ -30,11 +30,14 @@
       "x_note": "index of the local player in the player array; the game's own local-player function reads it the same way" },
     "credits": { "type": "f32", "address": "[players + ${local_index}*8] + 0x70",
       "x_note": "the local player's credits; 'players' is a capture signature, so the value is there only while the game is asking for the local player" },
+    "local_player": { "type": "u64", "address": "players + ${local_index}*8",
+      "x_note": "the local player's object (a pointer): the slot of the instant construction cave" },
     "tech_level": { "type": "i32", "address": "[players + ${local_index}*8] + 0x84",
       "x_note": "the local player's technology level; the game's own setter keeps it between 0 and the highest level of the current game (+0x88)" }
   },
   "categories": [
     { "id": "money", "name": "Money and resources" },
+    { "id": "units", "name": "Units and vehicles" },
     { "id": "game", "name": "Game" }
   ],
   "cheats": [
@@ -49,6 +52,11 @@
     { "id": "freeze_credits", "name": "Freeze credits", "category": "money", "control": "toggle", "action": "freeze",
       "value": "credits", "hotkey": "F7",
       "description": "Keeps your credits where they are, whatever you build or earn.",
+      "warning": "Single player only. In a multiplayer game your game stops matching the other players'." },
+    { "id": "instant_build", "name": "Instant construction", "category": "units", "control": "toggle", "action": "patch",
+      "value": "local_player", "site": "build_time_owner", "original": "80 B8 ?? ?? 00 00 00",
+      "cave": "80 B8 @2 @3 00 00 00 75 10 48 3B 05 slot 75 05 48 85 E4 EB 02 39 C0 E9 site+7", "hotkey": "F8",
+      "description": "Units, ships, heroes and buildings you order are ready in a few seconds. Computer players build at their normal speed.",
       "warning": "Single player only. In a multiplayer game your game stops matching the other players'." },
     { "id": "tech_level", "name": "Technology level", "category": "game", "control": "number", "action": "set",
       "value": "tech_level", "min": 0, "max": 5, "step": 1,

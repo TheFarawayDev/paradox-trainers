@@ -349,6 +349,12 @@
       "pattern": "^[0-9A-Fa-f]{2}( ?[0-9A-Fa-f]{2})*$",
       "description": "Hex bytes, for example \"90 90 90\"."
     },
+    "hexoriginal": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?:[0-9A-Fa-f]{2}|\\?\\?)( ?(?:[0-9A-Fa-f]{2}|\\?\\?))*$",
+      "description": "Hex bytes, for example \"74 05\"; ?? (any byte) only in a patch with \"cave\"."
+    },
     "hotkey": {
       "type": "string",
       "minLength": 1,
@@ -567,11 +573,19 @@
             "site": {
               "$ref": "#/$defs/name"
             },
+            "original": {
+              "$ref": "#/$defs/hexoriginal"
+            },
             "bytes": {
               "$ref": "#/$defs/hexbytes"
             },
-            "original": {
-              "$ref": "#/$defs/hexbytes"
+            "cave": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Code cave text: hex bytes, site+N / site-N (a rel32 to the patch site plus N) and slot (a rel32 to the u64 the engine fills with \"value\")."
+            },
+            "value": {
+              "$ref": "#/$defs/name"
             }
           },
           "patternProperties": {
@@ -585,7 +599,6 @@
             "control",
             "action",
             "site",
-            "bytes",
             "original"
           ]
         },

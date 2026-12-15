@@ -89,6 +89,18 @@ struct SelectOption {
     json::Value value;   // a JSON number
 };
 
+// One piece of a code cave written in a cheat file (a patch with "cave", CHEAT_FILE.md): a byte,
+// a rel32 to the patch site plus n, a rel32 to the cave's data slot, or the byte found at site + n
+// (for bytes the "original" leaves open with ??).
+inline constexpr int kCaveMinSteal = 5;     // the jump to the cave
+inline constexpr int kCaveMaxSteal = 32;
+inline constexpr int kCaveMaxCode = 512;    // bytes of cave code a cheat file may write
+struct CaveToken {
+    enum class Kind : uint8_t { Byte, Site, Slot, SiteByte };
+    Kind kind = Kind::Byte;
+    int64_t n = 0;   // the byte, or the offset from the site
+};
+
 struct Cheat {
     std::string id, name, category, description, warning, hotkey;
     Control control = Control::Toggle;
@@ -100,6 +112,9 @@ struct Cheat {
     uint64_t mask = 0;
     std::string site;                   // patch: signature name
     std::vector<uint8_t> bytes, original;
+    std::vector<bool> originalAny;      // per byte of 'original': ?? (any byte; patches with "cave" only)
+    std::vector<CaveToken> cave;        // patch with a code cave ("cave"); then 'bytes' is empty and
+                                        // 'value' (optional) is the pointer the engine keeps in the slot
     std::vector<SelectOption> options;
     std::string pluginCommand;
     json::Value args;                   // plugin args (null when absent)
@@ -147,6 +162,14 @@ std::vector<Problem> validateStructure(const json::Value& doc);
 // (non-empty) is reported as an error at "signatures".
 std::vector<Problem> validate(const json::Value& doc, const SigsFile* sigs, const std::string& sigsError = {});
 
+// The "cave" text of a patch: hex bytes, site+N / site-N (a rel32 to the patch site plus N), slot
+// (a rel32 to the cave's data slot) and @N (the byte at site + N), separated by spaces. False (and
+// 'err') when malformed.
+bool parseCaveText(std::string_view text, std::vector<CaveToken>& out, std::string* err = nullptr);
+// The "original" of a patch: hex bytes and ?? (any byte) -> bytes (0 for ??) and which are ??.
+bool parseOriginalBytes(std::string_view text, std::vector<uint8_t>& out, std::vector<bool>& any);
+// Whether 'have' is what the patch's "original" spells.
+bool originalMatches(const Cheat& c, const std::vector<uint8_t>& have);
 // Hex byte text of patches ("90 90", "9090") -> bytes; false when malformed.
 bool parseHexBytes(std::string_view text, std::vector<uint8_t>& out);
 // Whether a JSON number fits a value type (nullopt) or why not ("is out of range for i32 (...)").

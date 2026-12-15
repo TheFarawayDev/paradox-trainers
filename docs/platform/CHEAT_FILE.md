@@ -207,6 +207,37 @@ on `bool` values.
 Toggles flip, buttons fire, numbers and sliders apply their current value, selects step to the
 next option.
 
+### Patches with a code cave
+
+Some cheats need a decision a same-length patch cannot make, for example "skip the build time, but
+only for the local player". A patch with `"cave"` replaces the `original` bytes at the site (5 to
+32 of them) with a jump to a code cave, and the cave runs the code the file writes:
+
+```json
+{ "id": "instant_build", "name": "Instant construction", "category": "units", "control": "toggle",
+  "action": "patch", "value": "local_player", "site": "build_time_owner",
+  "original": "80 B8 ?? ?? 00 00 00",
+  "cave": "80 B8 @2 @3 00 00 00 75 10 48 3B 05 slot 75 05 48 85 E4 EB 02 39 C0 E9 site+7" }
+```
+
+- `cave` is hex bytes and four kinds of word, separated by spaces: `site+N` / `site-N` (the four
+  bytes of a rel32 to the site plus N, measured from the end of those four bytes, as x64 branches
+  and rip-relative operands count), `slot` (a rel32 to the cave's slot, a u64), and `@N` (the byte
+  found at site + N). At most 512 bytes. The cave must end in a jump back (usually `E9 site+M`)
+  or a `ret`; Paradox RE does not run it.
+- `original` may leave bytes open with `??` (only with `cave`): useful when one file serves several
+  builds whose code differs in a field offset. The engine keeps the bytes it found and puts exactly
+  those back; `@N` copies them into the cave.
+- `value` (optional, a `u64` value) is the pointer the engine keeps in the slot while the cheat is
+  on: it reads the value on every tick and writes 0 while the value is not there (a capture that
+  has not fired, a pointer path that does not resolve). Write the cave so that 0 matches nothing.
+- Installing and removing work like a capture hook: every thread of the game suspended, no thread
+  inside the replaced bytes, and the site must hold `original` (or the engine's jump, to remove).
+  The cave stays allocated for the life of the game process. A cave left by an earlier attach is
+  recognised and taken over.
+- `paradox-re cheats check --exe` checks that the site holds `original`, that the replaced bytes
+  are whole instructions and that no branch of the same function lands inside them.
+
 ### Example
 
 ```json

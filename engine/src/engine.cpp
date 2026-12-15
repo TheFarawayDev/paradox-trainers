@@ -124,6 +124,7 @@ struct Engine::Impl {
         std::string exePath;
         std::vector<CaptureHook> hooks;                       // one per capture signature that resolved
         std::map<std::string, std::string> patchConflicts;    // cheat id -> why its patch cannot be used
+        std::map<std::string, uint64_t> patchCaves;           // cheat id -> its code cave (patches with "cave")
         std::vector<std::string> notes;                       // for the log, written while attaching
 
         ~Session() { removeHooks(); }   // a session never goes away with its hooks still in the game
@@ -417,6 +418,11 @@ struct Engine::Impl {
             std::vector<uint8_t> have(c.original.size());
             if (!session->proc.read(r->result, have.data(), have.size()))
                 return "cannot read the patch site " + c.site + " at " + hexAddr(r->result);
+            if (!c.cave.empty()) {
+                if (originalMatches(c, have) || detail::patchCaveAt(session->proc, r->result, c.original.size(), c.cave)) return "";
+                return "the code at " + c.site + " is not the original (found " + bytesText(have) + ", expected " +
+                       bytesText(c.original) + "); the game version may differ";
+            }
             if (have != c.original && have != c.bytes)
                 return "the code at " + c.site + " is not the original (found " + bytesText(have) + ", expected " +
                        bytesText(c.original) + "); the game version may differ";
@@ -558,6 +564,7 @@ struct Engine::Impl {
         uint64_t at = 0;
         std::vector<uint8_t> have;
         if (!readSite(c, at, have, msg)) return false;
+        if (!c.cave.empty()) return applyCavePatch(c, at, on, msg);
         const std::vector<uint8_t>& want = on ? c.bytes : c.original;
         const std::vector<uint8_t>& from = on ? c.original : c.bytes;
         if (have == want) { msg = on ? "already patched" : "already original"; return true; }
@@ -574,6 +581,52 @@ struct Engine::Impl {
         }
         msg = on ? "patched " + c.site : "restored " + c.site;
         return true;
+    }
+
+    // A patch with a code cave: the site jumps to cave code that the cheat file wrote (capture.h).
+    bool applyCavePatch(const Cheat& c, uint64_t at, bool on, std::string& msg)
+    {
+        if (!ensureWrite(msg)) return false;
+        uint64_t& cave = session->patchCaves[c.id];
+        if (!cave) cave = detail::patchCaveAt(session->proc, at, c.original.size(), c.cave);   // left by an earlier attach
+        for (int attempt = 0; attempt < 40; ++attempt) {
+            const detail::HookResult r = on ? detail::installPatchCave(session->proc, at, c, cave, msg)
+                                            : detail::removePatchCave(session->proc, at, c, cave, msg);
+            if (r == detail::HookResult::Ok) {
+                msg = on ? "patched " + c.site + " (code cave)" : "restored " + c.site;
+                if (on) fillCaveSlot(c);
+                return true;
+            }
+            if (r == detail::HookResult::Failed) return false;
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        return false;
+    }
+
+    // The slot of a cave patch holds the cheat's value (a pointer), or 0 while it is not there, so
+    // the cave never acts on an old pointer.
+    void fillCaveSlot(const Cheat& c)
+    {
+        auto it = session->patchCaves.find(c.id);
+        if (c.value.empty() || it == session->patchCaves.end() || !it->second) return;
+        uint64_t v = 0;
+        try {
+            ValueResolver res = resolver();
+            v = res.read(c.value).toBits64();
+        } catch (const ValueWaiting&) {
+        } catch (const ExprError&) {
+        }
+        uint64_t have = 0;
+        if (session->proc.read(it->second + detail::kPatchSlotOffset, &have, sizeof have) && have == v) return;
+        session->proc.write(it->second + detail::kPatchSlotOffset, &v, sizeof v);
+    }
+
+    void caveTick()   // mu held, attached
+    {
+        for (size_t i = 0; i < file->cheats.size(); ++i) {
+            const Cheat& c = file->cheats[i];
+            if (rt[i].on && c.action == Action::Patch && !c.cave.empty() && !c.value.empty()) fillCaveSlot(c);
+        }
     }
 
     // ------------------------------------------------------------------ toggles
@@ -889,6 +942,7 @@ struct Engine::Impl {
                 }
                 const bool captureChanged = pollCaptures(now);
                 freezeTick();
+                caveTick();
                 if (now - lastSafety >= std::chrono::seconds(2)) {
                     lastSafety = now;
                     safetyCheck();
