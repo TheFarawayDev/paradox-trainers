@@ -487,7 +487,7 @@ class CollectStaticTests(unittest.TestCase):
                    {"process": "Other.exe"})
         _write(os.path.join(self.sessions, "traces", "t.json"), json.dumps({
             "pid": 1, "process": "FakeGame.exe", "address": 4660, "size": 4, "mode": "write", "total_hits": 2,
-            "hits": [{"module": "FakeGame.exe", "rva": 0x1FF3, "text": "movsd qword ptr [rdx + rcx + 0x18], xmm0",
+            "hits": [{"module": "FakeGame.exe", "rva": 0x223B, "text": "movsd qword ptr [rdx + rcx + 0x18], xmm0",
                       "access": "write", "count": 2, "struct_offset": 0x18, "regs": {"rax": 1}, "context": []}]}).encode())
         got = col.gather_sessions({"fakegame.exe"}, self.sessions)
         self.assertEqual(sorted(s["kind"] for s in got), ["pointers", "trace"])
@@ -496,7 +496,7 @@ class CollectStaticTests(unittest.TestCase):
         exe = _copy_exe(os.path.join(self.dir, "g", "FakeGame.exe"))
         sites = col.collect_sites(got, exe, os.path.dirname(exe))
         self.assertEqual(len(sites), 1)
-        self.assertTrue(any(line.startswith("=> 00001FF3") for line in sites[0]["disasm"]), sites[0])
+        self.assertTrue(any(line.startswith("=> 0000223B") for line in sites[0]["disasm"]), sites[0])
         self.assertEqual(len(sites[0]["hex"]), 3)
         self.assertIn("signature", sites[0])
 

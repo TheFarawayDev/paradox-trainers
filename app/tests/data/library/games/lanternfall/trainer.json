@@ -33,15 +33,15 @@
   },
   "categories": [
     {
-      "id": "hero",
-      "name": "Hero"
+      "id": "player",
+      "name": "Player"
     }
   ],
   "cheats": [
     {
       "id": "health",
       "name": "Infinite health",
-      "category": "hero",
+      "category": "player",
       "control": "toggle",
       "action": "freeze",
       "value": "health",
@@ -50,7 +50,7 @@
     {
       "id": "souls",
       "name": "Souls",
-      "category": "hero",
+      "category": "player",
       "control": "number",
       "action": "set",
       "value": "souls",

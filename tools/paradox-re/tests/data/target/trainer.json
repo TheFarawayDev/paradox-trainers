@@ -40,19 +40,19 @@
   },
   "categories": [
     {
-      "id": "economy",
-      "name": "Economy"
+      "id": "player",
+      "name": "Player"
     },
     {
-      "id": "general",
-      "name": "General"
+      "id": "money",
+      "name": "Money and resources"
     }
   ],
   "cheats": [
     {
       "id": "treasury",
       "name": "Treasury",
-      "category": "economy",
+      "category": "money",
       "control": "number",
       "action": "set",
       "value": "treasury",
@@ -63,7 +63,7 @@
     {
       "id": "freeze_treasury",
       "name": "Freeze treasury",
-      "category": "economy",
+      "category": "money",
       "control": "toggle",
       "action": "freeze",
       "value": "treasury"
@@ -71,7 +71,7 @@
     {
       "id": "add_treasury_10000",
       "name": "Treasury +10,000",
-      "category": "economy",
+      "category": "money",
       "control": "button",
       "action": "add",
       "value": "treasury",
@@ -80,7 +80,7 @@
     {
       "id": "add_treasury_100000",
       "name": "Treasury +100,000",
-      "category": "economy",
+      "category": "money",
       "control": "button",
       "action": "add",
       "value": "treasury",
@@ -89,7 +89,7 @@
     {
       "id": "gold",
       "name": "Gold",
-      "category": "economy",
+      "category": "money",
       "control": "number",
       "action": "set",
       "value": "gold",
@@ -100,7 +100,7 @@
     {
       "id": "freeze_gold",
       "name": "Freeze gold",
-      "category": "economy",
+      "category": "money",
       "control": "toggle",
       "action": "freeze",
       "value": "gold"
@@ -108,7 +108,7 @@
     {
       "id": "add_gold_100",
       "name": "Gold +100",
-      "category": "economy",
+      "category": "money",
       "control": "button",
       "action": "add",
       "value": "gold",
@@ -117,7 +117,7 @@
     {
       "id": "add_gold_1000",
       "name": "Gold +1,000",
-      "category": "economy",
+      "category": "money",
       "control": "button",
       "action": "add",
       "value": "gold",
@@ -126,7 +126,7 @@
     {
       "id": "freeze_score",
       "name": "Freeze score",
-      "category": "general",
+      "category": "player",
       "control": "toggle",
       "action": "freeze",
       "value": "score",

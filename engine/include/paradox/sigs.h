@@ -9,9 +9,12 @@
 //   desc     = Pointer to the country record array
 //   pattern  = 48 8B 05 ? ? ? ? 48 63 C9     IDA style, '?' or '??' = one wildcard byte
 //   resolve  = +3 rip4                        steps, see below
-//   kind     = address                        address | value
+//   kind     = address                        address | value | capture
 //   required = 1                              1/0, true/false, yes/no, on/off
 //   rva      = 0x123456                       manual fallback when the pattern fails
+//   register = rcx                            kind = capture: the register to capture at the site
+//   steal    = 11                             kind = capture: bytes of whole instructions moved to the cave
+//   live     = 1000                           kind = capture, optional: milliseconds a capture stays valid
 //
 // Resolve steps, applied left to right to a cursor that starts at the (single) pattern match:
 //   +N / -N   move the cursor (decimal or 0x hex)
@@ -22,6 +25,9 @@
 //   rva       cursor = module base + the 'rva' key (the match is ignored)
 //   i8 u8 i16 u16 i32 u32   kind = value only, last step: read that width (signed widths sign-extend)
 // kind = address gives an absolute address (must not be 0); kind = value gives a number.
+// kind = capture resolves like kind = address to a code site; the engine hooks the site and the
+// name then evaluates to the value the register held the last time the site ran (see capture.h and
+// docs/platform/CHEAT_FILE.md, "Capture signatures").
 #pragma once
 #include <cstdint>
 #include <filesystem>
@@ -35,11 +41,44 @@ namespace paradox {
 struct SigEntry {
     std::string name, group, desc, pattern, resolve;
     bool isValue = false;          // kind = value
+    bool isCapture = false;        // kind = capture
     bool required = false;
     uint64_t manualRva = 0;        // 0 = none
     int line = 0;                  // header line in the file (1-based)
+    // kind = capture (the texts are kept as written; captureProblems() checks them)
+    std::string registerName;      // "register" key, lower case ("rcx")
+    std::string stealText;         // "steal" key
+    std::string liveText;          // "live" key ("" = no live guard)
     std::vector<std::pair<std::string, std::string>> extra;   // keys the engine does not interpret
+
+    const char* kindName() const { return isCapture ? "capture" : isValue ? "value" : "address"; }
 };
+
+// ------------------------------------------------------------------ capture signatures
+constexpr int kCaptureMinSteal = 5;         // the site gets a 5-byte jmp rel32
+constexpr int kCaptureMaxSteal = 32;
+constexpr int kCaptureMinLiveMs = 100;
+constexpr int kCaptureMaxLiveMs = 600000;
+
+// Index of a general register name ("rax" = 0, "rcx" = 1, "rdx", "rbx", "rsp", "rbp", "rsi", "rdi",
+// "r8".."r15" = 8..15; the x86-64 encoding order), or -1. Lower case only.
+int captureRegisterIndex(std::string_view name);
+
+// The checked form of a kind = capture entry.
+struct CaptureSpec {
+    int reg = -1;              // register index (0..15)
+    int steal = 0;             // bytes moved from the site into the cave
+    int liveMs = 0;            // 0 = the captured pointer stays valid once captured
+    size_t siteOffset = 0;     // offset of the site in the pattern match (the resolve '+N')
+    std::vector<uint8_t> original;   // the stolen bytes, as the pattern spells them
+};
+// Problems of a kind = capture entry that can be seen without the game (empty = fine), in the
+// order and wording of Paradox RE (sigsfile.capture_problems). 'spec' is filled when there are none.
+// Rules: register is one of the 16 general registers; steal is 5..32; live (optional) is
+// 100..600000; no rva key; resolve is empty or a single +N; the pattern is valid and spells the
+// stolen bytes (pattern bytes N .. N+steal) without wildcards, so the engine only ever moves the
+// exact bytes the author checked.
+std::vector<std::string> captureProblems(const SigEntry& entry, CaptureSpec* spec = nullptr);
 
 struct SigsFile {
     std::vector<SigEntry> entries;          // effective entries in file order (duplicates removed)

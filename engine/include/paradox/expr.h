@@ -4,7 +4,8 @@
 // and Expr.evaluate). Both implementations are tested against engine/tests/data/expressions.json.
 //
 //   numbers      0x1F0 (hex needs 0x) or 16
-//   names        signature names from sigs.ini (kind = address: an address; kind = value: a number)
+//   names        signature names from sigs.ini (kind = address: an address; kind = value: a number;
+//                kind = capture: the pointer captured at the code site, see sigs.h)
 //   modules      target.exe+0x10, Game-Win64-Shipping.exe, 'My Game.exe' (quoted when it has spaces)
 //   [expr]       reads an 8-byte pointer at expr
 //   ${value}     the current integer value of another value (integer or bool type)
@@ -31,6 +32,15 @@ namespace paradox {
 class ExprError : public std::runtime_error {
 public:
     using std::runtime_error::runtime_error;
+};
+
+// A value cannot be used right now for a reason that passes by itself or that the player can do
+// something about: its capture signature has not fired yet, or is not live any more. what() is a
+// sentence for the player ("Waiting for the game to use this value; ..."), without names or
+// addresses. The engine shows it as the reason and never reads or writes the value meanwhile.
+class ValueWaiting : public ExprError {
+public:
+    using ExprError::ExprError;
 };
 
 // What an expression needs from the outside world. Every function throws ExprError on failure.

@@ -164,10 +164,10 @@ takes three commands. Example: the wizard just found `treasury` (f64) in a game 
    paradox-re.cmd cheats suggest treasury --profile mygame --around 12345.5
    ID                   NAME               CATEGORY  CONTROL  ACTION  DETAILS                              STATE
    -------------------  -----------------  --------  -------  ------  -----------------------------------  -----
-   treasury             Treasury           economy   number   set     min 0, max 1000000000000000, step 1  new
-   freeze_treasury      Freeze treasury    economy   toggle   freeze                                       new
-   add_treasury_10000   Treasury +10,000   economy   button   add     amount 10000                         new
-   add_treasury_100000  Treasury +100,000  economy   button   add     amount 100000                        new
+   treasury             Treasury           money     number   set     min 0, max 1000000000000000, step 1  new
+   freeze_treasury      Freeze treasury    money     toggle   freeze                                       new
+   add_treasury_10000   Treasury +10,000   money     button   add     amount 10000                         new
+   add_treasury_100000  Treasury +100,000  money     button   add     amount 100000                        new
    ```
 
    Add them with `--apply`, or add exactly what you want with `cheats add` (any control and action
@@ -235,8 +235,8 @@ JSON Schema in [cheatfile.schema.json](../../docs/platform/cheatfile.schema.json
 ```
 paradox-re.cmd cheats init --profile mygame                     create it (game info, exe build)
 paradox-re.cmd cheats add-value gold -t i32 -a "[[g_session] + session_off_player] + gold_off"
-paradox-re.cmd cheats add freeze_gold -c economy --control toggle --action freeze --value gold --hotkey F1
-paradox-re.cmd cheats add add_gold -c economy --control button --action add --value gold --amount 1000
+paradox-re.cmd cheats add freeze_gold -c money --control toggle --action freeze --value gold --hotkey F1
+paradox-re.cmd cheats add add_gold -c money --control button --action add --value gold --amount 1000
 paradox-re.cmd cheats suggest gold -p MyGame.exe --apply        suggested entries for a value
 paradox-re.cmd cheats list                                      values and cheats as tables
 paradox-re.cmd cheats remove add_gold                           (--value NAME removes a value)
@@ -254,6 +254,18 @@ and write 2-space indented JSON with a trailing newline, so a diff shows only wh
 and `add-value` refuse a change that would add a validation error (a missing value, a duplicate
 hotkey, a number that does not fit the type, an unknown signature); `--force` adds it anyway.
 `check` and `suggest` only read a game when you pass `-p`: `--profile` alone never opens it.
+
+Categories are the six standard ones of the format (`player`, `money`, `items`, `units`, `world`,
+`game`): `-c` takes one of these ids, `suggest` and the `find` wizard pick one from the value's
+name and type, and the commands keep the file's list in the standard order and without empty
+categories. `check` warns when a trainer has no cheat with a `number` control.
+
+A `kind = capture` signature (a code site where a register holds a pointer to an object that no
+global leads to; see "Capture signatures" in the format document) is written by hand in sigs.ini.
+`cheats check --exe GAME.exe` and `sigs --exe GAME.exe` decode its site and report whether the
+bytes to move are whole, position independent instructions that no branch of the function lands
+in, and whether a patch cheat overlaps them. Paradox RE never installs such a hook itself: with
+`-p`, values behind a capture are listed as "needs the engine".
 
 
 ## Command reference

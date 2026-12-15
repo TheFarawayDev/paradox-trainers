@@ -111,8 +111,8 @@ bool Process::enableWrite(std::string& err)
 {
     if (write_) return true;
     if (!read_) { err = "process is not open"; return false; }
-    HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ | PROCESS_VM_WRITE | PROCESS_VM_OPERATION,
-                           FALSE, pid_);
+    // PROCESS_QUERY_INFORMATION: VirtualQueryEx, for allocNear()
+    HANDLE h = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ | PROCESS_VM_WRITE | PROCESS_VM_OPERATION, FALSE, pid_);
     if (!h) {
         err = detail::format("cannot open process %lu for writing (Windows error %lu)", static_cast<unsigned long>(pid_),
                              GetLastError());
@@ -256,6 +256,72 @@ bool Process::writeCode(uint64_t address, const void* in, size_t n, std::string&
     VirtualProtectEx(H(write_), reinterpret_cast<LPVOID>(address), n, old, &tmp);
     FlushInstructionCache(H(write_), reinterpret_cast<LPCVOID>(address), n);
     return ok;
+}
+
+bool Process::allocNear(uint64_t anchor, size_t size, uint64_t& out, std::string& err)
+{
+    out = 0;
+    if (!write_) { err = "process is not open for writing"; return false; }
+    constexpr uint64_t kGranularity = 0x10000;        // allocation granularity
+    constexpr uint64_t kReach = 0x7FF00000;           // a little under 2 GB, so every byte of the block is in reach
+    size = (size + 0xFFF) & ~size_t{0xFFF};
+    const uint64_t lo = anchor > kReach + kGranularity ? anchor - kReach : kGranularity;
+    const uint64_t hi = std::min<uint64_t>(anchor + kReach, 0x7FFFFFFE0000ull);
+    // Free blocks in [lo, hi), nearest to 'anchor' first.
+    std::vector<uint64_t> candidates;
+    uint64_t at = lo;
+    while (at < hi) {
+        MEMORY_BASIC_INFORMATION mbi{};
+        if (!VirtualQueryEx(H(write_), reinterpret_cast<LPCVOID>(at), &mbi, sizeof mbi)) break;
+        const uint64_t begin = reinterpret_cast<uint64_t>(mbi.BaseAddress);
+        const uint64_t end = begin + mbi.RegionSize;
+        if (mbi.State == MEM_FREE) {
+            const uint64_t first = (std::max(begin, lo) + kGranularity - 1) & ~(kGranularity - 1);
+            const uint64_t limit = std::min(end, hi);
+            if (first + size <= limit) {
+                const uint64_t last = (limit - size) & ~(kGranularity - 1);
+                // the address of this block that is closest to 'anchor'
+                candidates.push_back(anchor <= first ? first : anchor >= last ? last : (anchor & ~(kGranularity - 1)));
+            }
+        }
+        if (end <= at) break;
+        at = end;
+    }
+    auto dist = [anchor](uint64_t a) { return a > anchor ? a - anchor : anchor - a; };
+    std::sort(candidates.begin(), candidates.end(), [&](uint64_t a, uint64_t b) { return dist(a) < dist(b); });
+    for (size_t i = 0; i < candidates.size() && i < 16; ++i) {
+        void* p = VirtualAllocEx(H(write_), reinterpret_cast<LPVOID>(candidates[i]), size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+        if (p) {
+            out = reinterpret_cast<uint64_t>(p);
+            return true;
+        }
+    }
+    err = candidates.empty() ? "no free memory within 2 GB of the game module" : lastErrorText("VirtualAllocEx");
+    return false;
+}
+
+bool Process::queryRegion(uint64_t address, Region& out) const
+{
+    MEMORY_BASIC_INFORMATION mbi{};
+    if (!write_ || !VirtualQueryEx(H(write_), reinterpret_cast<LPCVOID>(address), &mbi, sizeof mbi)) return false;
+    out.base = reinterpret_cast<uint64_t>(mbi.BaseAddress);
+    out.size = mbi.RegionSize;
+    out.allocationBase = reinterpret_cast<uint64_t>(mbi.AllocationBase);
+    out.state = mbi.State;
+    out.protect = mbi.Protect;
+    out.type = mbi.Type;
+    return true;
+}
+
+bool Process::protect(uint64_t address, size_t n, uint32_t protection, std::string& err)
+{
+    if (!write_) { err = "process is not open for writing"; return false; }
+    DWORD old = 0;
+    if (!VirtualProtectEx(H(write_), reinterpret_cast<LPVOID>(address), n, protection, &old)) {
+        err = lastErrorText("VirtualProtectEx");
+        return false;
+    }
+    return true;
 }
 
 bool Process::readImage(const ModuleInfo& m, ModuleImage& out, std::string& err) const

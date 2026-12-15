@@ -178,22 +178,122 @@
     "categories": {
       "type": "array",
       "items": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "$ref": "#/$defs/id"
+        "description": "One of the standard categories, with its standard name. List the ones the trainer has cheats for, in this order.",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "const": "player"
+              },
+              "name": {
+                "const": "Player"
+              }
+            },
+            "patternProperties": {
+              "^x_": {}
+            },
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "name"
+            ]
           },
-          "name": {
-            "$ref": "#/$defs/text"
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "const": "money"
+              },
+              "name": {
+                "const": "Money and resources"
+              }
+            },
+            "patternProperties": {
+              "^x_": {}
+            },
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "name"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "const": "items"
+              },
+              "name": {
+                "const": "Items and equipment"
+              }
+            },
+            "patternProperties": {
+              "^x_": {}
+            },
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "name"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "const": "units"
+              },
+              "name": {
+                "const": "Units and vehicles"
+              }
+            },
+            "patternProperties": {
+              "^x_": {}
+            },
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "name"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "const": "world"
+              },
+              "name": {
+                "const": "World"
+              }
+            },
+            "patternProperties": {
+              "^x_": {}
+            },
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "name"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "const": "game"
+              },
+              "name": {
+                "const": "Game"
+              }
+            },
+            "patternProperties": {
+              "^x_": {}
+            },
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "name"
+            ]
           }
-        },
-        "patternProperties": {
-          "^x_": {}
-        },
-        "additionalProperties": false,
-        "required": [
-          "id",
-          "name"
         ]
       }
     },

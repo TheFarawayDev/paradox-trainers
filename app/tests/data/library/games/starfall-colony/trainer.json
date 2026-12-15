@@ -43,19 +43,19 @@
   },
   "categories": [
     {
-      "id": "colony",
-      "name": "Colony"
+      "id": "money",
+      "name": "Money and resources"
     },
     {
-      "id": "crew",
-      "name": "Crew"
+      "id": "world",
+      "name": "World"
     }
   ],
   "cheats": [
     {
       "id": "credits",
       "name": "Credits",
-      "category": "colony",
+      "category": "money",
       "control": "number",
       "action": "set",
       "value": "credits",
@@ -67,7 +67,7 @@
     {
       "id": "freeze_credits",
       "name": "Freeze credits",
-      "category": "colony",
+      "category": "money",
       "control": "toggle",
       "action": "freeze",
       "value": "credits",
@@ -76,7 +76,7 @@
     {
       "id": "add_credits",
       "name": "Add 10,000 credits",
-      "category": "colony",
+      "category": "money",
       "control": "button",
       "action": "add",
       "value": "credits",
@@ -86,7 +86,7 @@
     {
       "id": "oxygen",
       "name": "Oxygen never runs out",
-      "category": "crew",
+      "category": "world",
       "control": "toggle",
       "action": "freeze",
       "value": "oxygen",
@@ -96,7 +96,7 @@
     {
       "id": "morale",
       "name": "Crew morale",
-      "category": "crew",
+      "category": "world",
       "control": "slider",
       "action": "set",
       "value": "morale",

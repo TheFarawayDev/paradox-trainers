@@ -482,7 +482,7 @@ class CliIntegrationTests(unittest.TestCase):
                      ["access", "-p", "1", "clear"], ["scan", "first", "-p", "1", "--include-stacks", "i32", "5"],
                      ["find", "--cheats", "suggest", "--cheat-file", "t.json"], ["cheats", "init", "-p", "x.exe"],
                      ["cheats", "add-value", "v", "-t", "i32", "-a", "0x10"],
-                     ["cheats", "add", "c", "-c", "g", "--control", "toggle", "--action", "freeze"],
+                     ["cheats", "add", "c", "-c", "game", "--control", "toggle", "--action", "freeze"],
                      ["cheats", "remove", "c"], ["cheats", "list"], ["cheats", "check", "-p", "1"],
                      ["cheats", "suggest", "v", "--apply"], ["cheats", "schema"]):
             args = ap.parse_args(argv)

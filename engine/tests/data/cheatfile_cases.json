@@ -1,5 +1,5 @@
 {
- "x_note": "Cheat file validation cases. The C++ validator (engine/tests/test_cheatfile.cpp) must report exactly 'expect' (in order) for 'base' after 'edits'. The expectations were produced by Paradox RE's validate() (tools/paradox-re/paradox_re/cheatfile.py) with the test target's sigs.ini; the only intended difference is the 'format is newer' message, which names the engine instead of Paradox RE. Edit paths: object keys, array indexes, or id=<cheat id>. set_raw/append_raw keep the exact number text. Regenerate with engine/tests/gen_cheatfile_cases.py.",
+ "x_note": "Cheat file validation cases. The C++ validator (engine/tests/test_cheatfile.cpp) must report exactly 'expect' (in order) for 'base' after 'edits'. The expectations were produced by Paradox RE's validate() (tools/paradox-re/paradox_re/cheatfile.py) with the test target's sigs.ini; the only intended difference is the 'format is newer' message, which names the engine instead of Paradox RE. A case's 'sigs' is text appended to that sigs.ini for the case. Edit paths: object keys, array indexes, or id=<cheat id>. set_raw/append_raw keep the exact number text. Regenerate with engine/tests/gen_cheatfile_cases.py.",
  "base": {
   "format": 1,
   "x_note": "Cheat file of the Paradox RE test target (tests/target). tests/test_cheatfile.py and tests/test_e2e.py check it against target.exe; builds is empty because the target is rebuilt from source on every machine.",
@@ -67,16 +67,16 @@
   },
   "categories": [
    {
-    "id": "economy",
-    "name": "Economy"
+    "id": "player",
+    "name": "Player"
    },
    {
-    "id": "general",
-    "name": "General"
+    "id": "money",
+    "name": "Money and resources"
    },
    {
-    "id": "misc",
-    "name": "Misc",
+    "id": "world",
+    "name": "World",
     "x_icon": "star"
    }
   ],
@@ -84,7 +84,7 @@
    {
     "id": "treasury",
     "name": "Treasury",
-    "category": "economy",
+    "category": "money",
     "control": "number",
     "action": "set",
     "value": "treasury",
@@ -95,7 +95,7 @@
    {
     "id": "freeze_treasury",
     "name": "Freeze treasury",
-    "category": "economy",
+    "category": "money",
     "control": "toggle",
     "action": "freeze",
     "value": "treasury"
@@ -103,7 +103,7 @@
    {
     "id": "add_treasury_10000",
     "name": "Treasury +10,000",
-    "category": "economy",
+    "category": "money",
     "control": "button",
     "action": "add",
     "value": "treasury",
@@ -112,7 +112,7 @@
    {
     "id": "add_treasury_100000",
     "name": "Treasury +100,000",
-    "category": "economy",
+    "category": "money",
     "control": "button",
     "action": "add",
     "value": "treasury",
@@ -121,7 +121,7 @@
    {
     "id": "gold",
     "name": "Gold",
-    "category": "economy",
+    "category": "money",
     "control": "number",
     "action": "set",
     "value": "gold",
@@ -132,7 +132,7 @@
    {
     "id": "freeze_gold",
     "name": "Freeze gold",
-    "category": "economy",
+    "category": "money",
     "control": "toggle",
     "action": "freeze",
     "value": "gold"
@@ -140,7 +140,7 @@
    {
     "id": "add_gold_100",
     "name": "Gold +100",
-    "category": "economy",
+    "category": "money",
     "control": "button",
     "action": "add",
     "value": "gold",
@@ -149,7 +149,7 @@
    {
     "id": "add_gold_1000",
     "name": "Gold +1,000",
-    "category": "economy",
+    "category": "money",
     "control": "button",
     "action": "add",
     "value": "gold",
@@ -158,7 +158,7 @@
    {
     "id": "freeze_score",
     "name": "Freeze score",
-    "category": "general",
+    "category": "player",
     "control": "toggle",
     "action": "freeze",
     "value": "score",
@@ -167,7 +167,7 @@
    {
     "id": "god",
     "name": "God mode",
-    "category": "misc",
+    "category": "world",
     "control": "toggle",
     "action": "set",
     "value": "god",
@@ -180,7 +180,7 @@
    {
     "id": "flag_bit",
     "name": "Flag bit",
-    "category": "misc",
+    "category": "world",
     "control": "toggle",
     "action": "bits",
     "value": "flags",
@@ -192,7 +192,7 @@
    {
     "id": "no_reload",
     "name": "No reload",
-    "category": "misc",
+    "category": "world",
     "control": "toggle",
     "action": "patch",
     "site": "g_game",
@@ -202,7 +202,7 @@
    {
     "id": "speed",
     "name": "Treasury factor",
-    "category": "misc",
+    "category": "world",
     "control": "slider",
     "action": "multiply",
     "value": "treasury",
@@ -213,7 +213,7 @@
    {
     "id": "pop_slider",
     "name": "Population",
-    "category": "misc",
+    "category": "world",
     "control": "slider",
     "action": "set",
     "value": "population",
@@ -227,7 +227,7 @@
    {
     "id": "set_gold",
     "name": "Gold 500",
-    "category": "misc",
+    "category": "world",
     "control": "button",
     "action": "set",
     "value": "gold",
@@ -237,7 +237,7 @@
    {
     "id": "freeze_gold_100",
     "name": "Gold at 100",
-    "category": "misc",
+    "category": "world",
     "control": "toggle",
     "action": "freeze",
     "value": "gold",
@@ -246,7 +246,7 @@
    {
     "id": "pick_flags",
     "name": "Flags",
-    "category": "misc",
+    "category": "world",
     "control": "select",
     "action": "set",
     "value": "flags",
@@ -265,7 +265,7 @@
    {
     "id": "sync",
     "name": "Sync",
-    "category": "misc",
+    "category": "world",
     "control": "button",
     "action": "plugin",
     "plugin_command": "resync",
@@ -276,7 +276,7 @@
    {
     "id": "sync2",
     "name": "Sync toggle",
-    "category": "misc",
+    "category": "world",
     "control": "toggle",
     "action": "plugin",
     "plugin_command": "resync"
@@ -409,9 +409,9 @@
    ],
    "expect": [
     "error: top level: missing key \"cheats\"",
-    "warning: category economy: no cheat uses it (the engine shows an empty section)",
-    "warning: category general: no cheat uses it (the engine shows an empty section)",
-    "warning: category misc: no cheat uses it (the engine shows an empty section)"
+    "error: category player: no cheat uses it (list only the categories that have cheats)",
+    "error: category money: no cheat uses it (list only the categories that have cheats)",
+    "error: category world: no cheat uses it (list only the categories that have cheats)"
    ]
   },
   {
@@ -978,25 +978,25 @@
    ],
    "expect": [
     "error: categories: must be a list",
-    "error: cheat treasury: category economy does not exist (add it to \"categories\")",
-    "error: cheat freeze_treasury: category economy does not exist (add it to \"categories\")",
-    "error: cheat add_treasury_10000: category economy does not exist (add it to \"categories\")",
-    "error: cheat add_treasury_100000: category economy does not exist (add it to \"categories\")",
-    "error: cheat gold: category economy does not exist (add it to \"categories\")",
-    "error: cheat freeze_gold: category economy does not exist (add it to \"categories\")",
-    "error: cheat add_gold_100: category economy does not exist (add it to \"categories\")",
-    "error: cheat add_gold_1000: category economy does not exist (add it to \"categories\")",
-    "error: cheat freeze_score: category general does not exist (add it to \"categories\")",
-    "error: cheat god: category misc does not exist (add it to \"categories\")",
-    "error: cheat flag_bit: category misc does not exist (add it to \"categories\")",
-    "error: cheat no_reload: category misc does not exist (add it to \"categories\")",
-    "error: cheat speed: category misc does not exist (add it to \"categories\")",
-    "error: cheat pop_slider: category misc does not exist (add it to \"categories\")",
-    "error: cheat set_gold: category misc does not exist (add it to \"categories\")",
-    "error: cheat freeze_gold_100: category misc does not exist (add it to \"categories\")",
-    "error: cheat pick_flags: category misc does not exist (add it to \"categories\")",
-    "error: cheat sync: category misc does not exist (add it to \"categories\")",
-    "error: cheat sync2: category misc does not exist (add it to \"categories\")"
+    "error: cheat treasury: category money does not exist (add it to \"categories\")",
+    "error: cheat freeze_treasury: category money does not exist (add it to \"categories\")",
+    "error: cheat add_treasury_10000: category money does not exist (add it to \"categories\")",
+    "error: cheat add_treasury_100000: category money does not exist (add it to \"categories\")",
+    "error: cheat gold: category money does not exist (add it to \"categories\")",
+    "error: cheat freeze_gold: category money does not exist (add it to \"categories\")",
+    "error: cheat add_gold_100: category money does not exist (add it to \"categories\")",
+    "error: cheat add_gold_1000: category money does not exist (add it to \"categories\")",
+    "error: cheat freeze_score: category player does not exist (add it to \"categories\")",
+    "error: cheat god: category world does not exist (add it to \"categories\")",
+    "error: cheat flag_bit: category world does not exist (add it to \"categories\")",
+    "error: cheat no_reload: category world does not exist (add it to \"categories\")",
+    "error: cheat speed: category world does not exist (add it to \"categories\")",
+    "error: cheat pop_slider: category world does not exist (add it to \"categories\")",
+    "error: cheat set_gold: category world does not exist (add it to \"categories\")",
+    "error: cheat freeze_gold_100: category world does not exist (add it to \"categories\")",
+    "error: cheat pick_flags: category world does not exist (add it to \"categories\")",
+    "error: cheat sync: category world does not exist (add it to \"categories\")",
+    "error: cheat sync2: category world does not exist (add it to \"categories\")"
    ]
   },
   {
@@ -1014,15 +1014,8 @@
    ],
    "expect": [
     "error: category Economy: \"id\" 'Economy' is not an id (lowercase letters, digits and _)",
-    "error: cheat treasury: category economy does not exist (add it to \"categories\")",
-    "error: cheat freeze_treasury: category economy does not exist (add it to \"categories\")",
-    "error: cheat add_treasury_10000: category economy does not exist (add it to \"categories\")",
-    "error: cheat add_treasury_100000: category economy does not exist (add it to \"categories\")",
-    "error: cheat gold: category economy does not exist (add it to \"categories\")",
-    "error: cheat freeze_gold: category economy does not exist (add it to \"categories\")",
-    "error: cheat add_gold_100: category economy does not exist (add it to \"categories\")",
-    "error: cheat add_gold_1000: category economy does not exist (add it to \"categories\")",
-    "warning: category Economy: no cheat uses it (the engine shows an empty section)"
+    "error: cheat freeze_score: category player does not exist (add it to \"categories\")",
+    "error: category Economy: no cheat uses it (list only the categories that have cheats)"
    ]
   },
   {
@@ -1038,7 +1031,7 @@
     }
    ],
    "expect": [
-    "error: category economy: missing key \"name\""
+    "error: category player: missing key \"name\""
    ]
   },
   {
@@ -1574,7 +1567,7 @@
      "value": {
       "id": "god",
       "name": "God 2",
-      "category": "misc",
+      "category": "world",
       "control": "toggle",
       "action": "set",
       "value": "god",
@@ -1596,13 +1589,126 @@
       "categories"
      ],
      "value": {
-      "id": "misc",
-      "name": "Misc 2"
+      "id": "world",
+      "name": "World"
      }
     }
    ],
    "expect": [
-    "error: category misc: id is used twice"
+    "error: category world: id is used twice"
+   ]
+  },
+  {
+   "name": "category not standard",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "categories",
+      2
+     ],
+     "value": {
+      "id": "misc",
+      "name": "Misc"
+     }
+    }
+   ],
+   "expect": [
+    "error: category misc: \"id\" 'misc' is not a standard category (player, money, items, units, world, game)",
+    "error: cheat god: category world does not exist (add it to \"categories\")",
+    "error: cheat flag_bit: category world does not exist (add it to \"categories\")",
+    "error: cheat no_reload: category world does not exist (add it to \"categories\")",
+    "error: cheat speed: category world does not exist (add it to \"categories\")",
+    "error: cheat pop_slider: category world does not exist (add it to \"categories\")",
+    "error: cheat set_gold: category world does not exist (add it to \"categories\")",
+    "error: cheat freeze_gold_100: category world does not exist (add it to \"categories\")",
+    "error: cheat pick_flags: category world does not exist (add it to \"categories\")",
+    "error: cheat sync: category world does not exist (add it to \"categories\")",
+    "error: cheat sync2: category world does not exist (add it to \"categories\")",
+    "error: category misc: no cheat uses it (list only the categories that have cheats)"
+   ]
+  },
+  {
+   "name": "category wrong name",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "categories",
+      1,
+      "name"
+     ],
+     "value": "Economy"
+    }
+   ],
+   "expect": [
+    "error: category money: \"name\" must be \"Money and resources\" (the standard name of category money)"
+   ]
+  },
+  {
+   "name": "category name of another",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "categories",
+      0,
+      "name"
+     ],
+     "value": "World"
+    }
+   ],
+   "expect": [
+    "error: category player: \"name\" must be \"Player\" (the standard name of category player)"
+   ]
+  },
+  {
+   "name": "categories out of order",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "categories",
+      0
+     ],
+     "value": {
+      "id": "money",
+      "name": "Money and resources"
+     }
+    },
+    {
+     "op": "set",
+     "path": [
+      "categories",
+      1
+     ],
+     "value": {
+      "id": "player",
+      "name": "Player"
+     }
+    }
+   ],
+   "expect": [
+    "error: categories: must be in the standard order: player, money, items, units, world, game"
+   ]
+  },
+  {
+   "name": "categories out of order and one unused",
+   "edits": [
+    {
+     "op": "append",
+     "path": [
+      "categories"
+     ],
+     "value": {
+      "id": "items",
+      "name": "Items and equipment"
+     }
+    }
+   ],
+   "expect": [
+    "error: categories: must be in the standard order: player, money, items, units, world, game",
+    "error: category items: no cheat uses it (list only the categories that have cheats)"
    ]
   },
   {
@@ -2377,14 +2483,180 @@
       "categories"
      ],
      "value": {
-      "id": "empty",
-      "name": "Empty"
+      "id": "game",
+      "name": "Game"
      }
     }
    ],
    "expect": [
-    "warning: category empty: no cheat uses it (the engine shows an empty section)"
+    "error: category game: no cheat uses it (list only the categories that have cheats)"
    ]
+  },
+  {
+   "name": "capture ok",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "values",
+      "cap"
+     ],
+     "value": {
+      "type": "f64",
+      "address": "cap_ok + 0x38"
+     }
+    },
+    {
+     "op": "append",
+     "path": [
+      "cheats"
+     ],
+     "value": {
+      "id": "cap_set",
+      "name": "Captured",
+      "category": "world",
+      "control": "number",
+      "action": "set",
+      "value": "cap",
+      "min": 0,
+      "max": 100,
+      "step": 1
+     }
+    }
+   ],
+   "expect": [],
+   "sigs": "[cap_ok]\npattern  = 48 89 5C 24 08 57 48 83 EC 20\nresolve  = \nkind     = capture\nrequired = 0\nregister = rcx\nsteal    = 5\nlive = 2000\n"
+  },
+  {
+   "name": "capture ok with offset and r15",
+   "edits": [],
+   "expect": [],
+   "sigs": "[cap_ok]\npattern  = E8 ? ? ? ? 48 89 5C 24 08 57\nresolve  = +5\nkind     = capture\nrequired = 0\nregister = R15\nsteal    = 6\n\n"
+  },
+  {
+   "name": "capture without register",
+   "edits": [],
+   "expect": [
+    "error: signature cap_bad: kind = capture needs register = one of rax rcx rdx rbx rsp rbp rsi rdi r8..r15"
+   ],
+   "sigs": "[cap_bad]\npattern  = 48 89 5C 24 08\nresolve  = \nkind     = capture\nrequired = 0\nsteal    = 5\n\n"
+  },
+  {
+   "name": "capture bad register",
+   "edits": [],
+   "expect": [
+    "error: signature cap_bad: register 'ecx' is not a general register (rax rcx rdx rbx rsp rbp rsi rdi r8..r15)"
+   ],
+   "sigs": "[cap_bad]\npattern  = 48 89 5C 24 08\nresolve  = \nkind     = capture\nrequired = 0\nregister = ecx\nsteal    = 5\n\n"
+  },
+  {
+   "name": "capture without steal",
+   "edits": [],
+   "expect": [
+    "error: signature cap_bad: kind = capture needs steal = N (the bytes moved into the cave, 5 to 32)"
+   ],
+   "sigs": "[cap_bad]\npattern  = 48 89 5C 24 08\nresolve  = \nkind     = capture\nrequired = 0\nregister = rcx\n\n"
+  },
+  {
+   "name": "capture steal too small",
+   "edits": [],
+   "expect": [
+    "error: signature cap_bad: steal '4' is not a number from 5 to 32"
+   ],
+   "sigs": "[cap_bad]\npattern  = 48 89 5C 24 08\nresolve  = \nkind     = capture\nrequired = 0\nregister = rcx\nsteal    = 4\n\n"
+  },
+  {
+   "name": "capture steal too big",
+   "edits": [],
+   "expect": [
+    "error: signature cap_bad: steal '33' is not a number from 5 to 32"
+   ],
+   "sigs": "[cap_bad]\npattern  = 48 89 5C 24 08\nresolve  = \nkind     = capture\nrequired = 0\nregister = rcx\nsteal    = 33\n\n"
+  },
+  {
+   "name": "capture steal text",
+   "edits": [],
+   "expect": [
+    "error: signature cap_bad: steal 'five' is not a number from 5 to 32"
+   ],
+   "sigs": "[cap_bad]\npattern  = 48 89 5C 24 08\nresolve  = \nkind     = capture\nrequired = 0\nregister = rcx\nsteal    = five\n\n"
+  },
+  {
+   "name": "capture live too small",
+   "edits": [],
+   "expect": [
+    "error: signature cap_bad: live '50' is not a number of milliseconds from 100 to 600000"
+   ],
+   "sigs": "[cap_bad]\npattern  = 48 89 5C 24 08\nresolve  = \nkind     = capture\nrequired = 0\nregister = rcx\nsteal    = 5\nlive = 50\n"
+  },
+  {
+   "name": "capture live text",
+   "edits": [],
+   "expect": [
+    "error: signature cap_bad: live 'soon' is not a number of milliseconds from 100 to 600000"
+   ],
+   "sigs": "[cap_bad]\npattern  = 48 89 5C 24 08\nresolve  = \nkind     = capture\nrequired = 0\nregister = rcx\nsteal    = 5\nlive = soon\n"
+  },
+  {
+   "name": "capture with rva",
+   "edits": [],
+   "expect": [
+    "error: signature cap_bad: a capture cannot have an rva fallback (the site must match its pattern)"
+   ],
+   "sigs": "[cap_bad]\npattern  = 48 89 5C 24 08\nresolve  = \nkind     = capture\nrequired = 0\nregister = rcx\nsteal    = 5\nrva = 0x1234\n"
+  },
+  {
+   "name": "capture resolve rip",
+   "edits": [],
+   "expect": [
+    "error: signature cap_bad: a capture's resolve must be empty or a single +N (the site lies inside the pattern)"
+   ],
+   "sigs": "[cap_bad]\npattern  = 48 89 5C 24 08\nresolve  = +3 rip\nkind     = capture\nrequired = 0\nregister = rcx\nsteal    = 5\n\n"
+  },
+  {
+   "name": "capture wildcard in stolen bytes",
+   "edits": [],
+   "expect": [
+    "error: signature cap_bad: the pattern must spell the 5 stolen bytes without wildcards (pattern bytes 0..4)"
+   ],
+   "sigs": "[cap_bad]\npattern  = 48 89 ? 24 08 57\nresolve  = \nkind     = capture\nrequired = 0\nregister = rcx\nsteal    = 5\n\n"
+  },
+  {
+   "name": "capture pattern too short",
+   "edits": [],
+   "expect": [
+    "error: signature cap_bad: the pattern must spell the 5 stolen bytes without wildcards (pattern bytes 2..6)"
+   ],
+   "sigs": "[cap_bad]\npattern  = 48 89 5C 24 08\nresolve  = +2\nkind     = capture\nrequired = 0\nregister = rcx\nsteal    = 5\n\n"
+  },
+  {
+   "name": "capture several problems",
+   "edits": [],
+   "expect": [
+    "error: signature cap_bad: register 'xmm0' is not a general register (rax rcx rdx rbx rsp rbp rsi rdi r8..r15)",
+    "error: signature cap_bad: steal '0' is not a number from 5 to 32",
+    "error: signature cap_bad: live '1' is not a number of milliseconds from 100 to 600000",
+    "error: signature cap_bad: a capture's resolve must be empty or a single +N (the site lies inside the pattern)"
+   ],
+   "sigs": "[cap_bad]\npattern  = 48 89 ? 24\nresolve  = +1 rip\nkind     = capture\nrequired = 0\nregister = xmm0\nsteal    = 0\nlive = 1\n"
+  },
+  {
+   "name": "patch site is a capture",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "site"
+     ],
+     "value": "cap_ok"
+    }
+   ],
+   "expect": [
+    "error: cheat no_reload: site cap_ok is a kind = capture signature; a patch site needs kind = address"
+   ],
+   "sigs": "[cap_ok]\npattern  = 48 89 5C 24 08 57 48 83 EC 20\nresolve  = \nkind     = capture\nrequired = 0\nregister = rcx\nsteal    = 5\n\n"
   },
   {
    "name": "big ints",
@@ -2408,7 +2680,7 @@
      "value": {
       "id": "big_set",
       "name": "Big",
-      "category": "misc",
+      "category": "world",
       "control": "button",
       "action": "set",
       "value": "big",
@@ -2423,7 +2695,7 @@
      "value": {
       "id": "big_bad",
       "name": "Big bad",
-      "category": "misc",
+      "category": "world",
       "control": "button",
       "action": "set",
       "value": "big",
@@ -2438,7 +2710,7 @@
      "value": {
       "id": "big_neg",
       "name": "Big neg",
-      "category": "misc",
+      "category": "world",
       "control": "button",
       "action": "set",
       "value": "big",
@@ -2473,7 +2745,7 @@
      "value": {
       "id": "s_lo",
       "name": "Lo",
-      "category": "misc",
+      "category": "world",
       "control": "button",
       "action": "set",
       "value": "s64",
@@ -2488,7 +2760,7 @@
      "value": {
       "id": "s_hi",
       "name": "Hi",
-      "category": "misc",
+      "category": "world",
       "control": "button",
       "action": "set",
       "value": "s64",
@@ -2500,7 +2772,7 @@
      "path": [
       "cheats"
      ],
-     "text": "{\"id\": \"s_f\", \"name\": \"F\", \"category\": \"misc\", \"control\": \"button\", \"action\": \"set\", \"value\": \"s64\", \"to\": 9.3e18}"
+     "text": "{\"id\": \"s_f\", \"name\": \"F\", \"category\": \"world\", \"control\": \"button\", \"action\": \"set\", \"value\": \"s64\", \"to\": 9.3e18}"
     }
    ],
    "expect": [

@@ -7,13 +7,13 @@
   "values": {
     "gold": { "type": "i32", "address": "[g_session] + no_such_signature" }
   },
-  "categories": [ { "id": "economy", "name": "Economy" } ],
+  "categories": [ { "id": "money", "name": "Money and resources" } ],
   "cheats": [
-    { "id": "gold", "name": "Gold", "category": "economy", "control": "number", "action": "set",
+    { "id": "gold", "name": "Gold", "category": "money", "control": "number", "action": "set",
       "value": "gold", "min": 0, "max": 10000000000, "step": 1 },
-    { "id": "freeze_gold", "name": "Freeze gold", "category": "money", "control": "toggle",
+    { "id": "freeze_gold", "name": "Freeze gold", "category": "items", "control": "toggle",
       "action": "freeze", "value": "gold", "hotkey": "F1" },
-    { "id": "add_gold", "name": "Gold +100", "category": "economy", "control": "button",
+    { "id": "add_gold", "name": "Gold +100", "category": "money", "control": "button",
       "action": "add", "value": "gold", "amount": 100, "hotkey": "F1" }
   ]
 }

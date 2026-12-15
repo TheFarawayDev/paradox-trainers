@@ -8,9 +8,16 @@ The format is the one the trainer DLL loads (sigs::LoadFile in src/core/sigs.cpp
     desc     = text             free text; values containing ';' or edge spaces are "quoted"
     pattern  = 48 8B 05 ? ? ? ? IDA-style bytes, '?' = wildcard byte
     resolve  = +3 rip4          resolve DSL steps (see sigdsl.py)
-    kind     = address          address | value
+    kind     = address          address | value | capture
     required = 1                1/0 (also true/false/yes/no/on/off)
     rva      = 0xC              optional manual fallback (value literal for kind=value)
+    register = rcx              kind = capture: the register captured at the site
+    steal    = 11               kind = capture: bytes of whole instructions moved into the cave
+    live     = 1000             kind = capture, optional: milliseconds a capture stays valid
+
+kind = capture entries are read by the Paradox engine only (docs/platform/CHEAT_FILE.md, "Capture
+signatures"); register, steal and live are kept with the other keys the DLL does not interpret
+(SigEntry.extra) and checked by capture_problems().
 
 Values are parsed exactly like ParseValue in sigs.cpp: either "quoted" (with \\" and \\\\ escapes) or
 bare text where a ';' at the start or after whitespace starts a trailing comment.
@@ -45,6 +52,12 @@ DEFAULT_PREAMBLE = [
     "; resolve = steps: +N -N rip4 rip4+K call deref i8 u8 i16 u16 i32 u32 rva",
     "; kind = address | value; rva = manual RVA override used when the pattern fails.",
 ]
+
+
+CAPTURE_REGISTERS = ("rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi",
+                     "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15")   # x86-64 encoding order
+CAPTURE_MIN_STEAL, CAPTURE_MAX_STEAL = 5, 32          # the site gets a 5-byte jmp rel32
+CAPTURE_MIN_LIVE, CAPTURE_MAX_LIVE = 100, 600000      # milliseconds
 
 
 class SigsFileError(ParadoxError):
@@ -142,6 +155,20 @@ class SigEntry:
     def is_value(self, v: bool) -> None:
         self.kind = "value" if v else "address"
 
+    @property
+    def is_capture(self) -> bool:
+        return self.kind.lower() == "capture"
+
+    def extra_value(self, key: str) -> str:
+        """Value of a key the DLL does not interpret ('' when it is not set)."""
+        for k, v in self.extra:
+            if k == key:
+                return v
+        return ""
+
+    def set_extra(self, key: str, value: str | None) -> None:
+        self.extra = [(k, v) for k, v in self.extra if k != key] + ([(key, value)] if value is not None else [])
+
     def fields(self) -> dict:
         """Comparable snapshot of the serialised fields."""
         return {"name": self.name, "group": self.group, "desc": self.desc, "pattern": self.pattern,
@@ -159,7 +186,7 @@ class SigEntry:
         if key == "resolve":
             return self.resolve
         if key == "kind":
-            return "value" if self.is_value else "address"
+            return "value" if self.is_value else "capture" if self.is_capture else "address"
         if key == "required":
             return "1" if self.required else "0"
         if key == "rva":
@@ -168,7 +195,8 @@ class SigEntry:
 
     def is_default(self, key: str) -> bool:
         return {"group": not self.group, "desc": not self.desc, "pattern": not self.pattern,
-                "resolve": not self.resolve, "kind": not self.is_value, "required": not self.required,
+                "resolve": not self.resolve, "kind": not (self.is_value or self.is_capture),
+                "required": not self.required,
                 "rva": not self.rva}[key]
 
 
@@ -184,12 +212,12 @@ def _apply_key(e: SigEntry, key: str, value: str, line_no: int) -> bool:
         e.resolve = value
     elif key == "kind":
         l = value.lower()
-        if l in ("value", "address"):
+        if l in ("value", "address", "capture"):
             e.kind = l
         elif not l:
             e.kind = "address"
         else:
-            e.problems.append("line %d: unknown kind %r (expected address|value)" % (line_no, value))
+            e.problems.append("line %d: unknown kind %r (expected address|value|capture)" % (line_no, value))
     elif key == "required":
         b = parse_bool(value)
         if b is None:
@@ -208,6 +236,82 @@ def _apply_key(e: SigEntry, key: str, value: str, line_no: int) -> bool:
     else:
         return False
     return True
+
+
+# ------------------------------------------------------------------ capture signatures
+@dataclass
+class CaptureSpec:
+    """The checked form of a kind = capture entry."""
+    register: str            # "rcx"
+    reg: int                 # index in CAPTURE_REGISTERS (the x86-64 register number)
+    steal: int               # bytes moved from the site into the cave
+    live_ms: int             # 0 = the captured pointer stays valid once captured
+    site_offset: int         # offset of the site in the pattern match (the resolve '+N')
+    original: bytes          # the stolen bytes, as the pattern spells them
+
+
+def capture_problems(e: SigEntry) -> tuple[list[str], CaptureSpec | None]:
+    """Problems of a kind = capture entry that can be seen without the game, and its CaptureSpec
+    when there are none. Same rules, order and wording as the engine (captureProblems in
+    engine/src/sigs.cpp): register is a general register; steal is 5..32; live (optional) is
+    100..600000; no rva key; resolve is empty or a single +N; the pattern spells the stolen bytes
+    without wildcards."""
+    from .sigdsl import Pattern, PatternError, steps_of
+    out: list[str] = []
+    reg_name = e.extra_value("register").lower()
+    steal_text, live_text = e.extra_value("steal"), e.extra_value("live")
+    reg = CAPTURE_REGISTERS.index(reg_name) if reg_name in CAPTURE_REGISTERS else -1
+    if not reg_name:
+        out.append("kind = capture needs register = one of rax rcx rdx rbx rsp rbp rsi rdi r8..r15")
+    elif reg < 0:
+        out.append("register %r is not a general register (rax rcx rdx rbx rsp rbp rsi rdi r8..r15)" % reg_name)
+    steal = None
+    if not steal_text.strip(C_SPACE):
+        out.append("kind = capture needs steal = N (the bytes moved into the cave, %d to %d)"
+                   % (CAPTURE_MIN_STEAL, CAPTURE_MAX_STEAL))
+    else:
+        n = parse_u64(steal_text)
+        if n is None or not CAPTURE_MIN_STEAL <= n <= CAPTURE_MAX_STEAL:
+            out.append("steal %r is not a number from %d to %d" % (steal_text, CAPTURE_MIN_STEAL, CAPTURE_MAX_STEAL))
+        else:
+            steal = n
+    live = 0
+    if live_text.strip(C_SPACE):
+        ms = parse_u64(live_text)
+        if ms is None or not CAPTURE_MIN_LIVE <= ms <= CAPTURE_MAX_LIVE:
+            out.append("live %r is not a number of milliseconds from %d to %d"
+                       % (live_text, CAPTURE_MIN_LIVE, CAPTURE_MAX_LIVE))
+        else:
+            live = ms
+    if e.rva:
+        out.append("a capture cannot have an rva fallback (the site must match its pattern)")
+    off = 0
+    toks = steps_of(e.resolve)
+    resolve_ok = len(toks) <= 1
+    if len(toks) == 1:
+        n = parse_u64(toks[0][1:]) if toks[0][0] == "+" else None
+        if n is None or n > 4096:
+            resolve_ok = False
+        else:
+            off = n
+    if not resolve_ok:
+        out.append("a capture's resolve must be empty or a single +N (the site lies inside the pattern)")
+    original = b""
+    try:
+        pat = Pattern(e.pattern)
+    except PatternError:
+        out.append("invalid pattern")
+    else:
+        if steal is not None and resolve_ok:
+            toks_ = pat.tokens[off:off + steal]
+            if len(toks_) != steal or any(t is None or t < 0 for t in toks_):
+                out.append("the pattern must spell the %d stolen bytes without wildcards (pattern bytes %d..%d)"
+                           % (steal, off, off + steal - 1))
+            else:
+                original = bytes(toks_)
+    if out:
+        return out, None
+    return out, CaptureSpec(reg_name, reg, steal, live, off, original)
 
 
 # ------------------------------------------------------------------ document model

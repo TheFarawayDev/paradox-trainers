@@ -2,7 +2,8 @@
 //
 // Access rights are the least needed: open() asks for PROCESS_QUERY_LIMITED_INFORMATION |
 // PROCESS_VM_READ (plus SYNCHRONIZE to notice the exit); enableWrite() adds a second handle with
-// PROCESS_VM_WRITE | PROCESS_VM_OPERATION, which the engine requests only for the first write.
+// PROCESS_VM_WRITE | PROCESS_VM_OPERATION, which the engine requests only for the first write
+// (or when a capture signature is hooked; that handle can also query the address space).
 #pragma once
 #include <cstdint>
 #include <optional>
@@ -65,6 +66,19 @@ public:
     // Writes into code or read-only pages: VirtualProtectEx to RWX, write, restore the old
     // protection, FlushInstructionCache. Needs enableWrite().
     bool writeCode(uint64_t address, const void* in, size_t n, std::string& err);
+
+    // Commits 'size' bytes (rounded up to pages) of zeroed read/write memory within +-2 GB of
+    // 'anchor', so that code placed there reaches 'anchor' with a rel32 jump. Needs enableWrite().
+    bool allocNear(uint64_t anchor, size_t size, uint64_t& out, std::string& err);
+    // One region of the address space, as VirtualQueryEx describes it (MEM_* and PAGE_* constants).
+    struct Region {
+        uint64_t base = 0, size = 0, allocationBase = 0;
+        uint32_t state = 0, protect = 0, type = 0;
+    };
+    // The region that holds 'address'. Needs enableWrite() (that handle may query the address space).
+    bool queryRegion(uint64_t address, Region& out) const;
+    // Changes the protection of pages (a PAGE_* constant). Needs enableWrite().
+    bool protect(uint64_t address, size_t n, uint32_t protection, std::string& err);
 
     // Copies a module's headers and sections into a local image (one ReadProcessMemory per section;
     // unreadable pages stay zero).

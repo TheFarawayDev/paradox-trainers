@@ -45,6 +45,13 @@ TYPES = ("i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "f32", "f64", "bo
 CONTROLS = ("toggle", "number", "slider", "button", "select")
 ACTIONS = ("freeze", "set", "bits", "patch", "multiply", "add", "plugin")
 MULTIPLAYER = ("blocked", "local", "plugin")
+# The one set of categories every trainer uses, in menu order. A cheat file lists the ones it has
+# cheats for, with exactly these ids and names, in this order (the engine has the same table:
+# standardCategories() in engine/include/paradox/cheatfile.h).
+STANDARD_CATEGORIES = (("player", "Player"), ("money", "Money and resources"), ("items", "Items and equipment"),
+                       ("units", "Units and vehicles"), ("world", "World"), ("game", "Game"))
+STANDARD_CATEGORY_IDS = tuple(i for i, _n in STANDARD_CATEGORIES)
+STANDARD_CATEGORY_NAMES = dict(STANDARD_CATEGORIES)
 DEFAULT_AUTHOR = "thefarawaydev"
 DEFAULT_VERSION = "0.1.0"
 
@@ -584,6 +591,13 @@ def validate_structure(doc) -> list[Problem]:
             ck.keys(c, w, ("id", "name"), ())
             ck.string(c, "id", w, RE_ID, "an id (lowercase letters, digits and _)")
             ck.text(c, "name", w)
+            if _match(RE_ID, c.get("id")):
+                std = STANDARD_CATEGORY_NAMES.get(c["id"])
+                name = c.get("name")
+                if std is None:
+                    ck.err(w, '"id" %r is not a standard category (%s)' % (c["id"], ", ".join(STANDARD_CATEGORY_IDS)))
+                elif isinstance(name, str) and name and _rx(RE_TEXT, name) and name != std:
+                    ck.err(w, '"name" must be "%s" (the standard name of category %s)' % (std, c["id"]))
     # cheats
     cheats = doc.get("cheats")
     if "cheats" in doc and not isinstance(cheats, list):
@@ -692,6 +706,13 @@ def validate(doc, sigs=None, *, sigs_error: str | None = None) -> list[Problem]:
     sig_names = {n.lower(): n for n in sigs.names()} if sigs is not None else None
     if trainer.get("multiplayer") == "plugin" and not trainer.get("plugin"):
         ck.err("trainer", 'multiplayer "plugin" needs a "plugin" DLL')
+    # capture signatures: the rules that need no exe ('cheats check --exe' also decodes the stolen bytes)
+    if sigs is not None:
+        from .sigsfile import capture_problems
+        for e in sigs.entries:
+            if e.is_capture:
+                for msg in capture_problems(e)[0]:
+                    ck.err("signature %s" % e.name, msg)
     # values: address syntax, references, signatures
     for name, v in vals.items():
         if not isinstance(v, dict) or not isinstance(v.get("address"), str) or not v.get("address"):
@@ -727,6 +748,9 @@ def validate(doc, sigs=None, *, sigs_error: str | None = None) -> list[Problem]:
             if c["id"] in cat_ids:
                 ck.err("category %s" % c["id"], "id is used twice")
             cat_ids.append(c["id"])
+    order = [STANDARD_CATEGORY_IDS.index(c) for c in dict.fromkeys(cat_ids) if c in STANDARD_CATEGORY_IDS]
+    if order != sorted(order):
+        ck.err("categories", "must be in the standard order: %s" % ", ".join(STANDARD_CATEGORY_IDS))
     used_cats = set()
     # cheats
     ids: dict[str, dict] = {}
@@ -774,7 +798,7 @@ def validate(doc, sigs=None, *, sigs_error: str | None = None) -> list[Problem]:
             ck.err("cheat %s" % cyc[0], "\"requires\" forms a cycle: %s" % " -> ".join(cyc))
     for cid in cat_ids:
         if cid not in used_cats:
-            ck.warn("category %s" % cid, "no cheat uses it (the engine shows an empty section)")
+            ck.err("category %s" % cid, "no cheat uses it (list only the categories that have cheats)")
     return problems + ck.problems
 
 
@@ -792,7 +816,7 @@ def _semantic_cheat(ck: _Checker, c: dict, w: str, vals: dict, trainer: dict, si
             else:
                 e = sigs.get(sig_names[site.lower()])
                 if e is not None and e.kind != "address":
-                    ck.err(w, "site %s is a kind = value signature; a patch site needs kind = address" % site)
+                    ck.err(w, "site %s is a kind = %s signature; a patch site needs kind = address" % (site, e.kind))
         b, o = c.get("bytes"), c.get("original")
         if _match(RE_BYTES, b) and _match(RE_BYTES, o) and len(b.replace(" ", "")) != len(o.replace(" ", "")):
             ck.err(w, '"bytes" and "original" must have the same length')
@@ -952,7 +976,10 @@ def json_schema() -> dict:
                   TRAINER_REQUIRED, "Version, author and multiplayer policy.")
     value = obj({"type": {"enum": list(TYPES)}, "address": s(desc="Address expression (see CHEAT_FILE.md).")},
                 ("type", "address"))
-    category = obj({"id": {"$ref": "#/$defs/id"}, "name": {"$ref": "#/$defs/text"}}, ("id", "name"))
+    category = {"description": "One of the standard categories, with its standard name. List the ones the "
+                               "trainer has cheats for, in this order.",
+                "oneOf": [obj({"id": {"const": cid}, "name": {"const": cname}}, ("id", "name"))
+                          for cid, cname in STANDARD_CATEGORIES]}
     top = {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "title": "Paradox cheat file, format 1",
@@ -1165,14 +1192,30 @@ class CheatFile:
         vals[name] = new
         return "replaced" if old is not None else "added"
 
-    def ensure_category(self, cid: str, name: str | None = None) -> bool:
-        """Add the category if it is missing. Returns True if it was added."""
+    def ensure_category(self, cid: str) -> bool:
+        """Add the standard category 'cid' if it is missing, at its place in the standard order.
+        Returns True if it was added."""
         if self.category(cid) is not None:
             return False
-        if not _rx(RE_ID, cid):
-            raise CheatFileError("bad category id %r (lowercase letters, digits and _)" % cid)
-        self.categories.append({"id": cid, "name": name or humanize(cid)})
+        if cid not in STANDARD_CATEGORY_NAMES:
+            raise CheatFileError("%r is not a standard category (one of: %s)" % (cid, ", ".join(STANDARD_CATEGORY_IDS)))
+        cats = self.categories
+        rank = STANDARD_CATEGORY_IDS.index(cid)
+        pos = len(cats)
+        for i, c in enumerate(cats):
+            other = c.get("id") if isinstance(c, dict) else None
+            if other in STANDARD_CATEGORY_IDS and STANDARD_CATEGORY_IDS.index(other) > rank:
+                pos = i
+                break
+        cats.insert(pos, {"id": cid, "name": STANDARD_CATEGORY_NAMES[cid]})
         return True
+
+    def drop_empty_categories(self) -> list[str]:
+        """Remove categories no cheat uses (a file lists only the ones it has cheats for)."""
+        used = {c.get("category") for c in self.cheats if isinstance(c, dict)}
+        gone = [c["id"] for c in self.categories if isinstance(c, dict) and c.get("id") not in used]
+        self.categories[:] = [c for c in self.categories if not (isinstance(c, dict) and c.get("id") not in used)]
+        return gone
 
     def add_cheat(self, cheat: dict, replace: bool = False) -> str:
         cid = cheat.get("id")
@@ -1246,12 +1289,29 @@ def resolve_static(cf: CheatFile, sigs, exe: str) -> tuple[list[tuple], list[Pro
     from .sigdsl import STATUS_DEFERRED, resolve_entry
     img = PEImage.from_file(exe)
     rows, probs = [], []
+    captures, sites = [], {}             # (name, rva, steal) of good captures; lower name -> rva
     for name, users in _sig_table(cf).items():
         e = sigs.get(name)
         if e is None:
             continue                     # reported by validate()
         r = resolve_entry(e, img)
-        if r.ok:
+        if r.ok and not e.is_value:
+            sites[name.lower()] = r.result
+        if r.ok and e.is_capture:
+            from .capture import check_site
+            from .sigsfile import capture_problems
+            bad, spec = capture_problems(e)
+            w = "signature %s" % name
+            if spec is None:
+                res = "rva %s: %s" % (fmt_hex(r.result), bad[0])       # the rules are reported by validate()
+            else:
+                errs, warns, listing = check_site(img, r.result, spec)
+                probs += [Problem("error", w, m) for m in errs] + [Problem("warning", w, m) for m in warns]
+                res = "rva %s, %s, steal %d: %s" % (fmt_hex(r.result), spec.register, spec.steal,
+                                                    "; ".join(l.split(None, 1)[1] for l in listing) or "?")
+                if not errs:
+                    captures.append((name, r.result, spec.steal))
+        elif r.ok:
             res = fmt_hex(r.result) if e.is_value else "rva " + fmt_hex(r.result)
         elif r.status == STATUS_DEFERRED:
             res = "(runtime) " + r.error
@@ -1260,7 +1320,21 @@ def resolve_static(cf: CheatFile, sigs, exe: str) -> tuple[list[tuple], list[Pro
             probs.append(Problem("error", "signature %s" % name, "%s against %s: %s (used by %s)"
                                  % (r.status, os.path.basename(exe), r.error or r.status, ", ".join(users))))
         rows.append((name, e.kind, r.status, res, ", ".join(users)))
+    # a patch and a capture must never change the same bytes
+    from .capture import patch_overlaps
+    patches = []
+    for c in cf.cheats:
+        if isinstance(c, dict) and c.get("action") == "patch" and isinstance(c.get("site"), str) \
+                and c["site"].lower() in sites and _match(RE_BYTES, c.get("original")):
+            patches.append((str(c.get("id")), sites[c["site"].lower()], len(c["original"].replace(" ", "")) // 2))
+    for cname, cid in patch_overlaps(captures, patches):
+        probs.append(Problem("error", "cheat %s" % cid, "its patch bytes overlap the stolen bytes of capture %s; "
+                             "a patch and a capture cannot share bytes" % cname))
     return rows, probs
+
+
+class CaptureNeeded(AddressError):
+    """A value needs a capture signature: only the engine, which hooks the game, can read it."""
 
 
 class LiveContext:
@@ -1285,6 +1359,9 @@ class LiveContext:
             e = self.sigs.get(name) if self.sigs is not None else None
             if e is None:
                 raise AddressError("signature %s is not in the sigs.ini file" % name)
+            if e.is_capture:
+                raise CaptureNeeded("signature %s is a capture: only the Paradox engine, which hooks the "
+                                    "game, can read it" % name)
             r = resolve_entry(e, self.image, read=self.proc.try_read, base=self.mod.base)
             if not r.ok:
                 raise AddressError("signature %s: %s%s" % (name, r.status, " (%s)" % r.error if r.error else ""))
@@ -1364,6 +1441,8 @@ def evaluate_live(cf: CheatFile, sigs, proc) -> tuple[list[tuple], list[Problem]
             x = ctx.read(name)
             current[name] = x
             rows.append((name, t, fmt_addr(a), proc.symbolize(a) if proc.module_at(a) else "", format_value(t, x)))
+        except CaptureNeeded:
+            rows.append((name, t, "-", "", "needs the engine (capture)"))
         except (AddressError, ParadoxError) as e:
             rows.append((name, t, "-", "", "unavailable"))
             probs.append(Problem("error", "value %s" % name, "cannot evaluate in %s: %s" % (proc.name, e)))
@@ -1401,9 +1480,15 @@ AMMO_WORDS = {"ammo", "ammunition", "clip", "grenades", "grenade", "magazine", "
 SCALE_WORDS = {"speed", "multiplier", "mult", "rate", "scale", "factor", "modifier", "multiplicator"}
 COUNT_HINTS = {"count", "amount", "num", "number", "qty", "quantity", "level", "points", "xp", "score",
                "population", "lives", "items", "units", "resources", "food", "wood", "stone", "iron"}
-CATEGORIES = {"money": ("economy", "Economy"), "vital": ("player", "Player"), "ammo": ("combat", "Combat"),
-              "scale": ("general", "General"), "bool": ("general", "General"), "count": ("general", "General"),
-              "float": ("general", "General")}
+RESOURCE_WORDS = {"resources", "resource", "food", "wood", "stone", "iron", "ore", "oil", "fuel", "metal",
+                  "minerals", "supplies", "materials", "goods", "water", "power", "electricity"}
+UNIT_WORDS = {"unit", "units", "troops", "army", "soldiers", "vehicle", "vehicles", "car", "truck", "ship",
+              "ships", "tank", "tanks", "fleet", "squad"}
+WORLD_WORDS = {"population", "time", "day", "year", "weather", "season", "turn", "world", "country", "city",
+               "approval", "tech"}
+# value kind (classify) -> standard category id; suggestion_category() refines "count" and "float"
+CATEGORIES = {"money": "money", "vital": "player", "ammo": "items", "scale": "game", "bool": "game",
+              "count": "game", "float": "game"}
 
 
 def name_words(name: str) -> list[str]:
@@ -1455,7 +1540,7 @@ def _fmt_amount(a) -> str:
 def suggest(name: str, vtype: str, *, current=None, category: str | None = None) -> list[dict]:
     """Suggested cheats for value 'name' of type 'vtype' (see 'cheats suggest --help')."""
     kind = classify(name, vtype)
-    cat = category or CATEGORIES[kind][0]
+    cat = category or suggestion_category(name, vtype)[0]
     disp = humanize(name)
     low = disp[:1].lower() + disp[1:]
     integral = vtype not in ("f32", "f64")
@@ -1504,7 +1589,18 @@ def suggest(name: str, vtype: str, *, current=None, category: str | None = None)
 
 
 def suggestion_category(name: str, vtype: str) -> tuple[str, str]:
-    return CATEGORIES[classify(name, vtype)]
+    """(id, name) of the standard category a value's cheats go in."""
+    kind = classify(name, vtype)
+    cid = CATEGORIES[kind]
+    if kind in ("count", "float"):
+        words = set(name_words(name))
+        if words & RESOURCE_WORDS:
+            cid = "money"
+        elif words & UNIT_WORDS:
+            cid = "units"
+        elif words & WORLD_WORDS:
+            cid = "world"
+    return cid, STANDARD_CATEGORY_NAMES[cid]
 
 
 def cheat_details(c: dict) -> str:
@@ -1533,10 +1629,7 @@ def apply_suggestions(cf: CheatFile, cheats: list[dict]) -> tuple[list[str], lis
         if cf.cheat(c["id"]) is not None:
             skipped.append(c["id"])
             continue
-        cat = c["category"]
-        if cf.category(cat) is None:
-            names = {cid: n for cid, n in CATEGORIES.values()}
-            cf.ensure_category(cat, names.get(cat))
+        cf.ensure_category(c["category"])
         cf.add_cheat(c)
         added.append(c["id"])
     return added, skipped
@@ -1736,8 +1829,9 @@ def cmd_add(args) -> int:
         if v:
             cheat[k] = v
     before = {str(p) for p in validate(cf.doc, *_sigs_or_none(cf))}
-    added_cat = cf.ensure_category(args.category, args.category_name)
+    added_cat = cf.ensure_category(args.category)
     state = cf.add_cheat(cheat, replace=args.replace)
+    cf.drop_empty_categories()        # a replaced cheat may have left its old category empty
     after = [p for p in validate(cf.doc, *_sigs_or_none(cf)) if p.level == "error" and str(p) not in before]
     if after and not args.force:
         _print_problems(after)
@@ -1777,6 +1871,8 @@ def cmd_remove(args) -> int:
             if us:
                 warn("cheat%s %s still require%s %s" % ("s" if len(us) > 1 else "", ", ".join(us),
                                                          "" if len(us) > 1 else "s", cid))
+        for cat in cf.drop_empty_categories():
+            print("removed category %s (no cheat uses it any more)" % cat)
     cf.touch()
     cf.save()
     return 0
@@ -1898,6 +1994,9 @@ def cmd_check(args) -> int:
     finally:
         if proc is not None:
             proc.close()
+    if not structural and not any(isinstance(c, dict) and c.get("control") == "number" for c in cf.cheats):
+        problems.append(Problem("warning", "cheats", "no cheat has a number control; every trainer should let the "
+                                "player type a value for money or its main resource"))
     if problems:
         print()
         _print_problems(problems)
@@ -2016,17 +2115,18 @@ def register_commands(subparsers) -> None:
                        description="Adds a cheat. Combinations: %s. The keys each one needs are in "
                                    "docs/platform/CHEAT_FILE.md." % combos,
                        epilog="examples:\n"
-                              "  cheats add freeze_treasury --name \"Freeze treasury\" -c economy "
+                              "  cheats add freeze_treasury --name \"Freeze treasury\" -c money "
                               "--control toggle --action freeze --value treasury --hotkey F1\n"
-                              "  cheats add add_gold -c economy --control button --action add --value gold "
+                              "  cheats add add_gold -c money --control button --action add --value gold "
                               "--amount 1000\n"
-                              "  cheats add difficulty -c general --control select --action set --value diff "
+                              "  cheats add difficulty -c game --control select --action set --value diff "
                               "--option Easy=0 --option Hard=2",
                        formatter_class=ExamplesFormatter)
     sp.add_argument("id", help="cheat id (lowercase, digits, _); a display name also works, the id is made from it")
     sp.add_argument("--name", help="name shown in the menu (default: from the id)")
-    sp.add_argument("-c", "--category", required=True, help="category id (created if missing)")
-    sp.add_argument("--category-name", help="name of a new category (default: from its id)")
+    sp.add_argument("-c", "--category", required=True, choices=STANDARD_CATEGORY_IDS,
+                    help="standard category: %s (added to the file if missing)"
+                         % ", ".join("%s (%s)" % c for c in STANDARD_CATEGORIES))
     sp.add_argument("--control", required=True, choices=CONTROLS)
     sp.add_argument("--action", required=True, choices=ACTIONS)
     sp.add_argument("--value", help="value the cheat acts on")
@@ -2088,7 +2188,8 @@ def register_commands(subparsers) -> None:
     sp.add_argument("value", help="value name")
     sp.add_argument("-p", "--process", metavar="NAME|PID", help="read the current value from this process")
     sp.add_argument("--around", help="size the amounts for this value instead of reading it")
-    sp.add_argument("-c", "--category", help="category for the cheats (default: from the value name)")
+    sp.add_argument("-c", "--category", choices=STANDARD_CATEGORY_IDS,
+                    help="standard category for the cheats (default: from the value name)")
     sp.add_argument("--apply", action="store_true", help="add the suggestions to the file")
     file_opt(sp)
     sp.set_defaults(func=cmd_suggest)
@@ -2099,7 +2200,7 @@ def register_commands(subparsers) -> None:
 
 
 __all__ = ["ACTIONS", "AddressError", "CHEAT_ORDER", "COMBOS", "CONTROLS", "CheatFile", "CheatFileError", "Expr",
-           "FORMAT", "JsonFloat", "LiveContext", "Problem", "TYPES", "apply_suggestions", "classify", "dumps",
+           "FORMAT", "JsonFloat", "LiveContext", "Problem", "STANDARD_CATEGORIES", "TYPES", "apply_suggestions", "classify", "dumps",
            "evaluate_live", "exe_build", "fits", "init_file", "json_schema", "loads", "new_document",
            "parse_address",
            "register_commands", "resolve_static", "schema_text", "suggest", "validate", "validate_structure",

@@ -162,9 +162,10 @@ SigsFile SigsFile::parse(std::string_view text)
         else if (key == "resolve") cur->resolve = value;
         else if (key == "kind") {
             const std::string l = lower(value);
-            if (l == "value") cur->isValue = true;
-            else if (l == "address" || l.empty()) cur->isValue = false;
-            else problem(format("line %d: unknown kind %s (expected address|value)", lineNo, pyRepr(value).c_str()));
+            if (l == "value") { cur->isValue = true; cur->isCapture = false; }
+            else if (l == "capture") { cur->isValue = false; cur->isCapture = true; }
+            else if (l == "address" || l.empty()) cur->isValue = cur->isCapture = false;
+            else problem(format("line %d: unknown kind %s (expected address|value|capture)", lineNo, pyRepr(value).c_str()));
         } else if (key == "required") {
             const int b = parseBool(value);
             if (b < 0) problem(format("line %d: bad boolean %s for required", lineNo, pyRepr(value).c_str()));
@@ -174,6 +175,12 @@ SigsFile SigsFile::parse(std::string_view text)
             if (value.empty()) cur->manualRva = 0;
             else if (parseU64(value, v)) cur->manualRva = v;
             else problem(format("line %d: bad rva %s", lineNo, pyRepr(value).c_str()));
+        } else if (key == "register") {
+            cur->registerName = lower(value);
+        } else if (key == "steal") {
+            cur->stealText = value;
+        } else if (key == "live") {
+            cur->liveText = value;
         } else {
             auto& ex = cur->extra;
             ex.erase(std::remove_if(ex.begin(), ex.end(), [&](const auto& kv) { return kv.first == key; }), ex.end());
@@ -218,6 +225,70 @@ bool SigsFile::load(const std::filesystem::path& path, SigsFile& out, std::strin
     out = parse(text);
     out.path = path;
     return true;
+}
+
+// ------------------------------------------------------------------ capture signatures
+int captureRegisterIndex(std::string_view name)
+{
+    static const char* const names[16] = {"rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi",
+                                          "r8",  "r9",  "r10", "r11", "r12", "r13", "r14", "r15"};
+    for (int i = 0; i < 16; ++i)
+        if (name == names[i]) return i;
+    return -1;
+}
+
+std::vector<std::string> captureProblems(const SigEntry& e, CaptureSpec* spec)
+{
+    std::vector<std::string> out;
+    CaptureSpec cs;
+    cs.reg = captureRegisterIndex(e.registerName);
+    if (e.registerName.empty())
+        out.push_back("kind = capture needs register = one of rax rcx rdx rbx rsp rbp rsi rdi r8..r15");
+    else if (cs.reg < 0)
+        out.push_back("register " + pyRepr(e.registerName) + " is not a general register (rax rcx rdx rbx rsp rbp rsi rdi r8..r15)");
+    uint64_t n = 0;
+    bool stealOk = false;
+    if (trimC(e.stealText).empty())
+        out.push_back(format("kind = capture needs steal = N (the bytes moved into the cave, %d to %d)", kCaptureMinSteal,
+                             kCaptureMaxSteal));
+    else if (!parseU64(e.stealText, n) || n < static_cast<uint64_t>(kCaptureMinSteal) || n > static_cast<uint64_t>(kCaptureMaxSteal))
+        out.push_back(format("steal %s is not a number from %d to %d", pyRepr(e.stealText).c_str(), kCaptureMinSteal,
+                             kCaptureMaxSteal));
+    else {
+        cs.steal = static_cast<int>(n);
+        stealOk = true;
+    }
+    if (!trimC(e.liveText).empty()) {
+        uint64_t ms = 0;
+        if (!parseU64(e.liveText, ms) || ms < static_cast<uint64_t>(kCaptureMinLiveMs) || ms > static_cast<uint64_t>(kCaptureMaxLiveMs))
+            out.push_back(format("live %s is not a number of milliseconds from %d to %d", pyRepr(e.liveText).c_str(),
+                                 kCaptureMinLiveMs, kCaptureMaxLiveMs));
+        else cs.liveMs = static_cast<int>(ms);
+    }
+    if (e.manualRva) out.push_back("a capture cannot have an rva fallback (the site must match its pattern)");
+    bool resolveOk = true;
+    const auto toks = tokens(e.resolve);
+    if (toks.size() > 1) resolveOk = false;
+    else if (toks.size() == 1) {
+        uint64_t off = 0;
+        if (toks[0][0] != '+' || !parseU64(toks[0].substr(1), off) || off > 4096) resolveOk = false;
+        else cs.siteOffset = static_cast<size_t>(off);
+    }
+    if (!resolveOk) out.push_back("a capture's resolve must be empty or a single +N (the site lies inside the pattern)");
+    Pattern p;
+    if (!parsePattern(e.pattern, p)) out.push_back("invalid pattern");
+    else if (stealOk && resolveOk) {
+        bool literal = cs.siteOffset + static_cast<size_t>(cs.steal) <= p.bytes.size();
+        for (size_t i = 0; literal && i < static_cast<size_t>(cs.steal); ++i) {
+            if (p.bytes[cs.siteOffset + i] < 0) literal = false;
+            else cs.original.push_back(static_cast<uint8_t>(p.bytes[cs.siteOffset + i]));
+        }
+        if (!literal)
+            out.push_back(format("the pattern must spell the %d stolen bytes without wildcards (pattern bytes %zu..%zu)", cs.steal,
+                                 cs.siteOffset, cs.siteOffset + static_cast<size_t>(cs.steal) - 1));
+    }
+    if (spec && out.empty()) *spec = std::move(cs);
+    return out;
 }
 
 // ------------------------------------------------------------------ patterns
@@ -493,9 +564,14 @@ SigResult resolveEntry(const SigEntry& s, const ModuleImage& image, const Memory
     uint64_t match = 0;
     uint64_t result = 0;
 
+    std::vector<std::string> captureBad;
+    if (s.isCapture) captureBad = captureProblems(s);
     if (image.bytes.empty() || !image.textEnd) {
         st = SigStatus::BadResolve;
         err = "game module not parsed";
+    } else if (!captureBad.empty()) {
+        st = SigStatus::BadResolve;
+        err = captureBad.front();
     } else {
         if (!trimC(s.pattern).empty()) {
             Pattern p;

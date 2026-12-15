@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "x_note": "Cheat file of the engine end-to-end test (engine/tests/test_e2e.cpp) for the Paradox RE test target (tools/paradox-re/tests/target). It covers every value type and every control/action combination. builds is empty because the target is rebuilt on every machine; the test writes a copy with the build of the target.exe it runs.",
+  "x_note": "Cheat file of the engine end-to-end test (engine/tests/test_e2e.cpp) for the Paradox RE test target (tools/paradox-re/tests/target). It covers every value type and every control/action combination, and a capture signature (the wallet of the target's stack session). builds is empty because the target is rebuilt on every machine; the test writes a copy with the build of the target.exe it runs.",
   "game": {
     "id": "engine-e2e",
     "name": "Engine end-to-end test target",
@@ -73,27 +73,36 @@
     "morale": {
       "type": "i8",
       "address": "[[[g_session] + session_off_player] + player_off_inventory] + inventory_off_score + 10"
+    },
+    "wallet_money": {
+      "type": "f64",
+      "address": "wallet + 0x38",
+      "x_note": "Wallet.money; 'wallet' is a capture signature"
+    },
+    "wallet_gems": {
+      "type": "i64",
+      "address": "wallet + 0x40"
     }
   },
   "categories": [
     {
-      "id": "economy",
-      "name": "Economy"
-    },
-    {
-      "id": "country",
-      "name": "Country"
-    },
-    {
       "id": "player",
       "name": "Player"
+    },
+    {
+      "id": "money",
+      "name": "Money and resources"
+    },
+    {
+      "id": "world",
+      "name": "World"
     }
   ],
   "cheats": [
     {
       "id": "treasury",
       "name": "Treasury",
-      "category": "economy",
+      "category": "money",
       "control": "number",
       "action": "set",
       "value": "treasury",
@@ -104,7 +113,7 @@
     {
       "id": "freeze_treasury",
       "name": "Freeze treasury",
-      "category": "economy",
+      "category": "money",
       "control": "toggle",
       "action": "freeze",
       "value": "treasury"
@@ -112,7 +121,7 @@
     {
       "id": "add_treasury",
       "name": "Treasury +10,000",
-      "category": "economy",
+      "category": "money",
       "control": "button",
       "action": "add",
       "value": "treasury",
@@ -121,7 +130,7 @@
     {
       "id": "gold",
       "name": "Gold",
-      "category": "economy",
+      "category": "money",
       "control": "number",
       "action": "set",
       "value": "gold",
@@ -132,7 +141,7 @@
     {
       "id": "freeze_gold_100",
       "name": "Gold stays 100",
-      "category": "economy",
+      "category": "money",
       "control": "toggle",
       "action": "freeze",
       "value": "gold",
@@ -141,7 +150,7 @@
     {
       "id": "add_gold",
       "name": "Gold +100",
-      "category": "economy",
+      "category": "money",
       "control": "button",
       "action": "add",
       "value": "gold",
@@ -150,7 +159,7 @@
     {
       "id": "take_gold",
       "name": "Gold -1,000",
-      "category": "economy",
+      "category": "money",
       "control": "button",
       "action": "add",
       "value": "gold",
@@ -159,7 +168,7 @@
     {
       "id": "no_gold_tick",
       "name": "Gold does not grow",
-      "category": "economy",
+      "category": "money",
       "control": "toggle",
       "action": "patch",
       "site": "gold_inc",
@@ -169,7 +178,7 @@
     {
       "id": "population",
       "name": "Population",
-      "category": "country",
+      "category": "world",
       "control": "slider",
       "action": "set",
       "value": "population",
@@ -180,7 +189,7 @@
     {
       "id": "approval_factor",
       "name": "Approval factor",
-      "category": "country",
+      "category": "world",
       "control": "slider",
       "action": "multiply",
       "value": "approval",
@@ -191,7 +200,7 @@
     {
       "id": "god",
       "name": "God flag",
-      "category": "country",
+      "category": "world",
       "control": "toggle",
       "action": "set",
       "value": "god",
@@ -203,7 +212,7 @@
     {
       "id": "flag_bit",
       "name": "Flag bit 7",
-      "category": "country",
+      "category": "world",
       "control": "toggle",
       "action": "bits",
       "value": "flags",
@@ -215,7 +224,7 @@
     {
       "id": "tech_level",
       "name": "Tech level",
-      "category": "country",
+      "category": "world",
       "control": "select",
       "action": "set",
       "value": "tech",
@@ -310,6 +319,45 @@
       "control": "button",
       "action": "plugin",
       "plugin_command": "resync"
+    },
+    {
+      "id": "wallet_money",
+      "name": "Wallet",
+      "category": "money",
+      "control": "number",
+      "action": "set",
+      "value": "wallet_money",
+      "min": 0,
+      "max": 1000000000000,
+      "step": 1
+    },
+    {
+      "id": "add_wallet",
+      "name": "Wallet +10,000",
+      "category": "money",
+      "control": "button",
+      "action": "add",
+      "value": "wallet_money",
+      "amount": 10000
+    },
+    {
+      "id": "freeze_wallet",
+      "name": "Freeze wallet",
+      "category": "money",
+      "control": "toggle",
+      "action": "freeze",
+      "value": "wallet_money"
+    },
+    {
+      "id": "wallet_gems",
+      "name": "Gems",
+      "category": "money",
+      "control": "number",
+      "action": "set",
+      "value": "wallet_gems",
+      "min": 0,
+      "max": 1000000,
+      "step": 1
     }
   ]
 }

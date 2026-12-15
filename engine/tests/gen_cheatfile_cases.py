@@ -22,31 +22,33 @@ base["trainer"]["plugin"] = "testplugin"
 base["trainer"]["multiplayer"] = "plugin"
 base["values"]["flags"] = {"type": "u8", "address": "[[[g_game] + game_off_world] + world_off_countries] + 0x9A"}
 base["values"]["god"] = {"type": "bool", "address": "target.exe + 0x100", "x_found": {"by": "hand"}}
-base["categories"].append({"id": "misc", "name": "Misc", "x_icon": "star"})
+base["categories"].append({"id": "world", "name": "World", "x_icon": "star"})
 base["cheats"] += [
-    {"id": "god", "name": "God mode", "category": "misc", "control": "toggle", "action": "set", "value": "god",
+    {"id": "god", "name": "God mode", "category": "world", "control": "toggle", "action": "set", "value": "god",
      "on": 1, "off": 0, "hotkey": "Ctrl+F5", "description": "No damage.", "warning": "May break saves."},
-    {"id": "flag_bit", "name": "Flag bit", "category": "misc", "control": "toggle", "action": "bits",
+    {"id": "flag_bit", "name": "Flag bit", "category": "world", "control": "toggle", "action": "bits",
      "value": "flags", "mask": 4, "requires": ["god"]},
-    {"id": "no_reload", "name": "No reload", "category": "misc", "control": "toggle", "action": "patch",
+    {"id": "no_reload", "name": "No reload", "category": "world", "control": "toggle", "action": "patch",
      "site": "g_game", "bytes": "90 90", "original": "74 05"},
-    {"id": "speed", "name": "Treasury factor", "category": "misc", "control": "slider", "action": "multiply",
+    {"id": "speed", "name": "Treasury factor", "category": "world", "control": "slider", "action": "multiply",
      "value": "treasury", "min": 0.5, "max": 10, "step": 0.5},
-    {"id": "pop_slider", "name": "Population", "category": "misc", "control": "slider", "action": "set",
+    {"id": "pop_slider", "name": "Population", "category": "world", "control": "slider", "action": "set",
      "value": "population", "min": 0, "max": 100000, "step": 10, "x_ui": {"wide": True}},
-    {"id": "set_gold", "name": "Gold 500", "category": "misc", "control": "button", "action": "set",
+    {"id": "set_gold", "name": "Gold 500", "category": "world", "control": "button", "action": "set",
      "value": "gold", "to": 500, "hotkey": "Shift+Num5"},
-    {"id": "freeze_gold_100", "name": "Gold at 100", "category": "misc", "control": "toggle", "action": "freeze",
+    {"id": "freeze_gold_100", "name": "Gold at 100", "category": "world", "control": "toggle", "action": "freeze",
      "value": "gold", "to": 100},
-    {"id": "pick_flags", "name": "Flags", "category": "misc", "control": "select", "action": "set",
+    {"id": "pick_flags", "name": "Flags", "category": "world", "control": "select", "action": "set",
      "value": "flags", "options": [{"name": "None", "value": 0}, {"name": "All", "value": 255, "x_c": 1}]},
-    {"id": "sync", "name": "Sync", "category": "misc", "control": "button", "action": "plugin",
+    {"id": "sync", "name": "Sync", "category": "world", "control": "button", "action": "plugin",
      "plugin_command": "resync", "args": {"full": True}},
-    {"id": "sync2", "name": "Sync toggle", "category": "misc", "control": "toggle", "action": "plugin",
+    {"id": "sync2", "name": "Sync toggle", "category": "world", "control": "toggle", "action": "plugin",
      "plugin_command": "resync"},
 ]
 
 A = "[[[g_game] + game_off_world] + world_off_countries]"
+# a kind = capture entry: name, pattern, resolve, register, steal, extra line
+CAP = "[%s]\npattern  = %s\nresolve  = %s\nkind     = capture\nrequired = 0\nregister = %s\nsteal    = %s\n%s\n"
 def S(path, value): return {"op": "set", "path": path, "value": value}
 def R(path): return {"op": "remove", "path": path}
 def P(path, value): return {"op": "append", "path": path, "value": value}
@@ -130,9 +132,15 @@ cases = [
     ("cheats item text", [P(["cheats"], "god")]),
     ("cheat no id", [R(["cheats", "id=sync2", "id"])]),
     # semantic rules
-    ("duplicate cheat id", [P(["cheats"], {"id": "god", "name": "God 2", "category": "misc", "control": "toggle",
+    ("duplicate cheat id", [P(["cheats"], {"id": "god", "name": "God 2", "category": "world", "control": "toggle",
                                            "action": "set", "value": "god", "on": 1, "off": 0})]),
-    ("duplicate category id", [P(["categories"], {"id": "misc", "name": "Misc 2"})]),
+    ("duplicate category id", [P(["categories"], {"id": "world", "name": "World"})]),
+    ("category not standard", [S(["categories", 2], {"id": "misc", "name": "Misc"})]),
+    ("category wrong name", [S(["categories", 1, "name"], "Economy")]),
+    ("category name of another", [S(["categories", 0, "name"], "World")]),
+    ("categories out of order", [S(["categories", 0], {"id": "money", "name": "Money and resources"}),
+                                 S(["categories", 1], {"id": "player", "name": "Player"})]),
+    ("categories out of order and one unused", [P(["categories"], {"id": "items", "name": "Items and equipment"})]),
     ("unknown category", [S(["cheats", "id=god", "category"], "cars")]),
     ("unknown value", [S(["cheats", "id=freeze_gold", "value"], "golds")]),
     ("requires missing", [S(["cheats", "id=flag_bit", "requires"], ["nothing"])]),
@@ -177,20 +185,41 @@ cases = [
     ("signature case", [S(["values", "gold", "address"], "[[[G_GAME] + game_off_world] + world_off_countries] + 4")]),
     ("address incomplete", [S(["values", "gold", "address"], A + " + ")]),
     ("address bracket", [S(["values", "gold", "address"], "[g_game")]),
-    ("unused category", [P(["categories"], {"id": "empty", "name": "Empty"})]),
+    ("unused category", [P(["categories"], {"id": "game", "name": "Game"})]),
+    # capture signatures (the entries are added to the sigs.ini of the case)
+    ("capture ok", [S(["values", "cap"], {"type": "f64", "address": "cap_ok + 0x38"}),
+                    P(["cheats"], {"id": "cap_set", "name": "Captured", "category": "world", "control": "number",
+                                   "action": "set", "value": "cap", "min": 0, "max": 100, "step": 1})],
+     CAP % ("cap_ok", "48 89 5C 24 08 57 48 83 EC 20", "", "rcx", "5", "live = 2000")),
+    ("capture ok with offset and r15", [], CAP % ("cap_ok", "E8 ? ? ? ? 48 89 5C 24 08 57", "+5", "R15", "6", "")),
+    ("capture without register", [], (CAP % ("cap_bad", "48 89 5C 24 08", "", "", "5", "")).replace("register = \n", "")),
+    ("capture bad register", [], CAP % ("cap_bad", "48 89 5C 24 08", "", "ecx", "5", "")),
+    ("capture without steal", [], (CAP % ("cap_bad", "48 89 5C 24 08", "", "rcx", "", "")).replace("steal    = \n", "")),
+    ("capture steal too small", [], CAP % ("cap_bad", "48 89 5C 24 08", "", "rcx", "4", "")),
+    ("capture steal too big", [], CAP % ("cap_bad", "48 89 5C 24 08", "", "rcx", "33", "")),
+    ("capture steal text", [], CAP % ("cap_bad", "48 89 5C 24 08", "", "rcx", "five", "")),
+    ("capture live too small", [], CAP % ("cap_bad", "48 89 5C 24 08", "", "rcx", "5", "live = 50")),
+    ("capture live text", [], CAP % ("cap_bad", "48 89 5C 24 08", "", "rcx", "5", "live = soon")),
+    ("capture with rva", [], CAP % ("cap_bad", "48 89 5C 24 08", "", "rcx", "5", "rva = 0x1234")),
+    ("capture resolve rip", [], CAP % ("cap_bad", "48 89 5C 24 08", "+3 rip", "rcx", "5", "")),
+    ("capture wildcard in stolen bytes", [], CAP % ("cap_bad", "48 89 ? 24 08 57", "", "rcx", "5", "")),
+    ("capture pattern too short", [], CAP % ("cap_bad", "48 89 5C 24 08", "+2", "rcx", "5", "")),
+    ("capture several problems", [], CAP % ("cap_bad", "48 89 ? 24", "+1 rip", "xmm0", "0", "live = 1")),
+    ("patch site is a capture", [S(["cheats", "id=no_reload", "site"], "cap_ok")],
+     CAP % ("cap_ok", "48 89 5C 24 08 57 48 83 EC 20", "", "rcx", "5", "")),
     ("big ints", [S(["values", "big"], {"type": "u64", "address": "target.exe + 8"}),
-                  P(["cheats"], {"id": "big_set", "name": "Big", "category": "misc", "control": "button",
+                  P(["cheats"], {"id": "big_set", "name": "Big", "category": "world", "control": "button",
                                  "action": "set", "value": "big", "to": 18446744073709551615}),
-                  P(["cheats"], {"id": "big_bad", "name": "Big bad", "category": "misc", "control": "button",
+                  P(["cheats"], {"id": "big_bad", "name": "Big bad", "category": "world", "control": "button",
                                  "action": "set", "value": "big", "to": 18446744073709551616}),
-                  P(["cheats"], {"id": "big_neg", "name": "Big neg", "category": "misc", "control": "button",
+                  P(["cheats"], {"id": "big_neg", "name": "Big neg", "category": "world", "control": "button",
                                  "action": "set", "value": "big", "to": -1})]),
     ("i64 bounds", [S(["values", "s64"], {"type": "i64", "address": "target.exe + 8"}),
-                    P(["cheats"], {"id": "s_lo", "name": "Lo", "category": "misc", "control": "button",
+                    P(["cheats"], {"id": "s_lo", "name": "Lo", "category": "world", "control": "button",
                                    "action": "set", "value": "s64", "to": -9223372036854775808}),
-                    P(["cheats"], {"id": "s_hi", "name": "Hi", "category": "misc", "control": "button",
+                    P(["cheats"], {"id": "s_hi", "name": "Hi", "category": "world", "control": "button",
                                    "action": "set", "value": "s64", "to": 9223372036854775808}),
-                    {"op": "append_raw", "path": ["cheats"], "text": '{"id": "s_f", "name": "F", "category": "misc", "control": "button", "action": "set", "value": "s64", "to": 9.3e18}'}]),
+                    {"op": "append_raw", "path": ["cheats"], "text": '{"id": "s_f", "name": "F", "category": "world", "control": "button", "action": "set", "value": "s64", "to": 9.3e18}'}]),
 ]
 
 def apply(doc, edits):
@@ -227,17 +256,21 @@ def setk(obj, seg, v):
     else:
         obj[seg] = v
 
-sigs = SigsFile.load(os.path.join(DATA, "sigs.ini"))
+with open(os.path.join(DATA, "sigs.ini"), encoding="utf-8") as f:
+    sigs_text = f.read()
+sigs = SigsFile.parse(sigs_text)
 out_cases = []
-for name, edits in cases:
+for case in cases:
+    name, edits = case[0], case[1]
+    extra = case[2] if len(case) > 2 else ""
     doc = apply(copy.deepcopy(base), edits)
-    probs = [str(p) for p in validate(doc, sigs)]
+    probs = [str(p) for p in validate(doc, SigsFile.parse(sigs_text + "\n" + extra) if extra else sigs)]
     probs = [p.replace("than this tool knows (1); update Paradox RE", "than this engine knows (1); update Paradox") for p in probs]
-    out_cases.append({"name": name, "edits": edits, "expect": probs})
+    out_cases.append({"name": name, "edits": edits, "expect": probs, **({"sigs": extra} if extra else {})})
     if name == "base is clean":
         assert probs == [], probs
 
-doc = {"x_note": "Cheat file validation cases. The C++ validator (engine/tests/test_cheatfile.cpp) must report exactly 'expect' (in order) for 'base' after 'edits'. The expectations were produced by Paradox RE's validate() (tools/paradox-re/paradox_re/cheatfile.py) with the test target's sigs.ini; the only intended difference is the 'format is newer' message, which names the engine instead of Paradox RE. Edit paths: object keys, array indexes, or id=<cheat id>. set_raw/append_raw keep the exact number text. Regenerate with engine/tests/gen_cheatfile_cases.py.",
+doc = {"x_note": "Cheat file validation cases. The C++ validator (engine/tests/test_cheatfile.cpp) must report exactly 'expect' (in order) for 'base' after 'edits'. The expectations were produced by Paradox RE's validate() (tools/paradox-re/paradox_re/cheatfile.py) with the test target's sigs.ini; the only intended difference is the 'format is newer' message, which names the engine instead of Paradox RE. A case's 'sigs' is text appended to that sigs.ini for the case. Edit paths: object keys, array indexes, or id=<cheat id>. set_raw/append_raw keep the exact number text. Regenerate with engine/tests/gen_cheatfile_cases.py.",
        "base": base, "cases": out_cases}
 with open(os.path.join(REPO, "engine", "tests", "data", "cheatfile_cases.json"), "w", encoding="ascii", newline="\n") as f:
     json.dump(doc, f, indent=1, ensure_ascii=True)

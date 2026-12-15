@@ -47,13 +47,14 @@ TEST(app_menu_from_demo_file)
     REQUIRE(r.ok());
     const MenuModel m = MenuModel::build(r.file);
     REQUIRE(m.cards.size() == 3);
-    CHECK_EQ(m.cards[0].name, std::string("Economy"));
-    CHECK_EQ(m.cards[1].name, std::string("Country"));
-    CHECK_EQ(m.cards[2].name, std::string("Player"));
+    // the standard categories, in the standard order
+    CHECK_EQ(m.cards[0].name, std::string("Player"));
+    CHECK_EQ(m.cards[1].name, std::string("Money and resources"));
+    CHECK_EQ(m.cards[2].name, std::string("World"));
     CHECK_EQ(m.cheatCount, r.file.cheats.size());
     // Rows keep file order inside their category and point at the right cheat.
-    CHECK_EQ(m.cards[0].rows[0].id, std::string("treasury"));
-    CHECK_EQ(m.cards[0].rows[1].id, std::string("freeze_treasury"));
+    CHECK_EQ(m.cards[1].rows[0].id, std::string("treasury"));
+    CHECK_EQ(m.cards[1].rows[1].id, std::string("freeze_treasury"));
     for (const CardModel& c : m.cards)
         for (const RowModel& row : c.rows) {
             REQUIRE(row.cheatIndex < r.file.cheats.size());
@@ -114,19 +115,24 @@ TEST(app_menu_skips_empty_categories_and_marks_plugins)
       "trainer": { "version": "1.0.0", "author": "test", "multiplayer": "plugin", "plugin": "p" },
       "signatures": "sigs.ini",
       "values": { "hp": { "type": "u8", "address": "game.exe+0x10" } },
-      "categories": [ { "id": "empty", "name": "Empty" }, { "id": "main", "name": "Main" } ],
+      "categories": [ { "id": "player", "name": "Player" }, { "id": "game", "name": "Game" } ],
       "cheats": [
-        { "id": "hp", "name": "HP", "category": "main", "control": "slider", "action": "set", "value": "hp", "min": 0, "max": 200, "step": 5 },
-        { "id": "sync", "name": "Sync", "category": "main", "control": "button", "action": "plugin", "plugin_command": "sync" }
+        { "id": "lives", "name": "Lives", "category": "player", "control": "number", "action": "set", "value": "hp", "min": 0, "max": 9, "step": 1 },
+        { "id": "hp", "name": "HP", "category": "game", "control": "slider", "action": "set", "value": "hp", "min": 0, "max": 200, "step": 5 },
+        { "id": "sync", "name": "Sync", "category": "game", "control": "button", "action": "plugin", "plugin_command": "sync" }
       ]
     })";
     const auto dir = scratch("menu");
     test::writeText(dir / "sigs.ini", "; no signatures\n");
-    const LoadResult r = loadCheatFileText(text, dir);
+    LoadResult r = loadCheatFileText(text, dir);
     for (const Problem& p : r.problems) CHECK_MSG(!p.isError(), p.str());
+    // A cheat file may not list a category without cheats (the loader refuses it), but the menu
+    // still copes with one: take the only cheat of "player" away after loading.
+    REQUIRE(!r.file.cheats.empty() && r.file.cheats[0].id == "lives");
+    r.file.cheats.erase(r.file.cheats.begin());
     const MenuModel m = MenuModel::build(r.file);
     REQUIRE(m.cards.size() == 1);
-    CHECK_EQ(m.cards[0].id, std::string("main"));
+    CHECK_EQ(m.cards[0].id, std::string("game"));
     REQUIRE(m.cards[0].rows.size() == 2);
     CHECK(m.cards[0].rows[0].integer);
     CHECK_EQ(m.cards[0].rows[0].defaultControl, 0.0);

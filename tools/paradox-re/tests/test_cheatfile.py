@@ -183,27 +183,27 @@ def full_doc():
     d["trainer"]["multiplayer"] = "plugin"
     d["values"]["flags"] = {"type": "u8", "address": "[[[g_game] + game_off_world] + world_off_countries] + 0x9A"}
     d["values"]["god"] = {"type": "bool", "address": "target.exe + 0x100", "x_found": {"by": "hand"}}
-    d["categories"].append({"id": "misc", "name": "Misc", "x_icon": "star"})
+    d["categories"].append({"id": "world", "name": "World", "x_icon": "star"})
     d["cheats"] += [
-        {"id": "god", "name": "God mode", "category": "misc", "control": "toggle", "action": "set", "value": "god",
+        {"id": "god", "name": "God mode", "category": "world", "control": "toggle", "action": "set", "value": "god",
          "on": 1, "off": 0, "hotkey": "Ctrl+F5", "description": "No damage.", "warning": "May break saves."},
-        {"id": "flag_bit", "name": "Flag bit", "category": "misc", "control": "toggle", "action": "bits",
+        {"id": "flag_bit", "name": "Flag bit", "category": "world", "control": "toggle", "action": "bits",
          "value": "flags", "mask": 4, "requires": ["god"]},
-        {"id": "no_reload", "name": "No reload", "category": "misc", "control": "toggle", "action": "patch",
+        {"id": "no_reload", "name": "No reload", "category": "world", "control": "toggle", "action": "patch",
          "site": "g_game", "bytes": "90 90", "original": "74 05"},
-        {"id": "speed", "name": "Treasury factor", "category": "misc", "control": "slider", "action": "multiply",
+        {"id": "speed", "name": "Treasury factor", "category": "world", "control": "slider", "action": "multiply",
          "value": "treasury", "min": 0.5, "max": 10, "step": 0.5},
-        {"id": "pop_slider", "name": "Population", "category": "misc", "control": "slider", "action": "set",
+        {"id": "pop_slider", "name": "Population", "category": "world", "control": "slider", "action": "set",
          "value": "population", "min": 0, "max": 100000, "step": 10, "x_ui": {"wide": True}},
-        {"id": "set_gold", "name": "Gold 500", "category": "misc", "control": "button", "action": "set",
+        {"id": "set_gold", "name": "Gold 500", "category": "world", "control": "button", "action": "set",
          "value": "gold", "to": 500, "hotkey": "Shift+Num5"},
-        {"id": "freeze_gold_100", "name": "Gold at 100", "category": "misc", "control": "toggle", "action": "freeze",
+        {"id": "freeze_gold_100", "name": "Gold at 100", "category": "world", "control": "toggle", "action": "freeze",
          "value": "gold", "to": 100},
-        {"id": "pick_flags", "name": "Flags", "category": "misc", "control": "select", "action": "set",
+        {"id": "pick_flags", "name": "Flags", "category": "world", "control": "select", "action": "set",
          "value": "flags", "options": [{"name": "None", "value": 0}, {"name": "All", "value": 255, "x_c": 1}]},
-        {"id": "sync", "name": "Sync", "category": "misc", "control": "button", "action": "plugin",
+        {"id": "sync", "name": "Sync", "category": "world", "control": "button", "action": "plugin",
          "plugin_command": "resync", "args": {"full": True}},
-        {"id": "sync2", "name": "Sync toggle", "category": "misc", "control": "toggle", "action": "plugin",
+        {"id": "sync2", "name": "Sync toggle", "category": "world", "control": "toggle", "action": "plugin",
          "plugin_command": "resync"},
     ]
     return d
@@ -230,6 +230,10 @@ GOOD = {
     "number as float text": lambda: mutate(lambda d: cheat(d, "treasury").__setitem__("max", loads("1e15"))),
 }
 BAD = {   # structural problems: the schema and validate_structure must both reject these
+    "category not standard": lambda: mutate(lambda d: d["categories"].__setitem__(2, {"id": "misc", "name": "Misc"})),
+    "category own name": lambda: mutate(lambda d: d["categories"][1].__setitem__("name", "Economy")),
+    "category name of another": lambda: mutate(lambda d: d["categories"][0].__setitem__("name", "World")),
+    "category name case": lambda: mutate(lambda d: d["categories"][0].__setitem__("name", "player")),
     "not an object": lambda: [1, 2],
     "missing format": lambda: mutate(lambda d: d.pop("format")),
     "format 2": lambda: mutate(lambda d: d.__setitem__("format", 2)),
@@ -364,7 +368,10 @@ class ValidationTests(unittest.TestCase):
         A = "[[[g_game] + game_off_world] + world_off_countries]"
         cases = [
             (lambda d: d["cheats"].append(dict(cheat(d, "god"))), "cheat god: id is used twice"),
-            (lambda d: d["categories"].append({"id": "misc", "name": "Misc 2"}), "category misc: id is used twice"),
+            (lambda d: d["categories"].append({"id": "world", "name": "World"}), "category world: id is used twice"),
+            (lambda d: d["categories"].reverse(), "categories: must be in the standard order: player, money, items, units, world, game"),
+            (lambda d: d["categories"].append({"id": "game", "name": "Game"}),
+             "category game: no cheat uses it (list only the categories that have cheats)"),
             (lambda d: cheat(d, "god").__setitem__("category", "cars"), "category cars does not exist"),
             (lambda d: cheat(d, "freeze_gold").__setitem__("value", "golds"), "value golds does not exist"),
             (lambda d: cheat(d, "flag_bit").__setitem__("requires", ["nothing"]), "requires cheat nothing"),
@@ -413,11 +420,48 @@ class ValidationTests(unittest.TestCase):
             self.assertTrue(text.isascii())
             self.assertRegex(text, r"^(error|warning): ")
 
-    def test_unused_category_is_a_warning(self):
-        d = mutate(lambda d: d["categories"].append({"id": "empty", "name": "Empty"}))
+    def test_unused_category_is_an_error(self):
+        d = mutate(lambda d: d["categories"].append({"id": "game", "name": "Game"}))
         probs = validate(d, self.sigs)
-        self.assertEqual([p.level for p in probs], ["warning"])
-        self.assertIn("category empty", str(probs[0]))
+        self.assertEqual([p.level for p in probs], ["error"])
+        self.assertIn("category game", str(probs[0]))
+        self.assertIn("no cheat uses it", str(probs[0]))
+
+    def test_standard_categories(self):
+        self.assertEqual(cf_mod.STANDARD_CATEGORIES,
+                         (("player", "Player"), ("money", "Money and resources"), ("items", "Items and equipment"),
+                          ("units", "Units and vehicles"), ("world", "World"), ("game", "Game")))
+        # every standard category, in order, is a valid file when each has a cheat
+        d = full_doc()
+        d["categories"] = [{"id": i, "name": n} for i, n in cf_mod.STANDARD_CATEGORIES]
+        ids = [i for i, _n in cf_mod.STANDARD_CATEGORIES]
+        for k, c in enumerate(d["cheats"]):
+            c["category"] = ids[k % len(ids)]
+        self.assertEqual(self.errors(d), [])
+        # order: the same list with two neighbours swapped
+        d["categories"][3], d["categories"][4] = d["categories"][4], d["categories"][3]
+        self.assertEqual(self.errors(d), ["error: categories: must be in the standard order: player, money, items, units, world, game"])
+
+    def test_generators_use_standard_categories(self):
+        cf = CheatFile("x.json", base_doc())
+        cf.doc["categories"] = []
+        cf.doc["cheats"] = []
+        for cid in ("game", "player", "units"):
+            cf.ensure_category(cid)
+        self.assertEqual(cf.doc["categories"], [{"id": "player", "name": "Player"}, {"id": "units", "name": "Units and vehicles"},
+                                                {"id": "game", "name": "Game"}])
+        with self.assertRaises(CheatFileError):
+            cf.ensure_category("economy")
+        cf.doc["cheats"].append({"id": "x", "name": "X", "category": "units", "control": "toggle", "action": "freeze", "value": "gold"})
+        self.assertEqual(cf.drop_empty_categories(), ["player", "game"])
+        self.assertEqual(cf.doc["categories"], [{"id": "units", "name": "Units and vehicles"}])
+        for name, t, want in (("treasury", "f64", "money"), ("gold", "i32", "money"), ("health", "f32", "player"),
+                              ("ammo", "u16", "items"), ("fuel", "f32", "money"), ("tank_count", "i32", "units"),
+                              ("population", "i32", "world"), ("game_speed", "f32", "game"), ("god_mode", "bool", "game")):
+            cid, cname = cf_mod.suggestion_category(name, t)
+            self.assertEqual((name, cid), (name, want))
+            self.assertEqual(cname, cf_mod.STANDARD_CATEGORY_NAMES[cid])
+            self.assertTrue(all(c["category"] == cid for c in suggest(name, t)), name)
 
 
 # ====================================================================== expressions
@@ -630,20 +674,27 @@ class CliTests(unittest.TestCase):
         rc, out, err = run_cli("cheats", "add-value", "x", "-t", "i32", "-a", "[nope] + 1", "-f", self.file)
         self.assertEqual(rc, 1)
         self.assertIn("nope", err)
-        out = self.ok("cheats", "add", "Freeze gold", "-c", "economy", "--control", "toggle", "--action", "freeze",
+        out = self.ok("cheats", "add", "Freeze gold", "-c", "money", "--control", "toggle", "--action", "freeze",
                       "--value", "gold", "--hotkey", "F1", "-f", self.file)
-        self.assertIn("added category economy", out)
-        self.ok("cheats", "add", "add_gold", "-c", "economy", "--control", "button", "--action", "add",
+        self.assertIn("added category money (Money and resources)", out)
+        self.ok("cheats", "add", "add_gold", "-c", "money", "--control", "button", "--action", "add",
                 "--value", "gold", "--amount", "1000", "--hotkey", "F2", "-f", self.file)
-        self.ok("cheats", "add", "ammo_mode", "-c", "combat", "--category-name", "Combat", "--control", "select",
+        # a category that sorts before the existing one goes in front of it
+        self.ok("cheats", "add", "ammo_mode", "-c", "player", "--control", "select",
                 "--action", "set", "--value", "ammo", "--option", "Empty=0", "--option", "Full=999", "-f", self.file)
+        self.assertEqual(CheatFile.load(self.file).doc["categories"],
+                         [{"id": "player", "name": "Player"}, {"id": "money", "name": "Money and resources"}])
+        # only the standard categories can be used
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            run_cli("cheats", "add", "z", "-c", "economy", "--control", "toggle", "--action", "freeze",
+                    "--value", "gold", "-f", self.file)
         # refused: duplicate hotkey (a new error), missing --value, wrong key for the combination
-        for argv, part in ((("dup", "-c", "economy", "--control", "toggle", "--action", "freeze", "--value", "gold",
+        for argv, part in ((("dup", "-c", "money", "--control", "toggle", "--action", "freeze", "--value", "gold",
                              "--hotkey", "F1"), "also used by cheat freeze_gold"),
-                           (("nov", "-c", "economy", "--control", "toggle", "--action", "freeze"), "needs --value"),
-                           (("x", "-c", "economy", "--control", "toggle", "--action", "freeze", "--value", "gold",
+                           (("nov", "-c", "money", "--control", "toggle", "--action", "freeze"), "needs --value"),
+                           (("x", "-c", "money", "--control", "toggle", "--action", "freeze", "--value", "gold",
                              "--amount", "5"), "does not take --amount"),
-                           (("y", "-c", "economy", "--control", "number", "--action", "add", "--value", "gold"),
+                           (("y", "-c", "money", "--control", "number", "--action", "add", "--value", "gold"),
                             "cannot use action add")):
             rc, out, err = run_cli("cheats", "add", *argv, "-f", self.file)
             self.assertEqual(rc, 1, out + err)
@@ -664,7 +715,9 @@ class CliTests(unittest.TestCase):
         rc, out, err = run_cli("cheats", "remove", "--value", "ammo", "-f", self.file)
         self.assertEqual(rc, 1)
         self.assertIn("cheat ammo_mode", err)
-        self.ok("cheats", "remove", "ammo_mode", "-f", self.file)
+        out = self.ok("cheats", "remove", "ammo_mode", "-f", self.file)
+        self.assertIn("player", out)                                    # its category is empty now and goes too
+        self.assertEqual([c["id"] for c in CheatFile.load(self.file).doc["categories"]], ["money"])
         self.ok("cheats", "remove", "--value", "ammo", "-f", self.file)
         self.assertNotIn("ammo", CheatFile.load(self.file).values)
 

@@ -33,15 +33,15 @@
   },
   "categories": [
     {
-      "id": "race",
-      "name": "Race"
+      "id": "units",
+      "name": "Units and vehicles"
     }
   ],
   "cheats": [
     {
       "id": "nitro",
       "name": "Unlimited nitro",
-      "category": "race",
+      "category": "units",
       "control": "toggle",
       "action": "freeze",
       "value": "nitro",
@@ -50,7 +50,7 @@
     {
       "id": "parts",
       "name": "Spare parts",
-      "category": "race",
+      "category": "units",
       "control": "number",
       "action": "set",
       "value": "parts",
@@ -61,7 +61,7 @@
     {
       "id": "add_parts",
       "name": "Add 100 parts",
-      "category": "race",
+      "category": "units",
       "control": "button",
       "action": "add",
       "value": "parts",

@@ -5,6 +5,7 @@
 #include <map>
 
 #include "paradox/process.h"
+#include "capture.h"   // engine/src (internal): the cave code
 #include "paradox/sigs.h"
 #include "test_framework.h"
 
@@ -56,7 +57,7 @@ TEST(sigs_file_parse)
         "line 21: expected 'key = value'",
         "line 22: bad section header",
         "line 23: duplicate signature [FIRST] (line 3); the later one wins",
-        "[bad] line 18: unknown kind 'pointer' (expected address|value)",
+        "[bad] line 18: unknown kind 'pointer' (expected address|value|capture)",
         "[bad] line 19: bad boolean 'maybe' for required",
         "[bad] line 20: bad rva '12z'",
     };
@@ -280,6 +281,99 @@ TEST(sigs_target_exe_on_disk)
         if (it != values.end()) CHECK_MSG(r.result == it->second, e.name + " = " + std::to_string(r.result));
         else CHECK_MSG(img.sectionAt(r.result - img.base) != nullptr, e.name + " points into the image");
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// kind = capture entries (sigs.h) and the code the engine writes for them (src/capture.h).
+TEST(sigs_capture_entries)
+{
+    const SigsFile f = SigsFile::parse(
+        "[wallet]\n"
+        "pattern  = E8 ? ? ? ? F2 0F 10 41 38 48 FF 41 30 C3\n"
+        "resolve  = +5\n"
+        "kind     = capture\n"
+        "register = RCX\n"
+        "steal    = 9\n"
+        "live     = 2000\n"
+        "[plain]\n"
+        "pattern = 48 8B 05 ? ? ? ?\n"
+        "resolve = +3 rip\n"
+        "[forever]\n"
+        "pattern = 41 57 48 83 EC 20\n"
+        "kind = capture\n"
+        "register = r15\n"
+        "steal = 6\n");
+    CHECK_MSG(f.warnings.empty(), f.warnings.empty() ? "" : f.warnings[0]);
+    const SigEntry* w = f.find("wallet");
+    REQUIRE(w);
+    CHECK(w->isCapture && !w->isValue);
+    CHECK_EQ(std::string(w->kindName()), std::string("capture"));
+    CHECK_EQ(w->registerName, std::string("rcx"));
+    CaptureSpec spec;
+    CHECK(captureProblems(*w, &spec).empty());
+    CHECK_EQ(spec.reg, 1);
+    CHECK_EQ(spec.steal, 9);
+    CHECK_EQ(spec.liveMs, 2000);
+    CHECK_EQ(spec.siteOffset, size_t{5});
+    CHECK(spec.original == (std::vector<uint8_t>{0xF2, 0x0F, 0x10, 0x41, 0x38, 0x48, 0xFF, 0x41, 0x30}));
+    const SigEntry* p = f.find("plain");
+    REQUIRE(p);
+    CHECK(!p->isCapture);
+    CHECK_EQ(std::string(p->kindName()), std::string("address"));
+    const SigEntry* e = f.find("forever");
+    REQUIRE(e);
+    CHECK(captureProblems(*e, &spec).empty());
+    CHECK_EQ(spec.reg, 15);
+    CHECK_EQ(spec.liveMs, 0);   // no live guard
+    CHECK_EQ(spec.siteOffset, size_t{0});
+
+    const char* names[] = {"rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15"};
+    for (int i = 0; i < 16; ++i) CHECK_EQ(captureRegisterIndex(names[i]), i);
+    for (const char* bad : {"", "ecx", "cx", "r16", "xmm0", "rip", "RCX "}) CHECK_MSG(captureRegisterIndex(bad) < 0, bad);
+
+    // a bad capture never resolves
+    const SigsFile bad = SigsFile::parse("[x]\npattern = 48 89 5C 24 08\nkind = capture\nregister = rcx\nsteal = 4\n");
+    REQUIRE(bad.find("x"));
+    CHECK(!captureProblems(*bad.find("x")).empty());
+    ModuleImage img;
+    img.bytes = {0x48, 0x89, 0x5C, 0x24, 0x08, 0xC3, 0, 0};
+    img.textBegin = 0;
+    img.textEnd = 8;
+    const SigResult r = resolveEntry(*bad.find("x"), img, nullptr);
+    CHECK(r.status == SigStatus::BadResolve);
+    CHECK_MSG(r.error.find("steal") != std::string::npos, r.error);
+}
+
+TEST(capture_cave_code)
+{
+    using namespace paradox::detail;
+    const uint64_t cave = 0x7FF700000000ull, site = cave + 0x100000;
+    CaptureSpec spec;
+    spec.reg = 1;   // rcx
+    spec.steal = 9;
+    spec.original = {0xF2, 0x0F, 0x10, 0x41, 0x38, 0x48, 0xFF, 0x41, 0x30};
+    const std::vector<uint8_t> want = {
+        0x48, 0x89, 0x0D, 0xF9, 0x0F, 0x00, 0x00,               // mov [rip + 0xFF9], rcx   -> cave + 0x1000
+        0x50,                                                   // push rax
+        0x48, 0x8B, 0x05, 0xF9, 0x0F, 0x00, 0x00,               // mov rax, [rip + 0xFF9]   -> cave + 0x1008
+        0x48, 0x8D, 0x40, 0x01,                                 // lea rax, [rax + 1]
+        0x48, 0x89, 0x05, 0xEE, 0x0F, 0x00, 0x00,               // mov [rip + 0xFEE], rax   -> cave + 0x1008
+        0x58,                                                   // pop rax
+        0xF2, 0x0F, 0x10, 0x41, 0x38, 0x48, 0xFF, 0x41, 0x30,   // the stolen bytes
+        0xE9, 0xE0, 0xFF, 0x0F, 0x00,                           // jmp site + 9
+    };
+    CHECK(buildCaveCode(cave, site, spec) == want);
+    static_assert(kCaveSlotOffset == 0x1000 && kCaveHitsOffset == 0x1008, "the displacements above assume this layout");
+    // nothing in the cave before the stolen bytes changes flags: only mov, push, lea, pop
+    spec.reg = 15;
+    std::vector<uint8_t> code = buildCaveCode(cave, site, spec);
+    CHECK(code[0] == 0x4C && code[1] == 0x89 && code[2] == 0x3D);   // mov [rip + d], r15
+    spec.reg = 4;
+    code = buildCaveCode(cave, site, spec);
+    CHECK(code[0] == 0x48 && code[1] == 0x89 && code[2] == 0x25);   // mov [rip + d], rsp
+    // the site: jmp cave, then nops up to the end of the stolen bytes; backwards jumps work too
+    CHECK(buildSiteJump(cave, site, 9) == (std::vector<uint8_t>{0xE9, 0xFB, 0xFF, 0xEF, 0xFF, 0x90, 0x90, 0x90, 0x90}));
+    CHECK(buildSiteJump(site + 0x2000, site, 5) == (std::vector<uint8_t>{0xE9, 0xFB, 0x1F, 0x00, 0x00}));
 }
 
 // Anti-cheat module names (process.h); matched case-insensitively, '*' = prefix.

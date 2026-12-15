@@ -29,15 +29,15 @@
   },
   "categories": [
     {
-      "id": "misc",
-      "name": "Misc"
+      "id": "game",
+      "name": "Game"
     }
   ],
   "cheats": [
     {
       "id": "flag",
       "name": "Debug flag",
-      "category": "misc",
+      "category": "game",
       "control": "toggle",
       "action": "set",
       "value": "flag",

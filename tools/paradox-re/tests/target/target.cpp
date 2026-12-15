@@ -21,6 +21,13 @@
 //                                                  heap blocks (chains stay valid, addresses change)
 //                                                  and rewrites the truth file
 //   dump                  ok <truth.json>         rewrites the truth file
+//   session start [depth] ok <wallet address>     the game thread enters the play function 'depth'
+//                                                  calls deep (default 0); see "stack session" below
+//   session stop          ok                      the play function returns; its stack is overwritten
+//   session scrub         ok                      overwrites the unused stack of the game thread again
+//   wallet                ok <money> <gems> <ticks> <address>   the wallet of the running session, as
+//                                                  the game thread last saw it (address 0: no session)
+//   wallet earn <x>       ok                      the session adds x to the money on every tick (default 0)
 //   quit                  ok bye                  exits with code 0 (EOF on stdin also exits)
 //
 // Value names: treasury approval population tech flags (player country), ticks turn (world),
@@ -33,6 +40,13 @@
 //                  flags bit0 = (tech >= 10)          (tech is read only)
 //   player inventory: gold += 1; score += gold; ammo -= 1 while > 0   (health, morale read only:
 //                  morale = clamp(health / 10))
+//
+// Stack session (for capture signatures): while a session runs, the game thread sits in
+// PlaySession(), whose local variable 'wallet' (struct Wallet) holds the money. No global and no
+// heap block points to the wallet; the only way to find it is the pointer that WalletTick(Wallet*)
+// receives in rcx on every tick (every 2 ms). 'session stop' ends the play function, after which
+// the game thread fills the stack the session used with 0xEE bytes, so a write through a stale
+// wallet pointer shows. A new session at another depth puts the wallet at another address.
 //
 // Build variants (TARGET_VARIANT, see build.bat): variant 2 changes struct layouts and code
 // placement like a game update would, for testing signature re-finding.
@@ -283,6 +297,101 @@ __declspec(noinline) bool ApplyAdd(const ValueRef& r, const char* text)
     return true;
 }
 
+// ------------------------------------------------------------------ stack session
+struct Wallet {
+    uint64_t magic;       // +0x00
+    char     owner[40];   // +0x08
+    uint64_t ticks;       // +0x30
+    double   money;       // +0x38
+    int64_t  gems;        // +0x40
+    double   lastSeen;    // +0x48
+};
+
+static std::atomic<int>      g_playWanted{0};      // 0 = stay in the menu, n = play at depth n - 1
+static std::atomic<int>      g_playing{0};         // 1 while PlaySession runs
+static std::atomic<int>      g_scrubWanted{0};
+static std::atomic<uint64_t> g_scrubs{0};          // scrubs done
+static std::atomic<uint64_t> g_walletWhere{0};     // wallet address XOR kWhereKey: not a pointer to it
+static std::atomic<uint64_t> g_walletTicks{0};
+static std::atomic<double>   g_walletMoney{0.0};
+static std::atomic<int64_t>  g_walletGems{0};
+static std::atomic<double>   g_walletEarn{0.0};
+static const uint64_t kWhereKey = 0xA5C3F00D5EEDBEEFull;
+
+// The capture site: called on every tick with the wallet in rcx.
+__declspec(noinline) double WalletTick(Wallet* w)
+{
+    w->ticks += 1;
+    w->lastSeen = w->money;
+    return w->money;
+}
+
+__declspec(noinline) static void PlaySession()
+{
+    Wallet wallet{};
+    wallet.magic = 0x2154454C4C4157ull;   // "WALLET!"
+    std::snprintf(wallet.owner, sizeof wallet.owner, "%s", "Commander");
+    wallet.money = 1000.0;
+    wallet.gems = 50;
+    g_walletWhere.store(reinterpret_cast<uint64_t>(&wallet) ^ kWhereKey);
+    g_playing.store(1);
+    while (g_playWanted.load() > 0) {
+        const double seen = WalletTick(&wallet);
+        const double earn = g_walletEarn.load();
+        if (earn != 0.0) wallet.money += earn;
+        g_walletMoney.store(earn != 0.0 ? wallet.money : seen);
+        g_walletGems.store(wallet.gems);
+        g_walletTicks.store(wallet.ticks);
+        Sleep(2);
+    }
+    g_walletWhere.store(0);
+    std::memset(&wallet, 0, sizeof wallet);
+}
+
+// Calls PlaySession 'depth' frames further down the stack (each frame is about 1 KB).
+__declspec(noinline) static int PlayAtDepth(int depth)
+{
+    volatile char frame[1024];
+    frame[0] = static_cast<char>(depth);
+    if (depth > 0) PlayAtDepth(depth - 1);
+    else PlaySession();
+    return frame[0];   // keeps the frame, and the call above from becoming a jump
+}
+
+// Overwrites the stack below the menu loop, where a session's frames were.
+__declspec(noinline) static int ScrubStack()
+{
+    volatile unsigned char block[256 * 1024];
+    for (size_t i = 0; i < sizeof block; ++i) block[i] = 0xEE;
+    return block[sizeof block / 2];
+}
+
+static void GameThread()
+{
+    for (;;) {
+        const int want = g_playWanted.load();
+        if (want > 0) {
+            PlayAtDepth(want - 1);
+            g_scrubWanted.store(1);
+        }
+        if (g_scrubWanted.exchange(0)) {
+            ScrubStack();
+            g_playing.store(0);
+            g_scrubs.fetch_add(1);
+        }
+        Sleep(2);
+    }
+}
+
+static bool WaitUntil(bool (*done)(uint64_t), uint64_t arg)
+{
+    for (int i = 0; i < 2500; ++i) {
+        if (done(arg)) return true;
+        Sleep(2);
+    }
+    return false;
+}
+
 // ------------------------------------------------------------------ setup
 static uint64_t g_rng = 0;
 static uint32_t Rand()
@@ -507,6 +616,7 @@ int main(int argc, char** argv)
         return 1;
     }
     std::thread(AutoTicker).detach();
+    std::thread(GameThread).detach();
     Reply("ready %lu", GetCurrentProcessId());
 
     char line[512];
@@ -542,6 +652,38 @@ int main(int argc, char** argv)
         } else if (!std::strcmp(cmd, "dump")) {
             if (WriteTruth()) Reply("ok %s", g_truthPath.c_str());
             else Reply("err cannot write truth file");
+        } else if (!std::strcmp(cmd, "session")) {
+            if (n >= 2 && !std::strcmp(a1, "start")) {
+                if (g_playing.load() || g_playWanted.load()) { Reply("err a session is running"); continue; }
+                const int depth = n >= 3 ? std::atoi(a2) : 0;
+                if (depth < 0 || depth > 128) { Reply("err depth must be 0..128"); continue; }
+                g_playWanted.store(depth + 1);
+                if (WaitUntil([](uint64_t) { return g_playing.load() == 1 && g_walletWhere.load() != 0; }, 0))
+                    Reply("ok %llu", static_cast<unsigned long long>(g_walletWhere.load() ^ kWhereKey));
+                else Reply("err the session did not start");
+            } else if (n >= 2 && !std::strcmp(a1, "stop")) {
+                g_playWanted.store(0);
+                if (WaitUntil([](uint64_t) { return g_playing.load() == 0; }, 0)) Reply("ok");
+                else Reply("err the session did not stop");
+            } else if (n >= 2 && !std::strcmp(a1, "scrub")) {
+                if (g_playing.load() || g_playWanted.load()) { Reply("err a session is running"); continue; }
+                const uint64_t before = g_scrubs.load();
+                g_scrubWanted.store(1);
+                if (WaitUntil([](uint64_t b) { return g_scrubs.load() != b; }, before)) Reply("ok");
+                else Reply("err no scrub");
+            } else {
+                Reply("err usage: session start [depth] | stop | scrub");
+            }
+        } else if (!std::strcmp(cmd, "wallet")) {
+            if (n >= 3 && !std::strcmp(a1, "earn")) {
+                g_walletEarn.store(std::strtod(a2, nullptr));
+                Reply("ok");
+            } else {
+                const uint64_t where = g_walletWhere.load();
+                Reply("ok %.17g %lld %llu %llu", g_walletMoney.load(), static_cast<long long>(g_walletGems.load()),
+                      static_cast<unsigned long long>(g_walletTicks.load()),
+                      static_cast<unsigned long long>(where ? where ^ kWhereKey : 0));
+            }
         } else {
             Reply("err unknown command '%s'", cmd);
         }

@@ -71,6 +71,19 @@ struct Category {
     std::string id, name;
 };
 
+// The one set of categories every trainer uses, in menu order:
+//   player "Player", money "Money and resources", items "Items and equipment",
+//   units "Units and vehicles", world "World", game "Game"
+// A cheat file's "categories" lists the ones it has cheats for, with exactly these ids and names,
+// in this order; the loader reports anything else as an error. A UI can key icons on the id.
+struct StandardCategory {
+    const char* id;
+    const char* name;
+};
+const std::vector<StandardCategory>& standardCategories();
+// Position of an id in standardCategories(), or -1 when it is not a standard category.
+int standardCategoryIndex(std::string_view id);
+
 struct SelectOption {
     std::string name;
     json::Value value;   // a JSON number

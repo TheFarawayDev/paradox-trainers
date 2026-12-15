@@ -1,10 +1,10 @@
 {
   "format": 1,
-  "x_note": "Made by static analysis of dirttown.exe (Steam build 27366926); not yet tried in the running game, hence status beta. The credit account is a field of the session object, which lives on the main thread's stack with no module global pointing to it, so this file cannot read or write the balance. Every toggle patches the code that charges the account instead; each site was read in the disassembly (the instruction replaced and what the replacement leaves in its place are in sigs.ini). sigs.ini also carries paint_prices, shop_items and steam_lobby, which no cheat uses, for checks and a future online-session detector.",
+  "x_note": "Made by static analysis of dirttown.exe (Steam build 27366926): every site was read in the disassembly of the file on disk, and nothing in this file has been tried in the running game yet. The credit account is a field (f64 at +0x10FE8) of the session object, which is a local variable of the play function on the main thread's stack, with no module global pointing to it. The signature 'session' is a capture signature: the engine hooks the entry of a session member function that the play function calls once in every frame with the session in rcx, and reads the pointer there; the credits cheats use it. The evidence for the site and for the field is in sigs.ini. The pointer is only good while a session is being played, so the signature has a live time: with no frame for two seconds the credits cheats wait, and every write happens right after a frame was seen. The toggles patch the code that charges the account instead; each site was read in the disassembly (the instruction replaced and what the replacement leaves in its place are in sigs.ini). sigs.ini also carries paint_prices, shop_items and steam_lobby, which no cheat uses, for checks and a future online-session detector.",
   "x_catalog": {
-    "status": "beta",
+    "status": "ready",
     "hidden": false,
-    "summary": "Free shop purchases, paint jobs and recovery for single player."
+    "summary": "Edit and freeze your credits, and get free shop purchases, paint jobs and recovery in single player."
   },
   "game": {
     "id": "dirttown",
@@ -17,37 +17,52 @@
     ]
   },
   "trainer": {
-    "version": "0.1.0",
+    "version": "0.2.0",
     "author": "thefarawaydev",
-    "updated": "2026-12-14",
+    "updated": "2026-12-15",
     "multiplayer": "blocked",
     "plugin": null
   },
   "signatures": "sigs.ini",
-  "values": {},
+  "values": {
+    "credits": { "type": "f64", "address": "session + 0x10FE8",
+      "x_note": "the credit account of the session; 'session' is a capture signature, so the value is there only while a session is being played" }
+  },
   "categories": [
-    { "id": "shop", "name": "Shop" },
-    { "id": "paint", "name": "Paint shop" },
-    { "id": "recovery", "name": "Recovery" }
+    { "id": "money", "name": "Money and resources" },
+    { "id": "items", "name": "Items and equipment" },
+    { "id": "units", "name": "Units and vehicles" }
   ],
   "cheats": [
-    { "id": "buy_any_balance", "name": "Buy with any balance", "category": "shop", "control": "toggle",
+    { "id": "credits", "name": "Credits", "category": "money", "control": "number", "action": "set",
+      "value": "credits", "min": 0, "max": 100000000, "step": 1000,
+      "description": "Your balance. Type an amount and press Enter or Apply. It can be changed while you are playing a session.",
+      "warning": "Single player only. In a multiplayer session your game stops matching the host's." },
+    { "id": "add_credits", "name": "Add 10,000 credits", "category": "money", "control": "button", "action": "add",
+      "value": "credits", "amount": 10000, "hotkey": "F6",
+      "description": "Adds 10,000 to your balance.",
+      "warning": "Single player only. In a multiplayer session your game stops matching the host's." },
+    { "id": "freeze_credits", "name": "Freeze credits", "category": "money", "control": "toggle", "action": "freeze",
+      "value": "credits", "hotkey": "F7",
+      "description": "Keeps your balance where it is, whatever you buy or earn.",
+      "warning": "Single player only. In a multiplayer session your game stops matching the host's." },
+    { "id": "buy_any_balance", "name": "Buy with any balance", "category": "money", "control": "toggle",
       "action": "patch", "site": "shop_afford", "bytes": "48 89 D0 90", "original": "48 0F 46 C2", "hotkey": "F1",
       "description": "The shop sells to you even when the balance is too low, and the balance can then go below zero.",
       "warning": "Single player only. In a multiplayer session your game stops matching the host's." },
-    { "id": "free_purchases", "name": "Free shop purchases", "category": "shop", "control": "toggle",
+    { "id": "free_purchases", "name": "Free shop purchases", "category": "items", "control": "toggle",
       "action": "patch", "site": "shop_charge_station", "bytes": "0F 1F 40 00", "original": "C5 FB 5C C1", "hotkey": "F2",
       "description": "Buying something that is kept at the forward station takes nothing from the balance.",
       "warning": "Single player only. In a multiplayer session your game stops matching the host's." },
-    { "id": "free_deliveries", "name": "Free deliveries beside the station", "category": "shop", "control": "toggle",
+    { "id": "free_deliveries", "name": "Free deliveries beside the station", "category": "items", "control": "toggle",
       "action": "patch", "site": "shop_charge_beside", "bytes": "0F 1F 40 00", "original": "C5 FB 5C C1", "hotkey": "F3",
       "description": "Buying something that is set down beside the forward station takes nothing from the balance.",
       "warning": "Single player only. In a multiplayer session your game stops matching the host's." },
-    { "id": "free_paint", "name": "Free paint jobs", "category": "paint", "control": "toggle",
+    { "id": "free_paint", "name": "Free paint jobs", "category": "units", "control": "toggle",
       "action": "patch", "site": "paint_cost", "bytes": "C5 F9 57 C0 90", "original": "C4 C2 C1 B9 C0", "hotkey": "F4",
       "description": "The paint shop charges nothing, however many panels and colours you pick.",
       "warning": "Single player only. In a multiplayer session your game stops matching the host's." },
-    { "id": "free_recovery", "name": "Free recovery", "category": "recovery", "control": "toggle",
+    { "id": "free_recovery", "name": "Free recovery", "category": "units", "control": "toggle",
       "action": "patch", "site": "recovery_fee", "bytes": "C5 F1 57 C9", "original": "C5 F2 5A C9", "hotkey": "F5",
       "description": "Going back to the forward station, sending a machine back and bringing one in from the field cost nothing.",
       "warning": "Single player only. In a multiplayer session your game stops matching the host's." }

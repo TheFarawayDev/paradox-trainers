@@ -120,15 +120,33 @@ TEST(cheatfile_target_loads_clean)
     CHECK(c->hotkey.empty() || isHotkeyText(c->hotkey));
 }
 
+TEST(cheatfile_standard_categories)
+{
+    const auto& cats = standardCategories();
+    const std::vector<std::pair<std::string, std::string>> want = {
+        {"player", "Player"},         {"money", "Money and resources"}, {"items", "Items and equipment"},
+        {"units", "Units and vehicles"}, {"world", "World"},            {"game", "Game"},
+    };
+    REQUIRE(cats.size() == want.size());
+    for (size_t i = 0; i < want.size(); ++i) {
+        CHECK_EQ(std::string(cats[i].id), want[i].first);
+        CHECK_EQ(std::string(cats[i].name), want[i].second);
+        CHECK_EQ(standardCategoryIndex(want[i].first), static_cast<int>(i));
+    }
+    CHECK_EQ(standardCategoryIndex("economy"), -1);
+    CHECK_EQ(standardCategoryIndex("Player"), -1);
+    CHECK_EQ(standardCategoryIndex(""), -1);
+}
+
 TEST(cheatfile_shared_cases)
 {
     json::Value doc;
     json::Error err;
     REQUIRE(json::parse(test::readText(test::testData() / "cheatfile_cases.json"), doc, err));
-    SigsFile sigs;
-    std::string sigErr;
-    REQUIRE(SigsFile::load(test::repoRoot() / "tools/paradox-re/tests/data/target/sigs.ini", sigs, sigErr));
-    int n = 0;
+    const std::string sigsText = test::readText(test::repoRoot() / "tools/paradox-re/tests/data/target/sigs.ini");
+    REQUIRE(!sigsText.empty());
+    const SigsFile sigs = SigsFile::parse(sigsText);
+    int n = 0, withSigs = 0;
     for (const json::Value& c : doc.find("cases")->items()) {
         const std::string name = c.find("name")->asString();
         json::Value file = *doc.find("base");
@@ -137,11 +155,16 @@ TEST(cheatfile_shared_cases)
         CHECK_MSG(applied, name + ": could not apply the edits");
         std::vector<std::string> want;
         for (const json::Value& p : c.find("expect")->items()) want.push_back(p.asString());
-        const std::vector<std::string> got = strs(validate(file, &sigs));
+        // "sigs": entries added to the sigs.ini for this case (capture signatures)
+        const json::Value* extra = c.find("sigs");
+        const SigsFile own = extra ? SigsFile::parse(sigsText + "\n" + extra->asString()) : SigsFile();
+        if (extra) ++withSigs;
+        const std::vector<std::string> got = strs(validate(file, extra ? &own : &sigs));
         CHECK_MSG(got == want, name + ":\n      got:" + joinLines(got) + "\n      expected:" + joinLines(want));
         ++n;
     }
     CHECK(n > 100);
+    CHECK(withSigs >= 15);
 }
 
 TEST(cheatfile_loaded_fields)
@@ -185,7 +208,10 @@ TEST(cheatfile_loaded_fields)
     REQUIRE(god);
     CHECK_EQ(god->hotkey, std::string("Ctrl+F5"));
     CHECK_EQ(god->warning, std::string("May break saves."));
-    CHECK(f.findCategory("misc") != nullptr);
+    CHECK(f.findCategory("world") != nullptr);
+    CHECK_EQ(f.categories.size(), size_t{3});
+    CHECK_EQ(f.categories[0].id, std::string("player"));
+    CHECK_EQ(f.categories[1].name, std::string("Money and resources"));
 }
 
 TEST(cheatfile_broken_files)

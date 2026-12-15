@@ -12,8 +12,10 @@
 #include <deque>
 #include <map>
 #include <mutex>
+#include <set>
 #include <thread>
 
+#include "capture.h"
 #include "paradox/hotkeys.h"
 #include "paradox/process.h"
 #include "util.h"
@@ -63,6 +65,49 @@ std::string bytesText(const std::vector<uint8_t>& b)
 
 double clampD(double v, double lo, double hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
+using detail::CaptureHook;
+using detail::HookResult;
+
+// What a capture hook is doing, as the UI sees it.
+enum class CaptureState : int { Off, Hooking, Failed, Waiting, Live, Stale };
+
+constexpr int kHookGiveUpAfter = 20;   // failed install attempts before the value reads "cannot be read"
+
+CaptureState hookState(const CaptureHook& h, Clock::time_point now)
+{
+    if (!h.wanted) return CaptureState::Off;
+    if (!h.installed) return h.broken || h.failures >= kHookGiveUpAfter ? CaptureState::Failed : CaptureState::Hooking;
+    if (!h.fired || h.pointer == 0) return CaptureState::Waiting;
+    if (h.spec.liveMs > 0 && now - h.lastAdvance > std::chrono::milliseconds(h.spec.liveMs)) return CaptureState::Stale;
+    return CaptureState::Live;
+}
+
+// Installs a hook, trying again for a moment while a thread is inside the site. Returns true when
+// it is in; otherwise hook.error says why and hook.failures counts.
+bool tryInstall(Process& proc, CaptureHook& h, int attempts)
+{
+    std::string err;
+    if (!proc.enableWrite(err)) {
+        h.error = err;
+        ++h.failures;
+        return false;
+    }
+    HookResult r = HookResult::Busy;
+    for (int i = 0; i < attempts && r == HookResult::Busy; ++i) {
+        if (i) Sleep(5);
+        r = detail::installCapture(proc, h, err);
+    }
+    h.lastTry = Clock::now();
+    if (r == HookResult::Ok) {
+        h.error.clear();
+        h.failures = 0;
+        return true;
+    }
+    h.error = err;
+    ++h.failures;
+    return false;
+}
+
 }  // namespace
 
 // ============================================================================ Impl
@@ -77,6 +122,34 @@ struct Engine::Impl {
         std::string buildLabel;
         uint32_t timestamp = 0, sizeOfImage = 0;
         std::string exePath;
+        std::vector<CaptureHook> hooks;                       // one per capture signature that resolved
+        std::map<std::string, std::string> patchConflicts;    // cheat id -> why its patch cannot be used
+        std::vector<std::string> notes;                       // for the log, written while attaching
+
+        ~Session() { removeHooks(); }   // a session never goes away with its hooks still in the game
+
+        // Restores the code at every hooked site (when the game is still running). Returns log lines.
+        std::vector<std::string> removeHooks()
+        {
+            std::vector<std::string> out;
+            const bool alive = proc.isOpen() && proc.isRunning();
+            for (CaptureHook& h : hooks) {
+                if (!h.installed) continue;
+                if (!alive) {
+                    h.installed = false;
+                    continue;
+                }
+                std::string err;
+                HookResult r = HookResult::Busy;
+                for (int i = 0; i < 200 && r == HookResult::Busy; ++i) {
+                    if (i) Sleep(5);
+                    r = detail::removeCapture(proc, h, err);
+                }
+                out.push_back(r == HookResult::Ok ? "capture " + h.name + ": removed, the original code is back"
+                                                  : "capture " + h.name + ": could not remove the hook: " + err);
+            }
+            return out;
+        }
     };
 
     struct CheatRt {
@@ -86,6 +159,7 @@ struct Engine::Impl {
         std::optional<double> controlValue;
         std::string lastError;
         bool available = false;
+        bool waiting = false;
         std::string reason;
         std::string hotkey;
         std::string hotkeyStatus = "off";
@@ -100,6 +174,9 @@ struct Engine::Impl {
     bool fileOk = false;
     std::map<std::string, ValueResolver::Def> defs;
     std::vector<std::pair<std::string, std::vector<std::string>>> usedSigs;   // name -> users
+    std::set<std::string> cheatSigs;   // lower-case names of the signatures that cheats need, through their values
+    int writeBudgetMs = 0;             // > 0 while an address is evaluated in order to write to it: how
+                                       // long captureValue may wait for the capture site to run
 
     mutable std::mutex mu;
     std::condition_variable cv;
@@ -165,13 +242,131 @@ struct Engine::Impl {
         return it == session->sigs.end() ? nullptr : &it->second;
     }
 
-    uint64_t sigValue(const std::string& name) const
+    uint64_t sigValue(const std::string& name)
     {
         const SigResult* r = findSig(name);
         if (!r) throw ExprError("signature " + name + " is not in the sigs.ini file");
         if (!r->ok())
             throw ExprError("signature " + name + ": " + sigStatusName(r->status) + (r->error.empty() ? "" : " (" + r->error + ")"));
+        const SigEntry* e = file->sigs.find(name);
+        if (e && e->isCapture) {
+            for (CaptureHook& h : session->hooks)
+                if (detail::iequals(h.name, name)) return captureValue(h);
+            throw ValueWaiting(kCaptureFailed);
+        }
         return r->result;
+    }
+
+    // ------------------------------------------------------------------ capture hooks (mu held)
+    void sampleHook(CaptureHook& h, Clock::time_point now)
+    {
+        uint64_t pointer = 0, hits = 0;
+        if (!h.installed || !detail::readCapture(session->proc, h, pointer, hits)) return;
+        if (hits != h.hits) {
+            h.hits = hits;
+            h.fired = true;
+            h.lastAdvance = now;
+        }
+        h.pointer = pointer;
+    }
+
+    // The pointer a capture holds, or ValueWaiting with the reason for the player. This is the only
+    // way a captured pointer gets into an address, so nothing is ever read or written through a
+    // pointer that is zero or not live.
+    uint64_t captureValue(CaptureHook& h)
+    {
+        const auto now = Clock::now();
+        sampleHook(h, now);
+        switch (hookState(h, now)) {
+        case CaptureState::Off:
+        case CaptureState::Failed: throw ValueWaiting(kCaptureFailed);
+        case CaptureState::Hooking: throw ValueWaiting(kCaptureHooking);
+        case CaptureState::Waiting: throw ValueWaiting(kCaptureWaiting);
+        case CaptureState::Stale: throw ValueWaiting(kCaptureStale);
+        case CaptureState::Live: break;
+        }
+        // To write, "ran within the last 'live' milliseconds" is not enough: the object may have gone
+        // since. A write goes ahead only right after the engine has watched the site run again.
+        if (writeBudgetMs > 0 && h.spec.liveMs > 0 && !awaitHit(h, writeBudgetMs)) throw ValueWaiting(kCaptureStale);
+        return h.pointer;
+    }
+
+    // Watches the hit counter until the site runs (at most budgetMs), so that the write that follows
+    // lands a few microseconds after the game used the pointer. False: it did not run.
+    bool awaitHit(CaptureHook& h, int budgetMs)
+    {
+        if (Clock::now() - h.seenRunning <= std::chrono::microseconds(500)) return h.pointer != 0;   // just watched it
+        uint64_t pointer = 0, first = 0, hits = 0;
+        if (!detail::readCapture(session->proc, h, pointer, first)) return false;
+        const auto end = Clock::now() + std::chrono::milliseconds(std::min(budgetMs, h.spec.liveMs));
+        for (;;) {
+            if (!detail::readCapture(session->proc, h, pointer, hits)) return false;
+            const auto now = Clock::now();
+            if (hits != first) {
+                // the cave stores the pointer before it counts, so 'pointer' is the one of this hit or newer
+                h.hits = hits;
+                h.pointer = pointer;
+                h.fired = true;
+                h.lastAdvance = h.seenRunning = now;
+                return pointer != 0;
+            }
+            if (now >= end) return false;
+            Sleep(0);
+        }
+    }
+
+    // Sets writeBudgetMs for a scope.
+    struct WriteIntent {
+        int& slot;
+        WriteIntent(int& s, int ms) : slot(s) { slot = ms; }
+        ~WriteIntent() { slot = 0; }
+        WriteIntent(const WriteIntent&) = delete;
+        WriteIntent& operator=(const WriteIntent&) = delete;
+    };
+    static constexpr int kFreezeWaitMs = 30;     // per engine tick, for a frozen value behind a capture
+    static constexpr int kCommandWaitMs = 150;   // for a write the player asked for
+
+    static std::string captureText(const CaptureHook& h, Clock::time_point now)
+    {
+        switch (hookState(h, now)) {
+        case CaptureState::Off: return "off";
+        case CaptureState::Hooking: return "hooking";
+        case CaptureState::Failed: return "failed: " + (h.error.empty() ? std::string("not installed") : h.error);
+        case CaptureState::Waiting: return "waiting";
+        case CaptureState::Live: return "live";
+        case CaptureState::Stale: return "stale";
+        }
+        return "";
+    }
+
+    // Once per engine tick: retries hooks that are not in yet, samples the others, and tells
+    // whether a state changed (so that availability is refreshed at once).
+    bool pollCaptures(Clock::time_point now)
+    {
+        bool changed = false;
+        const bool off = blocked();   // an online session: the game's code stays as the game shipped it
+        for (CaptureHook& h : session->hooks) {
+            if (off && h.installed) {
+                std::string err;
+                if (detail::removeCapture(session->proc, h, err) == HookResult::Ok)
+                    addLog("capture " + h.name + ": removed while cheats are blocked");
+                h.lastTry = {};
+            }
+            if (!off && h.wanted && !h.installed && !h.broken &&
+                now - h.lastTry >= std::chrono::milliseconds(h.failures >= kHookGiveUpAfter ? 5000 : 500)) {
+                const std::string before = h.error;
+                if (tryInstall(session->proc, h, 1)) addLog("capture " + h.name + ": hooked");
+                else if (h.error != before) addLog("capture " + h.name + ": not hooked yet: " + h.error);
+            }
+            sampleHook(h, now);
+            const int st = static_cast<int>(hookState(h, now));
+            if (st != h.reported) {
+                h.reported = st;
+                changed = true;
+                bump();
+            }
+        }
+        return changed;
     }
 
     uint64_t moduleBase(const std::string& name)
@@ -205,9 +400,11 @@ struct Engine::Impl {
         return "";
     }
 
-    // Why a cheat cannot be used right now ("" = available).
-    std::string cheatReason(const Cheat& c, ValueResolver& res)
+    // Why a cheat cannot be used right now ("" = available). 'waiting' is set when the only thing
+    // in the way is a capture signature that has not fired or is not live.
+    std::string cheatReason(const Cheat& c, ValueResolver& res, bool* waiting = nullptr)
     {
+        if (waiting) *waiting = false;
         if (state != EngineState::Attached || !session) return notAttachedReason();
         if (blocked()) return "an online session is running: cheats are off while the game is online (multiplayer: blocked)";
         if (c.action == Action::Plugin)
@@ -216,6 +413,7 @@ struct Engine::Impl {
             const SigResult* r = findSig(c.site);
             if (!r) return "signature " + c.site + " is not in the sigs.ini file";
             if (!r->ok()) return "signature " + c.site + ": " + sigStatusName(r->status) + (r->error.empty() ? "" : " (" + r->error + ")");
+            if (auto it = session->patchConflicts.find(c.id); it != session->patchConflicts.end()) return it->second;
             std::vector<uint8_t> have(c.original.size());
             if (!session->proc.read(r->result, have.data(), have.size()))
                 return "cannot read the patch site " + c.site + " at " + hexAddr(r->result);
@@ -226,6 +424,9 @@ struct Engine::Impl {
         }
         try {
             res.read(c.value);
+        } catch (const ValueWaiting& e) {
+            if (waiting) *waiting = true;
+            return e.what();
         } catch (const ExprError& e) {
             return "value " + c.value + ": " + e.what();
         }
@@ -236,11 +437,13 @@ struct Engine::Impl {
     {
         ValueResolver res = resolver();
         for (size_t i = 0; i < file->cheats.size(); ++i) {
-            const std::string why = cheatReason(file->cheats[i], res);
+            bool waiting = false;
+            const std::string why = cheatReason(file->cheats[i], res, &waiting);
             CheatRt& r = rt[i];
-            if (r.reason != why || r.available != why.empty()) {
+            if (r.reason != why || r.available != why.empty() || r.waiting != waiting) {
                 r.reason = why;
                 r.available = why.empty();
+                r.waiting = waiting;
                 bump();
             }
         }
@@ -255,14 +458,19 @@ struct Engine::Impl {
         return true;
     }
 
-    bool valueAddress(const std::string& name, uint64_t& addr, ValueType& type, std::string& err)
+    // forWrite: the caller writes to the address at once (see captureValue).
+    bool valueAddress(const std::string& name, uint64_t& addr, ValueType& type, std::string& err, bool forWrite = false)
     {
         auto it = defs.find(name);
         if (it == defs.end()) { err = "no value " + name; return false; }
         type = it->second.type;
         try {
+            WriteIntent intent(writeBudgetMs, forWrite ? kCommandWaitMs : 0);
             ValueResolver res = resolver();
             addr = res.address(name);
+        } catch (const ValueWaiting& e) {
+            err = e.what();
+            return false;
         } catch (const ExprError& e) {
             err = "value " + name + ": " + e.what();
             return false;
@@ -284,8 +492,8 @@ struct Engine::Impl {
     {
         uint64_t addr = 0;
         ValueType type{};
-        if (!valueAddress(name, addr, type, err)) return false;
         if (!ensureWrite(err)) return false;
+        if (!valueAddress(name, addr, type, err, true)) return false;
         if (!session->proc.writeValue(addr, type, v, stored)) {
             err = format("cannot write %s at %s", typeName(type), hexAddr(addr).c_str());
             return false;
@@ -297,8 +505,8 @@ struct Engine::Impl {
     {
         uint64_t addr = 0;
         ValueType type{};
-        if (!valueAddress(name, addr, type, err)) return false;
         if (!ensureWrite(err)) return false;
+        if (!valueAddress(name, addr, type, err, true)) return false;
         if (!session->proc.write(addr, &bits, typeSize(type))) {
             err = format("cannot write %s at %s", typeName(type), hexAddr(addr).c_str());
             return false;
@@ -478,7 +686,10 @@ struct Engine::Impl {
 
     void dropSession(bool processAlive)
     {
-        if (session) releaseAll(processAlive);
+        if (session) {
+            releaseAll(processAlive);
+            for (const std::string& line : session->removeHooks()) addLog(line);
+        }
         for (size_t i = 0; i < rt.size(); ++i) rt[i].on = false;
         session.reset();
         sigStates.clear();
@@ -544,6 +755,74 @@ struct Engine::Impl {
             if (!e) continue;
             s->sigs[detail::lower(name)] = resolveEntry(*e, s->image, remote);
         }
+        // capture signatures: one hook per resolved site
+        std::vector<detail::FoundCave> caves;   // caves of earlier attaches, looked up once and only when needed
+        bool cavesKnown = false;
+        const auto knownCaves = [&]() -> const std::vector<detail::FoundCave>& {
+            std::string ignore;
+            if (!cavesKnown && s->proc.enableWrite(ignore)) caves = detail::findCaves(s->proc, s->module.base);
+            cavesKnown = true;
+            return caves;
+        };
+        for (const auto& [name, users] : usedSigs) {
+            const SigEntry* e = file->sigs.find(name);
+            if (!e || !e->isCapture) continue;
+            SigResult& r = s->sigs[detail::lower(name)];
+            CaptureHook h;
+            h.name = e->name;
+            if (!captureProblems(*e, &h.spec).empty()) continue;   // shown as a signature problem
+            h.wanted = cheatSigs.count(detail::lower(name)) != 0;
+            if (r.status == SigStatus::NotFound) {
+                // A trainer that crashed or was killed while attached left its jump at the site, so the
+                // pattern does not match. If a cave of this signature has its jump in the module, look
+                // again with the original bytes in our copy of the module, and take the hook over.
+                for (const detail::FoundCave& c : knownCaves()) {
+                    const uint64_t rva = c.site - s->module.base;
+                    if (c.site < s->module.base || !s->image.contains(rva, h.spec.original.size()) || !detail::caveServes(c, c.site, h.spec) ||
+                        !detail::siteJumpsTo(s->proc, c.site, c.cave, c.steal))
+                        continue;
+                    std::copy(h.spec.original.begin(), h.spec.original.end(), s->image.bytes.begin() + static_cast<ptrdiff_t>(rva));
+                    const SigResult again = resolveEntry(*e, s->image, remote);
+                    if (again.ok() && again.result == c.site) {
+                        r = again;
+                        h.site = c.site;
+                        h.cave = c.cave;
+                        h.installed = true;
+                        uint64_t pointer = 0;
+                        detail::readCapture(s->proc, h, pointer, h.hits);   // only hits from now on count
+                        s->notes.push_back("capture " + h.name + ": took over the hook an earlier trainer session left in the game");
+                        break;
+                    }
+                }
+            }
+            if (!r.ok()) continue;
+            if (!h.installed) {
+                h.site = r.result;
+                if (h.wanted)
+                    for (const detail::FoundCave& c : knownCaves())
+                        if (detail::caveServes(c, h.site, h.spec)) h.cave = c.cave;   // use the cave of an earlier attach again
+            }
+            s->hooks.push_back(std::move(h));
+        }
+        // A patch and a capture must never change the same bytes: use neither.
+        for (const Cheat& c : file->cheats) {
+            if (c.action != Action::Patch) continue;
+            const auto it = s->sigs.find(detail::lower(c.site));
+            if (it == s->sigs.end() || !it->second.ok()) continue;
+            const uint64_t begin = it->second.result, end = begin + c.original.size();
+            for (CaptureHook& h : s->hooks) {
+                if (begin >= h.site + static_cast<uint64_t>(h.spec.steal) || h.site >= end) continue;
+                h.broken = true;
+                h.error = "its stolen bytes overlap the patch of cheat " + c.id + " (cheat file error)";
+                s->patchConflicts[c.id] = "cheat file error: the patch overlaps the capture signature " + h.name;
+                s->notes.push_back("capture " + h.name + " and the patch of cheat " + c.id + " overlap: neither is used");
+            }
+        }
+        for (CaptureHook& h : s->hooks) {
+            if (!h.wanted || h.broken) continue;
+            if (tryInstall(s->proc, h, 40)) s->notes.push_back("capture " + h.name + ": hooked");
+            else s->notes.push_back("capture " + h.name + ": not hooked yet: " + h.error);
+        }
         out = std::move(s);
         return AttachOutcome::Attached;
     }
@@ -564,6 +843,7 @@ struct Engine::Impl {
             if (e) {
                 ss.required = e->required;
                 ss.isValue = e->isValue;
+                ss.isCapture = e->isCapture;
             }
             if (const SigResult* r = findSig(name)) {
                 ss.status = sigStatusName(r->status);
@@ -583,6 +863,8 @@ struct Engine::Impl {
                       static_cast<unsigned long>(session->proc.pid()), session->buildLabel.c_str(), ok, sigStates.size()));
         for (const SignatureState& x : sigStates)
             if (!x.ok) addLog("signature " + x.name + ": " + x.status + " (" + x.error + ")");
+        for (const std::string& line : session->notes) addLog(line);
+        session->notes.clear();
         lastSafety = lastRefresh = Clock::now();
         refreshAvailability();
     }
@@ -605,13 +887,14 @@ struct Engine::Impl {
                     refreshAvailability();
                     return;
                 }
+                const bool captureChanged = pollCaptures(now);
                 freezeTick();
                 if (now - lastSafety >= std::chrono::seconds(2)) {
                     lastSafety = now;
                     safetyCheck();
                     if (state != EngineState::Attached) return;
                 }
-                if (now - lastRefresh >= std::chrono::milliseconds(500)) {
+                if (captureChanged || now - lastRefresh >= std::chrono::milliseconds(500)) {
                     lastRefresh = now;
                     refreshAvailability();
                 }
@@ -677,21 +960,31 @@ struct Engine::Impl {
         for (size_t i = 0; i < file->cheats.size(); ++i)
             if (rt[i].on && file->cheats[i].action == Action::Freeze) any = true;
         if (!any || blocked()) return;
-        ValueResolver res = resolver();
+        std::string writeErr;
+        const bool canWrite = ensureWrite(writeErr);
         for (size_t i = 0; i < file->cheats.size(); ++i) {
             const Cheat& c = file->cheats[i];
             CheatRt& r = rt[i];
             if (!r.on || c.action != Action::Freeze) continue;
             try {
+                // a fresh resolver for every value: nothing remembered from before a wait for a capture
+                ValueResolver res = resolver();
+                WriteIntent intent(writeBudgetMs, canWrite ? kFreezeWaitMs : 0);
                 const uint64_t a = res.address(c.value);
                 const ValueType t = defs[c.value].type;
-                std::string err;
-                if (!ensureWrite(err) || !session->proc.writeValue(a, t, r.frozen)) {
+                const std::string& err = writeErr;
+                if (!canWrite || !session->proc.writeValue(a, t, r.frozen)) {
                     if (r.lastError.empty()) {
                         r.lastError = "freeze: cannot write " + c.value + (err.empty() ? "" : ": " + err);
                         bump();
                     }
                 } else if (!r.lastError.empty()) {
+                    r.lastError.clear();
+                    bump();
+                }
+            } catch (const ValueWaiting&) {
+                // paused, not failed: the freeze continues when the game uses the value again
+                if (!r.lastError.empty()) {
                     r.lastError.clear();
                     bump();
                 }
@@ -806,6 +1099,7 @@ bool Engine::start()
         for (size_t i = 0; i < m.file->cheats.size(); ++i) m.rt[i].hotkey = m.file->cheats[i].hotkey;
         m.defs.clear();
         m.usedSigs.clear();
+        m.cheatSigs.clear();
         auto use = [&m](const std::string& sig, const std::string& user) {
             for (auto& [n, users] : m.usedSigs)
                 if (detail::iequals(n, sig)) {
@@ -820,6 +1114,17 @@ bool Engine::start()
         }
         for (const Cheat& c : m.file->cheats)
             if (c.action == Action::Patch && !c.site.empty()) use(c.site, "cheat " + c.id);
+        // the signatures cheats reach through their values and ${} references (captures among them
+        // are the only ones the engine hooks)
+        std::set<std::string> visited;
+        std::function<void(const std::string&)> need = [&](const std::string& value) {
+            const auto it = m.defs.find(value);
+            if (it == m.defs.end() || !visited.insert(value).second) return;
+            for (const std::string& s : it->second.expr.signatures()) m.cheatSigs.insert(detail::lower(s));
+            for (const std::string& r : it->second.expr.refs()) need(r);
+        };
+        for (const Cheat& c : m.file->cheats)
+            if (!c.value.empty()) need(c.value);
         m.targetPid = m.opt.pid;
         m.started = true;
         m.stopping = false;
@@ -897,6 +1202,18 @@ EngineStatus Engine::status() const
     }
     st.attachCount = m.attachCount;
     st.signatures = m.sigStates;
+    if (m.session) {
+        const auto now = Clock::now();
+        for (SignatureState& ss : st.signatures) {
+            if (!ss.isCapture) continue;
+            for (const CaptureHook& h : m.session->hooks) {
+                if (!detail::iequals(h.name, ss.name)) continue;
+                ss.capture = Impl::captureText(h, now);
+                ss.captured = h.pointer;
+                ss.captureHits = h.hits;
+            }
+        }
+    }
     st.signaturesTotal = static_cast<int>(m.usedSigs.size());
     st.signaturesOk = static_cast<int>(std::count_if(m.sigStates.begin(), m.sigStates.end(), [](const SignatureState& s) { return s.ok; }));
     st.antiCheat = m.antiCheat;
@@ -909,6 +1226,7 @@ EngineStatus Engine::status() const
         cs.id = m.file->cheats[i].id;
         cs.available = r.available;
         cs.reason = r.reason;
+        cs.waiting = r.waiting;
         cs.on = r.on;
         cs.selected = r.selected;
         cs.controlValue = r.controlValue;
@@ -941,6 +1259,10 @@ std::vector<ValueState> Engine::readValues()
                 vs.value = res.read(v.name);
                 vs.ok = true;
                 vs.text = formatScalar(v.type, vs.value);
+            } catch (const ValueWaiting& e) {
+                vs.address = 0;
+                vs.error = e.what();
+                vs.waiting = true;
             } catch (const ExprError& e) {
                 vs.error = e.what();
             }

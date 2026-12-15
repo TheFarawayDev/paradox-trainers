@@ -154,7 +154,10 @@ resolve_entry(entry, image, read=None, base=None, scan_range=None) -> SigResult
 Trainer semantics that generated signatures must respect: the pattern is matched only in the
 module's `.text` (`PEImage.text()`), it must match exactly once (counting stops at 64), steps are
 `+N -N rip4 rip4+K(K<=16) call deref rva i8 u8 i16 u16 i32 u32`, `kind = value` needs exactly one
-width step as the last step, `kind = address` results must be non-zero. A signature is valid only
+width step as the last step, `kind = address` results must be non-zero. `kind = capture` entries
+(a code site where a register holds a pointer; keys `register`, `steal`, `live`) are written by
+hand, follow `sigsfile.capture_problems(entry)` and are checked against an exe with
+`capture.check_site(image, site_rva, spec)`; Paradox RE never installs one. A signature is valid only
 if `resolve_entry` gives status `Ok` with `matches == 1` and the expected result.
 
 ### 3.6 `paradox_re.native` and `paradox_re.util`
@@ -437,7 +440,9 @@ class CheatFile:                                  # path, doc (dict, key order a
     def save(self, path=None) -> str              # atomic; 2-space JSON, ASCII, trailing newline
     values / cheats / categories / game / module / sigs_path     # views of doc
     def set_value(name, vtype, address, extra=None, replace=False) -> "added|replaced|unchanged"
-    def add_cheat(cheat, replace=False) -> str; remove_cheat(cid); ensure_category(cid, name=None)
+    def add_cheat(cheat, replace=False) -> str; remove_cheat(cid)
+    def ensure_category(cid)                      # a standard category id; inserted in the standard order
+    def drop_empty_categories() -> list[str]      # ids removed (a file lists no category without cheats)
     def users_of_value(name) -> list[str]; touch()                # touch sets trainer.updated
 loads(text) / dumps(obj)                          # layout-preserving JSON (float text kept)
 parse_address(text) -> Expr                       # Expr.signatures / .refs / .modules / .evaluate(env)
@@ -447,6 +452,8 @@ validate(doc, sigs=None, *, sigs_error=None) -> list[Problem]   # all rules; Pro
 json_schema() -> dict; schema_text() -> str       # docs/platform/cheatfile.schema.json
 resolve_static(cf, sigs, exe) -> (rows, problems)      # each used signature against the exe on disk
 evaluate_live(cf, sigs, proc) -> (rows, problems, current)   # every value in a process, read only
+STANDARD_CATEGORIES                               # ((id, name), ...): the only categories, in order
+suggestion_category(name, vtype) -> (id, name)    # the standard category a value's cheats go in
 suggest(name, vtype, *, current=None, category=None) -> list[dict]   # suggested cheats
 apply_suggestions(cf, cheats) -> (added ids, skipped ids)
 new_document(...), init_file(out, *, process, sigs, ...), exe_build(exe, label=None)

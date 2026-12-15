@@ -29,15 +29,15 @@
   },
   "categories": [
     {
-      "id": "ship",
-      "name": "Ship"
+      "id": "units",
+      "name": "Units and vehicles"
     }
   ],
   "cheats": [
     {
       "id": "fuel",
       "name": "Infinite fuel",
-      "category": "ship",
+      "category": "units",
       "control": "toggle",
       "action": "freeze",
       "value": "fuel",

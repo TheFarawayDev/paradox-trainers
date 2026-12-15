@@ -105,7 +105,7 @@ class RemovedFunctionUpdateTests(unittest.TestCase):
         helpers.build_target()
         old = PEImage.from_file(helpers.TARGET_EXE)
         funcs = dict(old.functions())
-        truth_rva = {"apply_add": 0x1590, "apply_set": 0x16D0}
+        truth_rva = {"apply_add": 0x15D0, "apply_set": 0x1710}
         for name, rva in truth_rva.items():
             self.assertIn(rva, funcs, "target layout changed: %s" % name)
         sf = SigsFile.create([])
@@ -239,7 +239,7 @@ class CommandLineTests(unittest.TestCase):
         self.assertNotIn(b"Traceback", r.stderr)
 
     def test_file_errors_are_one_line(self):
-        r = subprocess.run([sys.executable, "-P", "-m", "paradox_re", "sig", "make", "0x1FF3", "-i",
+        r = subprocess.run([sys.executable, "-P", "-m", "paradox_re", "sig", "make", "0x223B", "-i",
                             helpers.TARGET_EXE, "--add", os.path.join(WORK, "no", "such", "dir", "x.ini")],
                            cwd=helpers.TOOL_ROOT, env=cli_env(), capture_output=True, text=True,
                            creationflags=CREATE_NO_WINDOW)

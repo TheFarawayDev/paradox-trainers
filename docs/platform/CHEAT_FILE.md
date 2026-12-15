@@ -10,7 +10,7 @@ Each game folder holds:
 ```
 <game>/
   trainer.json     the cheat file (this document)
-  sigs.ini         signatures the cheat file refers to (same format as supremeruler2030/data/sigs.ini)
+  sigs.ini         signatures the cheat file refers to (see "Signatures (sigs.ini)" below)
 ```
 
 The file is UTF-8 JSON. All text shown to users is plain printable ASCII: no emoji or symbol
@@ -119,7 +119,9 @@ A value is a typed memory location. The keys of `values` are the value names: le
 - `address`: an address expression:
   - numbers: `0x1F0` (hex needs `0x`), `16` (decimal);
   - signature names from sigs.ini. A `kind = address` entry gives an absolute address, a
-    `kind = value` entry gives the number it read (usually a field offset);
+    `kind = value` entry gives the number it read (usually a field offset), and a
+    `kind = capture` entry gives the pointer the engine captured at a code site (see
+    [Capture signatures](#capture-signatures));
   - `module.exe+0x10`: module base plus offset. A module name is a file name ending in `.exe` or
     `.dll` (it may contain `-`, as in `Game-Win64-Shipping.exe`); write a name with spaces in single
     quotes: `'My Game.exe'+0x10`;
@@ -130,24 +132,50 @@ A value is a typed memory location. The keys of `values` are the value names: le
     Arithmetic is done on 64-bit unsigned integers (it wraps around).
 - A value whose signatures do not resolve is "unavailable". Cheats that use it are shown disabled
   with the reason, never hidden.
+- A value behind a capture signature is also unavailable until the game has run the capture site,
+  and again when the signature's `live` time has passed without the site running. The reason is
+  then a sentence for the player ("Waiting for the game to use this value; open a save and play
+  for a moment"), and the value comes back by itself.
 
 ## categories
 
+Every trainer uses the same set of categories, so that all menus read alike. There are six, with
+fixed ids, names and order:
+
+| `id` | `name` | For |
+|---|---|---|
+| `player` | Player | The player character or profile: health, lives, experience, skills. |
+| `money` | Money and resources | Money and everything that is spent like it: credits, fuel, materials, supplies. |
+| `items` | Items and equipment | Things the player owns or buys: inventory, ammunition, gear, shop goods. |
+| `units` | Units and vehicles | What the player commands or drives: units, vehicles, machines, their repair and paint. |
+| `world` | World | The state of the world: population, approval, weather, time of day, the map. |
+| `game` | Game | The game itself: speed, difficulty, unlocks and everything that fits nowhere else. |
+
 ```json
 "categories": [
-  { "id": "economy", "name": "Economy" },
-  { "id": "military", "name": "Military" }
+  { "id": "money", "name": "Money and resources" },
+  { "id": "units", "name": "Units and vehicles" }
 ]
 ```
 
-Both keys are required. `id`: lowercase letters, digits and `_`, starting with a letter.
+A cheat file lists only the categories it has cheats for, in the order of the table. Both keys are
+required: `id` is one of the six ids and `name` is exactly that id's name. Another id, another
+name, another order or a category without cheats is an error. The engine exposes the table as
+`paradox::standardCategories()` (`engine/include/paradox/cheatfile.h`), and Paradox RE puts new
+cheats in a standard category by itself (`paradox-re cheats add -c <id>`, `cheats suggest` and the
+`find` wizard pick one from the value's name and type).
+
+Every trainer should have at least one cheat with a `number` control, so that the player can type
+an exact amount for money or for the game's main resource; `paradox-re cheats check` warns when
+there is none.
 
 ## cheats
 
 Every cheat has `id`, `name`, `category`, `control` and `action`. Optional keys: `description`
 (one sentence), `hotkey`, `requires` (ids of other cheats that must be on), `warning` (shown before
 the first use, for example "can break saves"). `id` uses the same characters as a category id.
-`name`, `description` and `warning` must not be empty when present.
+`name`, `description` and `warning` must not be empty when present. `category` is the id of one of
+the file's categories.
 
 ### Controls and actions
 
@@ -181,14 +209,128 @@ next option.
 
 ```json
 "cheats": [
-  { "id": "treasury", "name": "Treasury", "category": "economy", "control": "number",
+  { "id": "treasury", "name": "Treasury", "category": "money", "control": "number",
     "action": "set", "value": "treasury", "min": 0, "max": 1e15, "step": 1e6 },
-  { "id": "freeze_treasury", "name": "Freeze treasury", "category": "economy",
+  { "id": "freeze_treasury", "name": "Freeze treasury", "category": "money",
     "control": "toggle", "action": "freeze", "value": "treasury", "hotkey": "F1" },
-  { "id": "add_billion", "name": "Add $1B", "category": "economy", "control": "button",
+  { "id": "add_billion", "name": "Add $1B", "category": "money", "control": "button",
     "action": "add", "value": "treasury", "amount": 1e9, "hotkey": "F2" }
 ]
 ```
+
+## Signatures (sigs.ini)
+
+The sigs.ini file next to the cheat file holds one entry per signature:
+
+```ini
+[g_game]
+group    = Core
+desc     = pointer to the game object
+pattern  = 48 8B 05 ? ? ? ? 48 85 C0 74 ? 8B 48 10
+resolve  = +3 rip4
+kind     = address
+required = 0
+```
+
+- `pattern`: IDA-style bytes, `?` for a wildcard, searched in the module's `.text` section. It
+  must match exactly once.
+- `resolve`: steps applied to the match address: `+N -N rip4 rip4+K call deref i8 u8 i16 u16 i32
+  u32 rva`.
+- `kind`: what the result is.
+  - `address` (the default): an absolute address, used in address expressions and as a patch `site`.
+  - `value`: a number read from the code (usually a field offset), used in address expressions.
+  - `capture`: a code site where a register holds a pointer; see below.
+- `rva`: optional manual fallback (an RVA) used when the pattern fails. Not allowed for captures.
+- `group`, `desc`, `required`: for people and tools.
+
+### Capture signatures
+
+Some objects have no fixed home: they live on a thread's stack or in a heap block that no module
+global points to, so no address expression can start from the module. A capture signature finds
+such an object where the game itself uses it: at a code site that runs often and where a register
+holds the pointer, for example the entry of a member function that is called every frame with the
+object in `rcx`.
+
+```ini
+[session]
+desc     = entry of the per-frame update: rcx is the session
+pattern  = 48 83 EC 48 0F B6 81 C1 2E 02 00 4C 89 44 24 60
+resolve  =
+kind     = capture
+register = rcx
+steal    = 11
+live     = 2000
+```
+
+In an address expression the name is the captured pointer: `"address": "session + 0x10FE8"`.
+
+- `register`: the register that holds the pointer at the site, one of `rax rcx rdx rbx rsp rbp rsi
+  rdi r8 r9 r10 r11 r12 r13 r14 r15`.
+- `steal`: how many bytes at the site the engine moves away, 5 to 32. They must be whole
+  instructions (see the site rules).
+- `live` (optional): milliseconds, 100 to 600000. The captured pointer counts only while the site
+  keeps running: when it has not run for this long, the value is unavailable until it runs again.
+  Leave it out only for an object that is never freed or moved once it exists.
+- `resolve` is empty or a single `+N`: the site is the match address, or lies N bytes inside the
+  pattern. The pattern must spell the stolen bytes out, without wildcards, so the engine only ever
+  moves exactly the bytes that were checked. There is no `rva` fallback.
+
+What the engine does. When it attaches, and only for capture signatures that a cheat uses, it
+allocates a small code cave within 2 GB of the site and replaces the stolen bytes with a 5-byte
+jump to it (the rest become `nop`). The cave stores the register, counts the hit, runs the stolen
+instructions and jumps back behind them:
+
+```
+site:  jmp cave                 cave:  mov  [slot], REG
+       nop ...                         push rax
+                                       mov  rax, [hits]
+                                       lea  rax, [rax + 1]
+                                       mov  [hits], rax
+                                       pop  rax
+                                       <the stolen instructions>
+                                       jmp  site + steal
+```
+
+- The cave changes no flags (it uses only `mov`, `lea`, `push` and `pop`) and no register (`rax`
+  goes to the stack and comes back; Windows x64 code keeps nothing below `rsp`), so it does not
+  matter what the code around the site expects of either.
+- The jump is written, and removed, with every thread of the game suspended, and only when no
+  thread is inside the bytes that change; otherwise the engine tries again a moment later. Just
+  before writing, the bytes at the site must still be the ones the pattern spells.
+- The original bytes are put back whenever the engine lets go of the game: on detach, when the app
+  closes, while an online session blocks the cheats, and when the trainer is switched. The cave
+  itself stays allocated in the game (a thread may still be in it) and is used again by the next
+  attach. If the app is killed while attached, the jump stays in the game, which runs on normally;
+  the next attach finds the cave, takes the hook over and removes it at the end.
+- Until the site has run, the pointer is unknown and every cheat that needs it waits, with the
+  reason shown to the player. The engine never reads or writes through a pointer it has not
+  captured, or through one that is not live.
+- With `live`, reading needs a hit within the last `live` milliseconds. Writing needs more,
+  because an object can go away in less time than that: before every write through the pointer
+  (a typed value, a button, a hotkey, a frozen value) the engine watches the site run once more and
+  writes immediately after, a few microseconds after the game itself used the pointer. When the
+  site does not run within 150 ms (30 ms per tick for a frozen value), nothing is written: a
+  command reports "The game has stopped using this value; it comes back when you play again", and a
+  freeze simply continues when the site runs again.
+- A patch cheat and a capture may not touch the same bytes. A patch `site` that names a capture
+  signature is an error of the file; a patch at another signature whose bytes overlap a capture's
+  stolen bytes is an error in `paradox-re cheats check --exe`, and the engine then uses neither.
+
+Site rules (checked by `paradox-re cheats check --exe <game.exe>` and `paradox-re sigs --exe`,
+which decode the site with capstone):
+
+1. The stolen bytes are whole instructions that total exactly `steal` bytes (at least 5).
+2. Each of them works at another address: no `rip`-relative operand, and no branch, call, return
+   or interrupt.
+3. No branch of the function lands inside the stolen bytes (their first byte is fine). The checker
+   decodes the function that holds the site; when the exe's function table does not list one, it
+   says so and the site must be checked by hand.
+4. The register holds the pointer every time the site runs, and the site runs often (every frame
+   or tick) for as long as the object exists, and never with a pointer to an object that is gone.
+   No tool can check this rule; it needs reading the code around the site and all its callers.
+   A function entry with a single caller is the easiest case to be sure of.
+5. Prefer the entry of a function to a place in its middle, and a site that runs on the thread
+   that owns the object.
 
 ## Validation rules
 
@@ -201,12 +343,20 @@ next option.
   and is at most the type's span; `mask` fits in the type's width.
 - `${...}` references form no cycle and name integer or bool values.
 - Every signature name used in an address expression, and every patch `site`, exists in the
-  sigs.ini file.
+  sigs.ini file. A patch `site` is a `kind = address` signature.
+- Categories are standard ones (id and name), in the standard order, and each has at least one
+  cheat.
+- Every `kind = capture` entry of the sigs.ini file follows the rules of
+  [Capture signatures](#capture-signatures) that the file alone shows (`register`, `steal`,
+  `live`, `resolve`, no `rva`, a pattern that spells the stolen bytes).
 - No two cheats share a hotkey.
 - A `plugin` action, and `multiplayer: "plugin"`, need `trainer.plugin`.
 - `paradox-re cheats check` applies all of these and also resolves every value against the exe on
-  disk (and, with `-p`, against the running game, read only). It warns about categories no cheat
-  uses and about an exe that is not in `builds`.
+  disk (and, with `-p`, against the running game, read only; a value behind a capture signature
+  is shown as "needs the engine" there, because Paradox RE never changes the game's code). With
+  `--exe` it also checks the site rules 1 to 3 of every capture signature and that no patch
+  overlaps one. It warns about an exe that is not in `builds` and about a trainer without a
+  `number` control.
 
 ## Versioning
 

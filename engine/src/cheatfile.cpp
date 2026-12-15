@@ -39,6 +39,17 @@ const std::vector<std::string> kCheatExtras = {"value", "to", "on", "off", "mask
                                                "max", "step", "amount", "options", "plugin_command", "args"};
 const std::vector<std::string> kNumberKeys = {"to", "on", "off", "min", "max", "step", "amount"};
 
+const std::vector<StandardCategory> kStandardCategories = {
+    {"player", "Player"},           {"money", "Money and resources"}, {"items", "Items and equipment"},
+    {"units", "Units and vehicles"}, {"world", "World"},               {"game", "Game"}};
+
+std::string standardCategoryIds()
+{
+    std::string out;
+    for (const StandardCategory& c : kStandardCategories) out += (out.empty() ? "" : ", ") + std::string(c.id);
+    return out;
+}
+
 struct Combo {
     std::vector<std::string> required, optional;
 };
@@ -523,8 +534,8 @@ void semanticCheat(Checker& ck, const Value& c, const std::string& w, const Valu
             if (it == sigNames->end()) ck.err(w, "site " + *site + " is not in the sigs.ini file");
             else {
                 const SigEntry* e = sigs->find(it->second);
-                if (e && e->isValue)
-                    ck.err(w, "site " + *site + " is a kind = value signature; a patch site needs kind = address");
+                if (e && (e->isValue || e->isCapture))
+                    ck.err(w, "site " + *site + " is a kind = " + e->kindName() + " signature; a patch site needs kind = address");
             }
         }
         const std::string* b = str(c.find("bytes"));
@@ -635,6 +646,15 @@ std::string Problem::str() const
 {
     const char* lv = level == Level::Error ? "error" : "warning";
     return where.empty() ? std::string(lv) + ": " + message : std::string(lv) + ": " + where + ": " + message;
+}
+
+const std::vector<StandardCategory>& standardCategories() { return kStandardCategories; }
+
+int standardCategoryIndex(std::string_view id)
+{
+    for (size_t i = 0; i < kStandardCategories.size(); ++i)
+        if (id == kStandardCategories[i].id) return static_cast<int>(i);
+    return -1;
 }
 
 const char* controlName(Control c)
@@ -798,6 +818,15 @@ std::vector<Problem> validateStructure(const Value& doc)
             ck.keys(c, w, {"id", "name"}, {});
             ck.string(c, "id", w, reId, "an id (lowercase letters, digits and _)");
             ck.text(c, "name", w);
+            if (const std::string* id = str(c.find("id")); id && reId(*id)) {
+                const int std = standardCategoryIndex(*id);
+                const std::string* name = str(c.find("name"));
+                if (std < 0)
+                    ck.err(w, "\"id\" " + pyRepr(*id) + " is not a standard category (" + standardCategoryIds() + ")");
+                else if (name && !name->empty() && reText(*name) && *name != kStandardCategories[static_cast<size_t>(std)].name)
+                    ck.err(w, std::string("\"name\" must be \"") + kStandardCategories[static_cast<size_t>(std)].name +
+                                  "\" (the standard name of category " + *id + ")");
+            }
         }
     }
     // cheats
@@ -841,6 +870,13 @@ std::vector<Problem> validate(const Value& doc, const SigsFile* sigs, const std:
                                !((pl->isArray() || pl->isObject()) && pl->size() == 0);
         if (mp && mp->isString() && mp->asString() == "plugin" && !hasPlugin)
             ck.err("trainer", "multiplayer \"plugin\" needs a \"plugin\" DLL");
+    }
+    // capture signatures: the rules that need no exe
+    if (sigs) {
+        for (const SigEntry& e : sigs->entries) {
+            if (!e.isCapture) continue;
+            for (const std::string& msg : captureProblems(e)) ck.err("signature " + e.name, msg);
+        }
     }
     // values: address syntax, references, signatures
     std::vector<std::pair<std::string, std::vector<std::string>>> deps;
@@ -892,6 +928,16 @@ std::vector<Problem> validate(const Value& doc, const SigsFile* sigs, const std:
             if (contains(catIds, *id)) ck.err("category " + *id, "id is used twice");
             catIds.push_back(*id);
         }
+    }
+    {
+        std::vector<int> order;   // standard positions of the (distinct) standard ids, in file order
+        std::set<std::string> seen;
+        for (const std::string& id : catIds) {
+            const int at = standardCategoryIndex(id);
+            if (at >= 0 && seen.insert(id).second) order.push_back(at);
+        }
+        if (!std::is_sorted(order.begin(), order.end()))
+            ck.err("categories", "must be in the standard order: " + standardCategoryIds());
     }
     std::set<std::string> usedCats;
     // cheats
@@ -963,7 +1009,7 @@ std::vector<Problem> validate(const Value& doc, const SigsFile* sigs, const std:
     for (const auto& cyc : findCycles(graph))
         if (cyc.size() > 2) ck.err("cheat " + cyc[0], "\"requires\" forms a cycle: " + join(cyc, " -> "));
     for (const std::string& cid : catIds)
-        if (!usedCats.count(cid)) ck.warn("category " + cid, "no cheat uses it (the engine shows an empty section)");
+        if (!usedCats.count(cid)) ck.err("category " + cid, "no cheat uses it (list only the categories that have cheats)");
     problems.insert(problems.end(), ck.problems.begin(), ck.problems.end());
     return problems;
 }

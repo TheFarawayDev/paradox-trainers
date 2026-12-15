@@ -5,6 +5,10 @@
 // It never looks for, opens or stops any other process. The target is driven through its stdin
 // command protocol ("get", "tick", ...), which is also the ground truth for every value check.
 //
+// Capture signatures are tested against the target's "stack session": a wallet that lives on the
+// stack of the target's game thread while a session runs, with no pointer to it anywhere but in rcx
+// at the entry of WalletTick (see target.cpp).
+//
 // Cheat file: engine/tests/data/e2e/trainer.json + sigs.ini, copied to the build tree with
 // game.builds set to the build of the target.exe in use.
 #include <windows.h>
@@ -16,6 +20,7 @@
 #include <functional>
 #include <thread>
 
+#include "capture.h"   // engine/src: internal, for the orphan hook test
 #include "paradox/engine.h"
 #include "paradox/json.h"
 #include "test_framework.h"
@@ -211,8 +216,9 @@ bool approx(double a, double b) { return std::fabs(a - b) <= 1e-6 * std::max(1.0
 void checkAllValues(Engine& eng, Target& t)
 {
     const std::vector<ValueState> vals = eng.readValues();
-    CHECK_EQ(vals.size(), size_t{14});
+    CHECK_EQ(vals.size(), size_t{16});
     for (const ValueState& v : vals) {
+        if (v.name.rfind("wallet_", 0) == 0) continue;   // behind the capture signature: see the capture tests
         CHECK_MSG(v.ok, v.name + ": " + v.error);
         if (!v.ok || v.name == "player_index" || v.name == "god") continue;
         const std::string truth = t.get(v.name);
@@ -233,6 +239,87 @@ std::vector<uint8_t> codeAt(Target& t, uint64_t addr)
 
 const std::vector<uint8_t> kOriginal = {0xFF, 0x42, 0x04};
 const std::vector<uint8_t> kNops = {0x90, 0x90, 0x90};
+
+// ------------------------------------------------------------------ the stack session (capture tests)
+// The first bytes of WalletTick, which the capture signature 'wallet' moves into its cave.
+const std::vector<uint8_t> kWalletEntry = {0xF2, 0x0F, 0x10, 0x41, 0x38, 0x48, 0xFF, 0x41, 0x30};
+constexpr uint64_t kWalletMoneyOffset = 0x38;
+const std::vector<std::string> kWalletCheats = {"wallet_money", "add_wallet", "freeze_wallet", "wallet_gems"};
+
+std::vector<uint8_t> bytesAt(Target& t, uint64_t addr, size_t n)
+{
+    std::vector<uint8_t> b(n);
+    if (!t.readMem(addr, b.data(), n)) b.clear();
+    return b;
+}
+
+struct WalletTruth {
+    double money = 0;
+    long long gems = 0;
+    unsigned long long ticks = 0, address = 0;
+};
+
+// What the target's game thread last saw in its wallet ("wallet" command).
+WalletTruth walletTruth(Target& t)
+{
+    WalletTruth w;
+    const std::string r = t.cmd("wallet");
+    if (std::sscanf(r.c_str(), "ok %lf %lld %llu %llu", &w.money, &w.gems, &w.ticks, &w.address) != 4) w.address = ~0ull;
+    return w;
+}
+
+// "session start <depth>" -> the address of the wallet (0 on failure).
+uint64_t startSession(Target& t, int depth)
+{
+    const std::string r = t.cmd("session start " + std::to_string(depth));
+    return r.rfind("ok ", 0) == 0 ? std::strtoull(r.c_str() + 3, nullptr, 10) : 0;
+}
+
+// The 8 bytes where a session's money was. After "session stop" the target fills its old stack with
+// 0xEE bytes, so anything else there was written by someone else.
+uint64_t staleMoneyBits(Target& t, uint64_t wallet)
+{
+    uint64_t bits = 0;
+    return t.readMem(wallet + kWalletMoneyOffset, &bits, sizeof bits) ? bits : 0;
+}
+constexpr uint64_t kScrubbed = 0xEEEEEEEEEEEEEEEEull;
+
+std::string captureOf(Engine& e, const std::string& name = "wallet")
+{
+    const auto g = signature(e.status(), name);
+    return g ? g->capture : "?";
+}
+
+bool walletWaiting(Engine& e, const char* reason)
+{
+    const EngineStatus s = e.status();
+    for (const std::string& id : kWalletCheats) {
+        const auto c = cheat(s, id);
+        if (!c || c->available || !c->waiting || c->reason != reason) return false;
+    }
+    return true;
+}
+
+bool walletAvailable(Engine& e)
+{
+    const EngineStatus s = e.status();
+    for (const std::string& id : kWalletCheats) {
+        const auto c = cheat(s, id);
+        if (!c || !c->available) return false;
+    }
+    return true;
+}
+
+std::string walletReport(Engine& e)
+{
+    const EngineStatus s = e.status();
+    std::string t;
+    if (const auto g = signature(s, "wallet"))
+        t += "capture " + g->capture + ", hits " + std::to_string(g->captureHits) + ", status " + g->status + " " + g->error;
+    for (const std::string& id : kWalletCheats)
+        if (const auto c = cheat(s, id)) t += "\n        " + id + ": " + (c->available ? "available" : c->reason) + (c->waiting ? " (waiting)" : "");
+    return t + "\n        " + describe(s);
+}
 
 }  // namespace
 
@@ -263,18 +350,19 @@ TEST(e2e_engine_against_target)
     CHECK_EQ(s.attachCount, 1);
     CHECK(s.build == BuildCheck::Verified);
     CHECK_EQ(s.buildLabel, std::string("e2e build"));
-    CHECK_EQ(s.signaturesTotal, 13);
-    CHECK_MSG(s.signaturesOk == 13, describe(s));
+    CHECK_EQ(s.signaturesTotal, 14);
+    CHECK_MSG(s.signaturesOk == 14, describe(s));
     for (const SignatureState& g : s.signatures) CHECK_MSG(g.ok, g.name + ": " + g.status + " " + g.error);
     CHECK(s.antiCheat.empty());
     CHECK(!s.cheatsBlocked);
     const auto god = cheat(s, "god");
     REQUIRE(god);
     CHECK_MSG(god->hotkeyStatus == "registered" || god->hotkeyStatus == "keyboard hook", god->hotkeyStatus);
+    const auto isWallet = [](const std::string& id) { return std::find(kWalletCheats.begin(), kWalletCheats.end(), id) != kWalletCheats.end(); };
     CHECK_MSG(waitFor([&] {
                   const EngineStatus st = eng.status();
                   for (const CheatState& c : st.cheats)
-                      if (c.id != "resync" && !c.available) return false;
+                      if (c.id != "resync" && !isWallet(c.id) && !c.available) return false;
                   return true;
               }),
               describe(eng.status()));
@@ -282,9 +370,16 @@ TEST(e2e_engine_against_target)
     for (const CheatState& c : s.cheats) {
         if (c.id == "resync") {
             CHECK(!c.available);
+            CHECK(!c.waiting);
             CHECK_MSG(c.reason.find("plugin required") == 0, c.reason);
+        } else if (isWallet(c.id)) {
+            // no stack session is running: the capture has nothing yet
+            CHECK(!c.available);
+            CHECK(c.waiting);
+            CHECK_EQ(c.reason, std::string(kCaptureWaiting));
         } else {
             CHECK_MSG(c.available, c.id + ": " + c.reason);
+            CHECK(!c.waiting);
         }
     }
     CommandResult r = eng.press("resync");
@@ -324,7 +419,7 @@ TEST(e2e_engine_against_target)
     r = eng.setNumber("turn", 4000000000.0);
     CHECK(r.ok);
     CHECK_EQ(a.getU("turn"), 4000000000ULL);
-    CHECK_EQ(eng.status().cheats.size(), size_t{21});
+    CHECK_EQ(eng.status().cheats.size(), size_t{25});
     // stored control value applied by press (what a hotkey does)
     CHECK(eng.setControlValue("gold", 777).ok);
     CHECK_EQ(a.getI("gold"), 0LL);   // not applied yet
@@ -485,7 +580,7 @@ TEST(e2e_engine_against_target)
               describe(eng.status()));
     s = eng.status();
     CHECK_EQ(s.attachCount, 3);
-    CHECK_EQ(s.signaturesOk, 13);
+    CHECK_EQ(s.signaturesOk, 14);
     checkAllValues(eng, b);
     const auto siteB = signature(s, "gold_inc");
     REQUIRE(siteB && siteB->ok);
@@ -505,6 +600,337 @@ TEST(e2e_engine_against_target)
     CHECK(approx(b.getD("treasury"), tb + 25));   // no longer frozen
     CHECK_EQ(b.cmd("ping"), std::string("ok pong"));
     b.stop();
+}
+
+// ---------------------------------------------------------------------------------------------
+// Capture signatures: a value on the stack of the target's game thread.
+TEST(e2e_capture_stack_value)
+{
+    const auto exe = test::targetExe();
+    REQUIRE(!exe.empty());
+    const auto cheatFile = writeCheatFile(exe, true);
+    REQUIRE(!cheatFile.empty());
+    Target t;
+    REQUIRE(t.start(exe, test::workDir() / "e2e" / "truth-capture.json"));
+
+    EngineOptions opt;
+    opt.cheatFile = cheatFile;
+    opt.pid = t.pid();
+    opt.hotkeys = false;
+    Engine eng(opt);
+    REQUIRE(eng.start());
+    CHECK_MSG(waitFor([&] { return eng.status().state == EngineState::Attached; }), describe(eng.status()));
+    EngineStatus s = eng.status();
+    REQUIRE(s.state == EngineState::Attached);
+
+    // ---------------------------------------------------------------- hooked at attach, nothing captured yet
+    const auto sig = signature(s, "wallet");
+    REQUIRE(sig);
+    CHECK_MSG(sig->ok && sig->isCapture, sig->status + " " + sig->error);
+    const uint64_t site = sig->result;
+    CHECK_MSG(sig->capture == "waiting", sig->capture);
+    CHECK_EQ(sig->captured, uint64_t{0});
+    CHECK_EQ(sig->captureHits, uint64_t{0});
+    std::vector<uint8_t> hooked = bytesAt(t, site, kWalletEntry.size());
+    REQUIRE(hooked.size() == kWalletEntry.size());
+    CHECK_EQ(hooked[0], uint8_t{0xE9});                       // jmp rel32 to the cave
+    for (size_t i = 5; i < hooked.size(); ++i) CHECK_EQ(hooked[i], uint8_t{0x90});
+    CHECK_MSG(walletWaiting(eng, kCaptureWaiting), walletReport(eng));
+    auto v = eng.readValue("wallet_money");
+    REQUIRE(v);
+    CHECK(!v->ok);
+    CHECK(v->waiting);
+    CHECK_EQ(v->address, uint64_t{0});
+    CHECK_EQ(v->error, std::string(kCaptureWaiting));
+    CommandResult r = eng.setNumber("wallet_money", 5.0);
+    CHECK_MSG(!r.ok && r.message == kCaptureWaiting, r.message);
+    r = eng.press("add_wallet");
+    CHECK_MSG(!r.ok && r.message == kCaptureWaiting, r.message);
+    r = eng.toggle("freeze_wallet", true);
+    CHECK_MSG(!r.ok && r.message == kCaptureWaiting, r.message);
+    CHECK(!isOn(eng, "freeze_wallet"));
+    CHECK_EQ(t.cmd("ping"), std::string("ok pong"));   // the target runs with the hook in place
+
+    // ---------------------------------------------------------------- a session starts: captured
+    const uint64_t wallet1 = startSession(t, 0);
+    REQUIRE(wallet1 != 0);
+    CHECK_MSG(waitFor([&] { return walletAvailable(eng); }, 5s), walletReport(eng));
+    s = eng.status();
+    CHECK_EQ(signature(s, "wallet")->capture, std::string("live"));
+    CHECK_EQ(signature(s, "wallet")->captured, wallet1);
+    CHECK(signature(s, "wallet")->captureHits > 0);
+    for (const std::string& id : kWalletCheats) CHECK(!cheat(s, id)->waiting);
+    v = eng.readValue("wallet_money");
+    REQUIRE(v);
+    CHECK_MSG(v->ok && !v->waiting, v->error);
+    CHECK_EQ(v->address, wallet1 + kWalletMoneyOffset);
+    CHECK(approx(v->value.toDouble(), 1000.0));
+    CHECK(approx(walletTruth(t).money, 1000.0));
+    CHECK_EQ(engineBits(eng, "wallet_gems"), uint64_t{50});
+    const unsigned long long ticksBefore = walletTruth(t).ticks;
+    CHECK(waitFor([&] { return walletTruth(t).ticks > ticksBefore + 5; }, 5s));   // the hooked function still does its job
+
+    // set, add, freeze
+    r = eng.setNumber("wallet_money", 2500.5);
+    CHECK_MSG(r.ok, r.message);
+    CHECK_MSG(waitFor([&] { return approx(walletTruth(t).money, 2500.5); }, 3s), t.cmd("wallet"));
+    r = eng.press("add_wallet");
+    CHECK_MSG(r.ok, r.message);
+    CHECK_MSG(waitFor([&] { return approx(walletTruth(t).money, 12500.5); }, 3s), t.cmd("wallet"));
+    r = eng.setNumber("wallet_gems", int64_t{777});
+    CHECK_MSG(r.ok, r.message);
+    CHECK(waitFor([&] { return walletTruth(t).gems == 777; }, 3s));
+    r = eng.toggle("freeze_wallet", true);
+    CHECK_MSG(r.ok, r.message);
+    CHECK(isOn(eng, "freeze_wallet"));
+    const unsigned long long earnFrom = walletTruth(t).ticks;
+    t.cmd("wallet earn 1");   // the session now adds 1 on every tick
+    std::this_thread::sleep_for(1000ms);
+    // frozen: pulled back to 12500.5 ten times a second, so it holds a small part of what the
+    // session added in that second
+    const WalletTruth earned = walletTruth(t);
+    const double added = static_cast<double>(earned.ticks - earnFrom);
+    CHECK_MSG(added >= 15, t.cmd("wallet"));
+    CHECK_MSG(earned.money >= 12500.5 && earned.money - 12500.5 <= added * 0.6, t.cmd("wallet"));
+    t.cmd("wallet earn 0");
+    CHECK_MSG(waitFor([&] { return approx(walletTruth(t).money, 12500.5); }, 3s), t.cmd("wallet"));
+
+    // ---------------------------------------------------------------- the session ends: stale, and no write
+    CHECK_EQ(t.cmd("session stop"), std::string("ok"));   // the freeze is still on
+    CHECK_MSG(waitFor([&] { return walletWaiting(eng, kCaptureStale); }, 5s), walletReport(eng));
+    CHECK_EQ(captureOf(eng), std::string("stale"));
+    CHECK(isOn(eng, "freeze_wallet"));   // paused, not switched off
+    CHECK(cheat(eng.status(), "freeze_wallet")->lastError.empty());
+    v = eng.readValue("wallet_money");
+    CHECK(v && !v->ok && v->waiting);
+    CHECK_EQ(v->error, std::string(kCaptureStale));
+    CHECK_EQ(t.cmd("session scrub"), std::string("ok"));
+    CHECK_EQ(staleMoneyBits(t, wallet1), kScrubbed);
+    r = eng.setNumber("wallet_money", 99.0);
+    CHECK_MSG(!r.ok && r.message == kCaptureStale, r.message);
+    r = eng.press("add_wallet");
+    CHECK_MSG(!r.ok && r.message == kCaptureStale, r.message);
+    std::this_thread::sleep_for(600ms);   // six freeze ticks
+    CHECK_EQ(staleMoneyBits(t, wallet1), kScrubbed);   // nothing wrote where the wallet was
+    CHECK_EQ(t.cmd("ping"), std::string("ok pong"));
+
+    // ---------------------------------------------------------------- a new session, deeper in the stack
+    const uint64_t wallet2 = startSession(t, 24);
+    REQUIRE(wallet2 != 0);
+    CHECK(wallet2 != wallet1);
+    CHECK(wallet2 + 0x4000 < wallet1);   // 24 frames of about 1 KB further down
+    CHECK_MSG(waitFor([&] { return walletAvailable(eng); }, 5s), walletReport(eng));
+    CHECK_EQ(signature(eng.status(), "wallet")->captured, wallet2);
+    CHECK_EQ(eng.readValue("wallet_money")->address, wallet2 + kWalletMoneyOffset);
+    // the freeze that was on continues by itself, with the value it was frozen at
+    CHECK_MSG(waitFor([&] { return approx(walletTruth(t).money, 12500.5); }, 3s), t.cmd("wallet"));
+    CHECK(eng.toggle("freeze_wallet", false).ok);
+    std::this_thread::sleep_for(250ms);
+    r = eng.setNumber("wallet_money", 42.0);
+    CHECK_MSG(r.ok, r.message);
+    CHECK_MSG(waitFor([&] { return approx(walletTruth(t).money, 42.0); }, 3s), t.cmd("wallet"));
+    r = eng.press("add_wallet");
+    CHECK_MSG(r.ok, r.message);
+    CHECK_MSG(waitFor([&] { return approx(walletTruth(t).money, 10042.0); }, 3s), t.cmd("wallet"));
+    std::this_thread::sleep_for(300ms);
+    CHECK(approx(walletTruth(t).money, 10042.0));   // not frozen any more
+    // a freeze started in this session ends with it too
+    CHECK(eng.toggle("freeze_wallet", true).ok);
+    CHECK_EQ(t.cmd("session stop"), std::string("ok"));
+    CHECK_MSG(waitFor([&] { return walletWaiting(eng, kCaptureStale); }, 5s), walletReport(eng));
+    CHECK_EQ(t.cmd("session scrub"), std::string("ok"));
+    std::this_thread::sleep_for(400ms);
+    CHECK_EQ(staleMoneyBits(t, wallet2), kScrubbed);
+    CHECK_EQ(staleMoneyBits(t, wallet1), kScrubbed);
+    CHECK(eng.toggle("freeze_wallet", false).ok);   // switching a paused freeze off works
+
+    // ---------------------------------------------------------------- online block takes the hook out
+    eng.setOnlineSession(true);
+    CHECK_MSG(waitFor([&] { return bytesAt(t, site, kWalletEntry.size()) == kWalletEntry; }, 5s), walletReport(eng));
+    eng.setOnlineSession(false);
+    CHECK_MSG(waitFor([&] { return bytesAt(t, site, 1) == std::vector<uint8_t>{0xE9}; }, 5s), walletReport(eng));
+
+    // ---------------------------------------------------------------- detach restores the code; the target runs on
+    const uint64_t wallet3 = startSession(t, 3);
+    REQUIRE(wallet3 != 0);
+    CHECK_MSG(waitFor([&] { return walletAvailable(eng); }, 5s), walletReport(eng));
+    CHECK(eng.toggle("freeze_wallet", true).ok);
+    eng.detach();
+    CHECK(eng.status().state == EngineState::Detached);
+    CHECK(bytesAt(t, site, kWalletEntry.size()) == kWalletEntry);
+    CHECK(!isOn(eng, "freeze_wallet"));
+    r = eng.setNumber("wallet_money", 1.0);
+    CHECK(!r.ok);
+    const WalletTruth before = walletTruth(t);
+    t.cmd("wallet earn 1");
+    CHECK_MSG(waitFor([&] { const WalletTruth w = walletTruth(t); return w.ticks > before.ticks + 20 && w.money > before.money + 20; }, 5s),
+              t.cmd("wallet"));   // ticking, and not frozen
+    t.cmd("wallet earn 0");
+
+    // attach again: a new hook, in the cave of before, and the same value
+    std::vector<uint8_t> firstJump = hooked;
+    eng.attach();
+    CHECK_MSG(waitFor([&] { return eng.status().state == EngineState::Attached && walletAvailable(eng); }, 10s), walletReport(eng));
+    CHECK_EQ(signature(eng.status(), "wallet")->captured, wallet3);
+    CHECK(bytesAt(t, site, kWalletEntry.size()) == firstJump);   // the same jump: no second cave was allocated
+    const double now = walletTruth(t).money;
+    CHECK(approx(eng.readValue("wallet_money")->value.toDouble(), now));
+
+    // ---------------------------------------------------------------- stop() restores too
+    eng.stop();
+    CHECK(bytesAt(t, site, kWalletEntry.size()) == kWalletEntry);
+    const unsigned long long ticksAfter = walletTruth(t).ticks;
+    CHECK(waitFor([&] { return walletTruth(t).ticks > ticksAfter + 20; }, 5s));
+    CHECK_EQ(t.cmd("session stop"), std::string("ok"));
+    CHECK_EQ(t.cmd("ping"), std::string("ok pong"));
+    t.stop();
+}
+
+// Hooking and unhooking a function that another thread is running all the time.
+TEST(e2e_capture_attach_detach_loop)
+{
+    const auto exe = test::targetExe();
+    REQUIRE(!exe.empty());
+    const auto cheatFile = writeCheatFile(exe, true);
+    REQUIRE(!cheatFile.empty());
+    Target t;
+    REQUIRE(t.start(exe, test::workDir() / "e2e" / "truth-loop.json"));
+    const uint64_t wallet = startSession(t, 5);
+    REQUIRE(wallet != 0);
+    t.cmd("wallet earn 1");   // every tick changes the wallet, so a lost or doubled tick shows
+    t.cmd("auto 2");          // the target's other ticker runs as well
+
+    EngineOptions opt;
+    opt.cheatFile = cheatFile;
+    opt.pid = t.pid();
+    opt.hotkeys = false;
+    Engine eng(opt);
+    REQUIRE(eng.start());
+    uint64_t site = 0;
+    int captured = 0, presses = 0;
+    const int kLoops = 25;
+    for (int i = 0; i < kLoops; ++i) {
+        if (i) eng.attach();
+        const bool attached = waitFor([&] { return eng.status().state == EngineState::Attached; });
+        CHECK_MSG(attached, describe(eng.status()));
+        if (!attached) break;
+        if (!site) site = signature(eng.status(), "wallet")->result;
+        // most rounds wait for the capture, some detach as fast as they can
+        if (i % 5 != 4) {
+            const bool ok = waitFor([&] { return walletAvailable(eng); }, 5s);
+            CHECK_MSG(ok, walletReport(eng));
+            if (ok) {
+                ++captured;
+                CHECK_EQ(signature(eng.status(), "wallet")->captured, wallet);
+                if (i % 2 == 0) {
+                    const CommandResult r = eng.press("add_wallet");
+                    CHECK_MSG(r.ok, r.message);
+                    if (r.ok) ++presses;
+                }
+            }
+        }
+        eng.detach();
+        CHECK(bytesAt(t, site, kWalletEntry.size()) == kWalletEntry);
+        CHECK_EQ(t.cmd("ping"), std::string("ok pong"));
+    }
+    CHECK_EQ(captured, kLoops - kLoops / 5);
+    CHECK_EQ(eng.status().attachCount, kLoops);
+    // The target is alive and its session is the same one, still ticking. Its money is what it
+    // started with, plus 1 for a tick (an add can swallow a tick or two: it is a read and a write
+    // from outside), plus 10,000 for every press.
+    const WalletTruth w1 = walletTruth(t);
+    CHECK(waitFor([&] { return walletTruth(t).ticks > w1.ticks + 20; }, 5s));
+    t.cmd("wallet earn 0");
+    std::this_thread::sleep_for(100ms);
+    const WalletTruth w = walletTruth(t);
+    CHECK_EQ(w.address, static_cast<unsigned long long>(wallet));
+    CHECK(presses >= 8);
+    const double gained = w.money - 1000.0 - 10000.0 * presses;
+    CHECK_MSG(gained > 0 && gained <= static_cast<double>(w.ticks), t.cmd("wallet"));
+    eng.stop();
+    CHECK(bytesAt(t, site, kWalletEntry.size()) == kWalletEntry);
+    CHECK_EQ(t.cmd("session stop"), std::string("ok"));
+    CHECK_EQ(t.cmd("ping"), std::string("ok pong"));
+    t.stop();
+}
+
+// A trainer that crashed while attached leaves its jump in the game. The next attach takes the
+// hook over (the pattern cannot match at the site while the jump is there) and removes it at the end.
+TEST(e2e_capture_takes_over_orphan_hook)
+{
+    const auto exe = test::targetExe();
+    REQUIRE(!exe.empty());
+    const auto cheatFile = writeCheatFile(exe, true);
+    REQUIRE(!cheatFile.empty());
+    Target t;
+    REQUIRE(t.start(exe, test::workDir() / "e2e" / "truth-orphan.json"));
+    const uint64_t wallet = startSession(t, 2);
+    REQUIRE(wallet != 0);
+
+    // Find the site with a first engine, then put a hook in by hand and leave it there.
+    uint64_t site = 0;
+    {
+        EngineOptions opt;
+        opt.cheatFile = cheatFile;
+        opt.pid = t.pid();
+        opt.hotkeys = false;
+        Engine first(opt);
+        REQUIRE(first.start());
+        CHECK_MSG(waitFor([&] { return first.status().state == EngineState::Attached; }), describe(first.status()));
+        const auto g = signature(first.status(), "wallet");
+        REQUIRE(g && g->ok);
+        site = g->result;
+    }
+    REQUIRE(bytesAt(t, site, kWalletEntry.size()) == kWalletEntry);
+    std::vector<uint8_t> orphanJump;
+    {
+        Process proc;
+        std::string err;
+        REQUIRE(proc.open(t.pid(), err));
+        REQUIRE(proc.enableWrite(err));
+        detail::CaptureHook hook;
+        hook.name = "wallet";
+        hook.spec.reg = 1;   // rcx
+        hook.spec.steal = static_cast<int>(kWalletEntry.size());
+        hook.spec.original = kWalletEntry;
+        hook.site = site;
+        detail::HookResult res = detail::HookResult::Busy;
+        for (int i = 0; i < 200 && res == detail::HookResult::Busy; ++i) res = detail::installCapture(proc, hook, err);
+        REQUIRE(res == detail::HookResult::Ok);
+        orphanJump = bytesAt(t, site, kWalletEntry.size());
+    }   // the handle closes; the jump stays, like after a crash
+    REQUIRE(orphanJump.size() == kWalletEntry.size() && orphanJump[0] == 0xE9);
+    const unsigned long long ticks0 = walletTruth(t).ticks;
+    CHECK(waitFor([&] { return walletTruth(t).ticks > ticks0 + 10; }, 5s));   // the game runs on with it
+
+    EngineOptions opt;
+    opt.cheatFile = cheatFile;
+    opt.pid = t.pid();
+    opt.hotkeys = false;
+    Engine eng(opt);
+    REQUIRE(eng.start());
+    CHECK_MSG(waitFor([&] { return eng.status().state == EngineState::Attached; }), describe(eng.status()));
+    EngineStatus s = eng.status();
+    const auto g = signature(s, "wallet");
+    REQUIRE(g);
+    CHECK_MSG(g->ok, g->status + " " + g->error);
+    CHECK_EQ(g->result, site);
+    CHECK_EQ(s.signaturesOk, 14);
+    CHECK(bytesAt(t, site, kWalletEntry.size()) == orphanJump);   // taken over as it was
+    bool logged = false;
+    for (const std::string& l : s.log) logged = logged || l.find("took over") != std::string::npos;
+    CHECK_MSG(logged, describe(s));
+    CHECK_MSG(waitFor([&] { return walletAvailable(eng); }, 5s), walletReport(eng));
+    CHECK_EQ(signature(eng.status(), "wallet")->captured, wallet);
+    const CommandResult r = eng.setNumber("wallet_money", 321.0);
+    CHECK_MSG(r.ok, r.message);
+    CHECK_MSG(waitFor([&] { return approx(walletTruth(t).money, 321.0); }, 3s), t.cmd("wallet"));
+    eng.stop();
+    CHECK(bytesAt(t, site, kWalletEntry.size()) == kWalletEntry);   // and cleaned up
+    const unsigned long long ticks1 = walletTruth(t).ticks;
+    CHECK(waitFor([&] { return walletTruth(t).ticks > ticks1 + 10; }, 5s));
+    CHECK_EQ(t.cmd("session stop"), std::string("ok"));
+    t.stop();
 }
 
 TEST(e2e_unknown_build_and_destructor_restores)
@@ -541,6 +967,48 @@ TEST(e2e_unknown_build_and_destructor_restores)
     std::this_thread::sleep_for(300ms);
     CHECK_EQ(t.getI("gold"), 101LL);
     t.stop();
+}
+
+// A file with errors that still has values and cheats (the app shows them with the problems).
+TEST(e2e_bad_cheat_file_with_cheats)
+{
+    const auto dir = test::workDir() / "e2e-bad2";
+    test::writeText(dir / "sigs.ini", "[g_session]\npattern  = 48 8B 05 ? ? ? ? 49 8B\nresolve  = +3 rip4\n"
+                                      "[cap]\npattern = 48 89 5C 24 08 57\nkind = capture\nregister = rcx\nsteal = 5\nlive = 500\n");
+    test::writeText(dir / "trainer.json", R"({
+      "format": 1,
+      "game": { "id": "bad-file", "name": "Broken", "process": "target.exe" },
+      "trainer": { "version": "0.1.0", "author": "test", "multiplayer": "blocked", "plugin": null },
+      "signatures": "sigs.ini",
+      "values": { "gold": { "type": "i32", "address": "[g_session] + no_such_signature" },
+                  "cash": { "type": "f64", "address": "cap + 8" } },
+      "categories": [ { "id": "money", "name": "Money and resources" } ],
+      "cheats": [
+        { "id": "gold", "name": "Gold", "category": "money", "control": "number", "action": "set", "value": "gold", "min": 0, "max": 100, "step": 1 },
+        { "id": "cash", "name": "Cash", "category": "items", "control": "number", "action": "set", "value": "cash", "min": 0, "max": 100, "step": 1 },
+        { "id": "freeze_cash", "name": "Freeze cash", "category": "money", "control": "toggle", "action": "freeze", "value": "cash" }
+      ]
+    })");
+    EngineOptions opt;
+    opt.cheatFile = dir / "trainer.json";
+    opt.pid = 0;   // never used: the file has errors
+    opt.hotkeys = false;
+    Engine eng(opt);
+    CHECK(!eng.start());
+    const EngineStatus s = eng.status();
+    CHECK(s.state == EngineState::BadFile);
+    CHECK_EQ(s.cheats.size(), size_t{3});
+    for (const CheatState& c : s.cheats) {
+        CHECK(!c.available);
+        CHECK(!c.waiting);
+        CHECK(!c.reason.empty());
+    }
+    const std::vector<ValueState> vals = eng.readValues();
+    CHECK_EQ(vals.size(), size_t{2});
+    for (const ValueState& v : vals) CHECK(!v.ok);
+    CHECK(!eng.setNumber("cash", 5.0).ok);
+    CHECK(!eng.toggle("freeze_cash", true).ok);
+    eng.stop();
 }
 
 TEST(e2e_bad_cheat_file)

@@ -234,13 +234,30 @@ def cmd_sigs(args) -> int:
     rows, bad = [], 0
     for e in entries:
         r = resolve_entry(e, img)
-        if not r.ok and r.status != "Deferred":
-            bad += 1
+        note = r.error
+        failed = not r.ok and r.status != "Deferred"
         if e.is_value:
             res = fmt_hex(r.result) if r.ok else ""
         else:
             res = ("rva " + fmt_hex(r.result)) if r.result else ""
-        rows.append((e.name, e.kind, r.status, r.matches, fmt_hex(r.match) if r.match else "", res, r.error))
+        if e.is_capture:
+            # kind = capture: the rules of the entry, then the stolen bytes decoded with capstone
+            from .capture import check_site
+            from .sigsfile import capture_problems
+            problems, spec = capture_problems(e)
+            if spec is not None and r.ok:
+                errs, warns, listing = check_site(img, r.result, spec)
+                problems = errs
+                if not errs:
+                    note = "%s, steal %d: %s" % (spec.register, spec.steal,
+                                                 "; ".join(l.split(None, 1)[1] for l in listing))
+                    note += "".join(" (warning: %s)" % w_ for w_ in warns)
+            if problems:
+                failed = True
+                note = "; ".join(problems)
+        if failed:
+            bad += 1
+        rows.append((e.name, e.kind, r.status, r.matches, fmt_hex(r.match) if r.match else "", res, note))
     print_table(["NAME", "KIND", "STATUS", "HITS", "MATCH RVA", "RESULT", "NOTE"], rows, align="lllrlll")
     print("%d signatures, %d failed" % (len(rows), bad))
     return 1 if bad else 0

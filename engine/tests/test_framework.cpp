@@ -80,7 +80,13 @@ std::filesystem::path targetExe()
     const std::filesystem::path dir = repoRoot() / "tools" / "paradox-re" / "tests" / "target";
     const std::filesystem::path exe = dir / "target.exe";
     std::error_code ec;
-    if (std::filesystem::is_regular_file(exe, ec)) return exe;
+    // built already, and not older than its source (the tests need the target's newest commands)
+    if (std::filesystem::is_regular_file(exe, ec)) {
+        const auto built = std::filesystem::last_write_time(exe, ec);
+        std::error_code ec2;
+        const auto source = std::filesystem::last_write_time(dir / "target.cpp", ec2);
+        if (ec || ec2 || built >= source) return exe;
+    }
     std::printf("    building %s with build.bat\n", exe.string().c_str());
     std::fflush(stdout);
     std::wstring cmd = L"cmd.exe /c \"\"" + (dir / "build.bat").wstring() + L"\"\"";

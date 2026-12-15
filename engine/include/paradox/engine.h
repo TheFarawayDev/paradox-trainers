@@ -61,6 +61,29 @@
 //   they are. The online block goes further and runs each toggle's off action (writes 'off',
 //   clears bits, restores patches).
 // - action "plugin" cheats are listed but unavailable ("plugin required: ..."): plugins come later.
+//
+// ============================================================================ capture signatures
+// A value whose address uses a kind = capture signature (sigs.h, CHEAT_FILE.md) points at an object
+// that no global leads to. On attach the engine hooks the signature's code site (only for captures
+// that a cheat uses): a 5-byte jump to a small code cave that notes the register and counts the
+// hit. The hook goes in and comes out with the game's threads suspended, and comes out on every
+// detach (stop(), destruction, detach(), a switch of process); the cave stays allocated.
+// - Until the site has run, and whenever the signature's 'live' time has passed without a hit, the
+//   value is unavailable: ValueState.waiting / CheatState.waiting are set and the reason is one of
+//   the kCapture... sentences below (plain text for the player). The engine does not read or write
+//   through the pointer in that state; frozen values pause and continue by themselves, and commands
+//   and hotkeys answer with the reason.
+// - With 'live' set, every write through the pointer (a command, a hotkey, a frozen value) first
+//   watches the site run once more and then writes at once: a few microseconds after the game used
+//   the pointer, not up to 'live' milliseconds later. A command waits at most 150 ms for that, a
+//   freeze 30 ms per tick; when the site does not run in that time nothing is written (the command
+//   answers with the "stopped using this value" reason, the freeze tries again next tick).
+// - While cheats are blocked by an online session (multiplayer: blocked), the hooks are taken out
+//   and put back when the session ends.
+// - SignatureState shows the hook: isCapture, capture ("waiting", "live", "stale", "hooking",
+//   "failed: ..."), captured (the pointer) and captureHits.
+// - A patch cheat whose bytes overlap a capture's stolen bytes is a cheat file error: at attach the
+//   engine installs neither, and both are unavailable.
 #pragma once
 #include <cstdint>
 #include <filesystem>
@@ -93,13 +116,25 @@ const char* engineStateName(EngineState s);   // "stopped", "bad file", "waiting
 
 enum class BuildCheck : uint8_t { Unknown, Verified, NotVerified };
 
+// Reasons (CheatState.reason, ValueState.error, CommandResult.message) of a value that waits for a
+// capture signature. Plain sentences for the player.
+inline constexpr const char* kCaptureWaiting = "Waiting for the game to use this value; open a save and play for a moment";
+inline constexpr const char* kCaptureStale = "The game has stopped using this value; it comes back when you play again";
+inline constexpr const char* kCaptureHooking = "Getting ready to read this value from the game; this takes a moment";
+inline constexpr const char* kCaptureFailed = "This value cannot be read in this version of the game; the trainer needs an update";
+
 struct SignatureState {
     std::string name;
     std::string status;          // "Ok", "Manual", "Not found", "Ambiguous", "Bad resolve", "Unresolved"
     bool ok = false;
     bool required = false;
     bool isValue = false;        // kind = value
+    bool isCapture = false;      // kind = capture ('result' is the address of the code site)
     uint64_t result = 0;         // address or value
+    std::string capture;         // captures: "off" (no cheat uses it), "hooking", "failed: <why>", "waiting"
+                                 // (the site has not run yet), "live", "stale" (no hit within 'live')
+    uint64_t captured = 0;       // captures: the pointer last captured (0 = none yet)
+    uint64_t captureHits = 0;    // captures: how often the site has run since the hook went in
     std::string error;
     std::vector<std::string> usedBy;   // "value gold", "cheat no_reload"
 };
@@ -108,6 +143,9 @@ struct CheatState {
     std::string id;
     bool available = false;
     std::string reason;                  // why it is unavailable (empty when available)
+    bool waiting = false;                // unavailable only until the game uses the value (a capture
+                                         // signature has not fired or is not live): show it as "waiting",
+                                         // not as an error; 'reason' is a sentence for the player
     bool on = false;                     // toggles
     int selected = -1;                   // selects: index of the option last applied
     std::optional<double> controlValue;  // number/slider: last value applied or set
@@ -124,6 +162,7 @@ struct ValueState {
     Scalar value;
     std::string text;                    // formatted value, "" when !ok
     std::string error;                   // why it cannot be read
+    bool waiting = false;                // the value waits for a capture signature (see CheatState.waiting)
 };
 
 struct EngineStatus {
