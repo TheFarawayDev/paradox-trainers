@@ -197,6 +197,9 @@ TEST(setup_install_update_remove)
     CHECK(fs::exists(places.startMenu / kShortcutName));
     CHECK(fs::exists(places.desktop / kShortcutName));
     CHECK(ShortcutTarget(places.startMenu / kShortcutName) == dir / kAppExe);
+    // The shortcuts carry the app's identity, which is what lets them be pinned.
+    CHECK(ShortcutAppId(places.startMenu / kShortcutName) == kAppUserModelId);
+    CHECK(ShortcutAppId(places.desktop / kShortcutName) == kAppUserModelId);
     const auto found = FindInstalled(places);
     REQUIRE(found.has_value());
     CHECK(found->dir == dir);

@@ -190,6 +190,7 @@ paradox::app::LibraryOptions LibraryOptionsFrom(const AppArgs& a, const std::fil
     if (harness) lo.updateState = a.updateState;
     lo.installed = !harness && IsInstalledCopy();
     lo.noUpdate = a.noUpdate;
+    lo.updated = a.updated;
     if (harness) {
         // The harness never lists the machine's processes: only the names it is given.
         if (a.processesGiven) {
@@ -942,6 +943,7 @@ int RunScreenshot(const AppArgs& args, const std::filesystem::path& settings)
                 if (!(lib ? lib->settled() : app.settled())) Report("note: the engine did not attach within 6 s");
                 for (const std::string& id : args.toggles)
                     if (const std::string e = app.harnessToggle(id); !e.empty()) Report("toggle " + id + ": " + e);
+                for (const std::string& id : args.folds) app.harnessFold(id);
                 for (const std::string& id : args.presses)
                     if (const std::string e = app.harnessPress(id); !e.empty()) Report("press " + id + ": " + e);
                 for (const auto& [id, v] : args.sets)
@@ -981,6 +983,9 @@ int RunScreenshot(const AppArgs& args, const std::filesystem::path& settings)
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);   // the manifest says the same
+    // The identity the installer's shortcuts carry (installer/src/install.h): a Paradox pinned to Start
+    // or to the taskbar is then this window's button, not a second one beside it.
+    SetCurrentProcessExplicitAppUserModelID(L"TheFarawayDev.Paradox");
     int argc = 0;
     LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     std::vector<std::wstring> list;

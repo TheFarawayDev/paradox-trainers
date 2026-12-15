@@ -91,6 +91,14 @@ MenuModel MenuModel::build(const CheatFile& file)
         m.cheatCount += card.rows.size();
         m.cards.push_back(std::move(card));
     }
+    // One warning on every cheat ("single player only") is said once for the trainer.
+    if (m.cheatCount >= 2) {
+        const std::string& first = m.cards.front().rows.front().warning;
+        bool same = !first.empty();
+        for (const CardModel& c : m.cards)
+            for (const RowModel& r : c.rows) same = same && r.warning == first;
+        if (same) m.commonWarning = first;
+    }
     return m;
 }
 

@@ -69,6 +69,7 @@ struct LibraryOptions {
     // itself), and whether to leave the update check out of this run.
     bool installed = false;
     bool noUpdate = false;
+    bool updated = false;        // just updated: say so once
     // Running games: the process list provider and how often to ask it (0 = once). The window
     // passes listProcesses every 2 s; the harness a fixed list (--processes), never the machine's.
     ProcessWatcher::Provider processes;

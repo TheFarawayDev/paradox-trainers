@@ -45,6 +45,7 @@ struct AppArgs {
     std::string pluginState;      // harness: draw in-game trainers as waiting, loaded or failed
     std::string updateState;      // harness: draw the Updates page as checking, current, available, downloading, ready or failed
     bool noUpdate = false;        // window: do not look for updates in this run
+    bool updated = false;         // window: the installer has just updated this copy and says so once
     bool checkUpdate = false;     // no window: ask for the newest version, print the answer and exit (downloads nothing)
     double splashAt = -1;         // harness: draw the startup animation at this time (seconds)
     bool noSplash = false;        // window: skip the startup animation
@@ -57,6 +58,7 @@ struct AppArgs {
     int delayMs = 1200;           // time to run after the engine attached (or gave up waiting)
     float mouseX = -1, mouseY = -1;   // logical px; hover position for tooltips
     std::vector<std::string> toggles, presses;
+    std::vector<std::string> folds;   // --fold <category id>: that category's card is shown folded
     std::vector<std::pair<std::string, std::string>> sets;   // cheat id -> number text
     std::string show;             // "signatures"
     std::string capture;          // cheat id whose hotkey chip shows the capture state

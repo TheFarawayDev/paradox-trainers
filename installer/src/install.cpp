@@ -4,8 +4,11 @@
 
 #include <shlobj.h>
 #include <shobjidl.h>
+#include <propsys.h>
 
 #include <algorithm>
+#include <cstring>
+#include <cwchar>
 #include <cwctype>
 #include <fstream>
 #include <set>
@@ -355,6 +358,9 @@ Outcome Uninstall(const fs::path& dir, const Places& places)
     return out;
 }
 
+// System.AppUserModel.ID, written out so no extra library is needed for it.
+static const PROPERTYKEY kKeyAppUserModelId = {{0x9F4C2855, 0x9F79, 0x4B39, {0xA8, 0xD0, 0xE1, 0xD4, 0x2D, 0xE1, 0xD5, 0xF3}}, 5};
+
 bool CreateShortcut(const fs::path& lnk, const fs::path& target, const fs::path& workDir, const std::wstring& description)
 {
     IShellLinkW* link = nullptr;
@@ -363,6 +369,21 @@ bool CreateShortcut(const fs::path& lnk, const fs::path& target, const fs::path&
     link->SetWorkingDirectory(workDir.c_str());
     link->SetDescription(description.c_str());
     link->SetIconLocation(target.c_str(), 0);
+    // The app's identity, so the shortcut can be pinned and the running window joins the pin.
+    IPropertyStore* props = nullptr;
+    if (SUCCEEDED(link->QueryInterface(IID_PPV_ARGS(&props)))) {
+        PROPVARIANT id;
+        PropVariantInit(&id);
+        const size_t bytes = (std::wcslen(kAppUserModelId) + 1) * sizeof(wchar_t);
+        if (auto* text = static_cast<wchar_t*>(CoTaskMemAlloc(bytes))) {
+            std::memcpy(text, kAppUserModelId, bytes);
+            id.vt = VT_LPWSTR;
+            id.pwszVal = text;
+            if (SUCCEEDED(props->SetValue(kKeyAppUserModelId, id))) props->Commit();
+            PropVariantClear(&id);
+        }
+        props->Release();
+    }
     IPersistFile* file = nullptr;
     bool ok = false;
     if (SUCCEEDED(link->QueryInterface(IID_PPV_ARGS(&file)))) {
@@ -385,6 +406,27 @@ fs::path ShortcutTarget(const fs::path& lnk)
         if (SUCCEEDED(file->Load(lnk.c_str(), STGM_READ))) {
             wchar_t path[MAX_PATH * 2] = {};
             if (SUCCEEDED(link->GetPath(path, static_cast<int>(std::size(path)), nullptr, SLGP_RAWPATH))) out = path;
+        }
+        file->Release();
+    }
+    link->Release();
+    return out;
+}
+
+std::wstring ShortcutAppId(const fs::path& lnk)
+{
+    std::wstring out;
+    IShellLinkW* link = nullptr;
+    if (FAILED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&link)))) return out;
+    IPersistFile* file = nullptr;
+    if (SUCCEEDED(link->QueryInterface(IID_PPV_ARGS(&file)))) {
+        IPropertyStore* props = nullptr;
+        if (SUCCEEDED(file->Load(lnk.c_str(), STGM_READ)) && SUCCEEDED(link->QueryInterface(IID_PPV_ARGS(&props)))) {
+            PROPVARIANT id;
+            PropVariantInit(&id);
+            if (SUCCEEDED(props->GetValue(kKeyAppUserModelId, &id)) && id.vt == VT_LPWSTR && id.pwszVal) out = id.pwszVal;
+            PropVariantClear(&id);
+            props->Release();
         }
         file->Release();
     }

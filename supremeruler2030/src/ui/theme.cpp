@@ -31,7 +31,7 @@ constexpr ImVec4 kSurface2 = Rgb(0x232830);
 constexpr ImVec4 kBorder   = Rgb(0x2E343D);
 constexpr ImVec4 kText     = Rgb(0xE7E9EC);
 constexpr ImVec4 kMuted    = Rgb(0x8B94A1);
-constexpr ImVec4 kAccent   = Rgb(0xE3A33B);
+constexpr ImVec4 kAccent   = Rgb(0x4DB0FF);   // the same azure as the Paradox app
 constexpr ImVec4 kGood     = Rgb(0x58B97A);
 constexpr ImVec4 kWarn     = Rgb(0xE2B04A);
 constexpr ImVec4 kBad      = Rgb(0xE0605A);
@@ -154,12 +154,12 @@ void BuildBaseStyle(ImGuiStyle& s) {
     c[ImGuiCol_HeaderActive] = Rgb(0x313844);
 
     c[ImGuiCol_Separator] = kBorder;
-    c[ImGuiCol_SeparatorHovered] = Rgb(0xE3A33B, 0.60f);
+    c[ImGuiCol_SeparatorHovered] = Rgb(0x4DB0FF, 0.60f);
     c[ImGuiCol_SeparatorActive] = kAccent;
 
     c[ImGuiCol_ResizeGrip] = none;
     c[ImGuiCol_ResizeGripHovered] = Rgb(0x4A525F, 0.80f);
-    c[ImGuiCol_ResizeGripActive] = Rgb(0xE3A33B, 0.70f);
+    c[ImGuiCol_ResizeGripActive] = Rgb(0x4DB0FF, 0.70f);
 
     c[ImGuiCol_Tab] = kSurface;
     c[ImGuiCol_TabHovered] = Rgb(0x2A3039);
@@ -172,7 +172,7 @@ void BuildBaseStyle(ImGuiStyle& s) {
     c[ImGuiCol_PlotLines] = kMuted;
     c[ImGuiCol_PlotLinesHovered] = kAccent;
     c[ImGuiCol_PlotHistogram] = kAccent;
-    c[ImGuiCol_PlotHistogramHovered] = Rgb(0xF0B65A);
+    c[ImGuiCol_PlotHistogramHovered] = Rgb(0x7CC4FF);
 
     c[ImGuiCol_TableHeaderBg] = kSurface2;
     c[ImGuiCol_TableBorderStrong] = kBorder;
@@ -184,7 +184,7 @@ void BuildBaseStyle(ImGuiStyle& s) {
     c[ImGuiCol_TextSelectedBg] = Rgb(0x5B9BD8, 0.35f);
     c[ImGuiCol_DragDropTarget] = kAccent;
     c[ImGuiCol_NavCursor] = kAccent;
-    c[ImGuiCol_NavWindowingHighlight] = Rgb(0xE3A33B, 0.70f);
+    c[ImGuiCol_NavWindowingHighlight] = Rgb(0x4DB0FF, 0.70f);
     c[ImGuiCol_NavWindowingDimBg] = Rgb(0x000000, 0.45f);
     c[ImGuiCol_ModalWindowDimBg] = Rgb(0x0A0C0F, 0.62f);
 }

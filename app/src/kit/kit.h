@@ -254,7 +254,9 @@ void EmptyState(const char* title, const char* body);
 
 // ---------------------------------------------------------------- icons
 enum class Icon : uint8_t { ChevronDown, ChevronUp, Close, Check, Plus, Info, Alert, Folder, ChevronLeft, ChevronRight, Grid, Download,
-                            Gear, Search, Play, Help, Pulse, Send, Bookmark };
+                            Gear, Search, Play, Help, Pulse, Send, Bookmark,
+                            // the trainer categories
+                            Person, Coins, Box, Truck, Globe, Sliders };
 void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 center, ImU32 color, float size = 0.0f);
 
 // ---------------------------------------------------------------- buttons and inputs

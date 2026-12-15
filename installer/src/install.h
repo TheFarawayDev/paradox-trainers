@@ -25,6 +25,10 @@ inline constexpr char kManifestName[] = "install.manifest";
 inline constexpr wchar_t kAppExe[] = L"Paradox.exe";
 inline constexpr wchar_t kUninstallExe[] = L"Uninstall.exe";
 inline constexpr wchar_t kShortcutName[] = L"Paradox.lnk";
+// The identity Windows files Paradox under (the app sets the same one on its process, see
+// app/src/main.cpp). A shortcut that carries it can be pinned to Start and to the taskbar, and the
+// running window then sits on that pin instead of opening a second button beside it.
+inline constexpr wchar_t kAppUserModelId[] = L"TheFarawayDev.Paradox";
 
 // Where the installer writes outside the install folder. Tests point these at scratch places; an
 // empty entry is skipped.
@@ -70,6 +74,7 @@ Outcome Uninstall(const std::filesystem::path& dir, const Places& places);
 // Shortcuts (.lnk). COM must be initialised on the calling thread.
 bool CreateShortcut(const std::filesystem::path& lnk, const std::filesystem::path& target, const std::filesystem::path& workDir, const std::wstring& description);
 std::filesystem::path ShortcutTarget(const std::filesystem::path& lnk);
+std::wstring ShortcutAppId(const std::filesystem::path& lnk);   // "" when the shortcut has none
 
 std::wstring Widen(const std::string& utf8);
 std::string Narrow(const std::wstring& wide);

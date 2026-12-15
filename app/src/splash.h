@@ -1,11 +1,11 @@
-// Paradox app: the startup animation (about 3 s, skippable).
+// Paradox app: the startup animation (just under 3 s, skippable).
 //
 // It happens in a small 3D space. The camera flies in low over a grid floor that runs off to the
 // horizon, with thin posts standing on it and dust streaking past. The brand mark comes in from
 // the distance, turning, and the name's letters stand up one after another. A glass panel that was
-// lying on the floor stands up into the middle: in it a value trace climbs across a small memory
-// map, floating just off the glass, and goes flat where a keycap is pressed ("frozen at 9,999", the
-// same picture as the website's hero). The press knocks the panel back and sends a ring out over
+// lying on the floor stands up into the middle: on it a value, "Gold", counts up while its trace
+// climbs, floating just off the glass, and both stop where a keycap is pressed (9,999, "Frozen":
+// the same picture as the website's hero). The press knocks the panel back and sends a ring out over
 // the floor. Under it, what startup really did swings in as a short checklist (catalog, store scan,
 // games found). The camera keeps swinging slowly round all of it. On the way out the panel and the
 // list fly at the viewer and past, the brand travels to its place at the top of the sidebar and the
@@ -26,7 +26,7 @@ namespace paradox::app {
 
 class Splash {
 public:
-    static constexpr double kLength = 3.10;   // seconds, fade-out included
+    static constexpr double kLength = 2.90;   // seconds, fade-out included
 
     void start(double now);
     // Draws over the whole viewport and swallows input while it shows. 'steps' is the checklist

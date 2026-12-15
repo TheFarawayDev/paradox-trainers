@@ -214,6 +214,9 @@ try {
     Set-Content -Path (Join-Path $RemSettings 'games\test-target.ini') -Encoding ascii -Value "[options]`r`nremember_cheats = 1`r`n`r`n[restore]`r`nfreeze_treasury = on`r`n"
     $remArgs = @('--catalog', "`"$(Join-Path $TtCatalogDir 'games\catalog.json')`"", '--no-detect', '--dev', '--page', 'game:test-target', '--pid', $tpid)
     Shot 'game-remember-1280x800' (@('--size', '1280x800') + $remArgs) $RemSettings
+    # The same page with the first category folded, so the money cheats and the switch that came
+    # back on are in view: the picture at the top of the site.
+    Shot 'game-money-1280x800' (@('--size', '1280x800', '--fold', 'player') + $remArgs) $RemSettings
     $remIni = Get-Content (Join-Path $RemSettings 'games\test-target.ini') -Raw
     if ((Get-Content (Join-Path $OutDir 'game-remember-1280x800.out.log') -Raw) -match 'turned 1 switch back on' -or $remIni -match '(?m)^freeze_treasury = on') {
         Write-Host '  + remembered switch kept in settings\games\test-target.ini' -ForegroundColor Green
@@ -267,7 +270,7 @@ try {
     Shot 'library-none-1280x800' @('--size', '1280x800', '--delay', '0', '--catalog', "`"$(Join-Path $Root 'games\catalog.json')`"") $RealSettings
     Shot 'game-real-1280x800' (@('--size', '1280x800', '--delay', '0', '--page', 'game:supremeruler2030') + $RealArgs) $RealSettings
     Shot 'settings-real-1280x800' (@('--size', '1280x800', '--delay', '0', '--page', 'settings') + $RealArgs) $RealSettings
-    foreach ($t in @('0.5', '1.0', '1.6', '2.3')) {
+    foreach ($t in @('0.5', '1.0', '1.6', '2.0')) {
         Shot "splash-$t" (@('--size', '1280x800', '--delay', '0', '--splash', $t) + $RealArgs) $RealSettings
     }
 
@@ -325,14 +328,14 @@ if ($Docs) {
     $docsDir = Join-Path $Root 'docs\platform\screenshots'
     New-Item -ItemType Directory -Force -Path $docsDir | Out-Null
     Copy-Item (Join-Path $OutDir 'attached-1280x800.png') (Join-Path $docsDir 'trainer-window.png') -Force
-    Copy-Item (Join-Path $OutDir 'game-remember-1280x800.png') (Join-Path $docsDir 'game-page.png') -Force
+    Copy-Item (Join-Path $OutDir 'game-money-1280x800.png') (Join-Path $docsDir 'game-page.png') -Force
     Write-Host "  + docs\platform\screenshots\game-page.png" -ForegroundColor Green
     Write-Host "  + docs\platform\screenshots\trainer-window.png"
     Copy-Item (Join-Path $OutDir 'library-real-1280x800.png') (Join-Path $docsDir 'library.png') -Force
     Write-Host "  + docs\platform\screenshots\library.png"
     Copy-Item (Join-Path $OutDir 'help-game-1280x800.png') (Join-Path $docsDir 'help.png') -Force
     Write-Host "  + docs\platform\screenshots\help.png"
-    Copy-Item (Join-Path $OutDir 'splash-2.3.png') (Join-Path $docsDir 'startup.png') -Force
+    Copy-Item (Join-Path $OutDir 'splash-2.0.png') (Join-Path $docsDir 'startup.png') -Force
     Write-Host "  + docs\platform\screenshots\startup.png"
     # The installer's first screen, drawn by the installer's own render harness.
     $setupExe = Join-Path (Split-Path $Exe) 'Paradox-Setup.exe'

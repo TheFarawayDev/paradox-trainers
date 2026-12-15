@@ -271,13 +271,17 @@ void TrainerWindow::setRowError(size_t cheatIndex, const std::string& msg, doubl
 std::string TrainerWindow::liveText(const RowModel& row, const CheatState* cs, bool* ok) const
 {
     *ok = false;
+    // A switch with no value behind it says "Active" while it is on and nothing otherwise: the
+    // switch itself already shows off.
     if (row.action == Action::Patch) {
-        if (!cs || !cs->available) return "--";
+        if (!cs || !cs->available) return {};
         *ok = true;
-        return cs->on ? "Active" : "Off";
+        return cs->on ? "Active" : "";
     }
-    if (row.valueName.empty()) return "--";
+    if (row.valueName.empty()) return {};
     const ValueState* vs = valueState(row.valueName);
+    // A value the game has not used yet (no save is open): it is on its way, not broken.
+    if (vs && !vs->ok && vs->waiting) return "Waiting";
     if (!vs || !vs->ok) return "--";
     *ok = true;
     if (row.control == Control::Select) {
@@ -694,7 +698,7 @@ void TrainerWindow::drawHero(float width)
             break;
         case EngineState::Waiting:
             p.dot = th::TextDim();
-            p.value = opt_.pid ? "Waiting for pid " + std::to_string(opt_.pid) : "Waiting for " + cf.game.process;
+            p.value = opt_.pid ? "Waiting for pid " + std::to_string(opt_.pid) : chrome_.plain ? std::string("Not running") : "Waiting for " + cf.game.process;
             p.tip = st.message + ". Paradox attaches as soon as the game runs.";
             break;
         case EngineState::Refused:
@@ -911,6 +915,15 @@ void TrainerWindow::drawBanner(float width)
         break;
     case EngineState::Stopped: text = "The engine is stopped."; break;
     }
+    // The warning every cheat of this trainer carries, said once here instead of on every row.
+    if (!menu_.commonWarning.empty() && st.state != EngineState::BadFile) {
+        if (text.empty()) {
+            dot = th::Warn();
+            text = menu_.commonWarning;
+        } else {
+            detail += (detail.empty() ? "" : "\n") + menu_.commonWarning;
+        }
+    }
     if (!settingsError_.empty()) {
         if (text.empty()) {
             dot = th::Warn();
@@ -1007,6 +1020,20 @@ void TrainerWindow::drawMenu(float width)
     ImGui::Dummy(ImVec2(width, end - y0));
 }
 
+namespace {
+// The icon of a standard category (docs/platform/CHEAT_FILE.md lists them).
+w::Icon CategoryIcon(const std::string& id)
+{
+    if (id == "player") return w::Icon::Person;
+    if (id == "money") return w::Icon::Coins;
+    if (id == "items") return w::Icon::Box;
+    if (id == "units") return w::Icon::Truck;
+    if (id == "world") return w::Icon::Globe;
+    if (id == "game") return w::Icon::Sliders;
+    return w::Icon::Grid;
+}
+}  // namespace
+
 void TrainerWindow::drawCard(const CardModel& card, float width)
 {
     const bool folded = collapsed_.count(card.id) > 0;
@@ -1027,12 +1054,16 @@ void TrainerWindow::drawCard(const CardModel& card, float width)
         ImFont* sf = th::F().smallText;
         const float hpx = w::FontPx(hf), spx = SmallPx();
         const float ty = std::floor(o.y + (hh - hpx) * 0.5f);
-        dl->AddText(hf, hpx, ImVec2(o.x, ty), w::Col(th::Text()), card.name.c_str());
+        // The category's own icon in a small tile; every trainer has the same categories.
+        const float tile = hh, nameX = o.x + tile + w::Px(12);
+        dl->AddRectFilled(o, ImVec2(o.x + tile, o.y + tile), w::Col(w::Alpha(th::Accent(), 0.12f)), w::RadiusSm());
+        w::DrawIcon(dl, CategoryIcon(card.id), ImVec2(o.x + tile * 0.5f, o.y + tile * 0.5f), w::Col(th::Sky()), w::Px(16));
+        dl->AddText(hf, hpx, ImVec2(nameX, ty), w::Col(th::Text()), card.name.c_str());
         int on = 0;
         for (const RowModel& r : card.rows)
             if (const CheatState* cs = cheatState(r.cheatIndex); cs && cs->on && r.control == Control::Toggle) ++on;
         const std::string count = std::to_string(card.rows.size()) + (card.rows.size() == 1 ? " cheat" : " cheats");
-        float hx = o.x + w::TextW(hf, card.name.c_str()) + w::Px(12);
+        float hx = nameX + w::TextW(hf, card.name.c_str()) + w::Px(12);
         const float sy = std::floor(o.y + (hh - spx) * 0.5f) + w::Px(1);
         dl->AddText(sf, spx, ImVec2(hx, sy), w::Col(th::TextMuted()), count.c_str());
         hx += w::TextW(sf, count.c_str());
@@ -1132,7 +1163,7 @@ void TrainerWindow::drawRow(const RowModel& row, float iw, bool first)
     // Name with badges (badges keep their size; the name is shortened if needed).
     float badgesW = 0.0f;
     std::vector<std::pair<const char*, ImVec4>> badges;
-    if (!row.warning.empty()) badges.push_back({"Caution", th::Warn()});
+    if (!row.warning.empty() && row.warning != menu_.commonWarning) badges.push_back({"Caution", th::Warn()});
     if (row.plugin) badges.push_back({"Plugin", th::Info()});
     for (const auto& b : badges) badgesW += w::GapSm() + w::BadgeW(b.first);
     const float namePx = w::FontPx(bf);
@@ -1319,7 +1350,7 @@ void TrainerWindow::drawRow(const RowModel& row, float iw, bool first)
         const float tx = xVal + valW - w::TextW(f, t.c_str());
         const ImVec4 color = !ok ? th::TextDim() : (row.action == Action::Patch ? (cs && cs->on ? th::Accent() : th::TextMuted()) : th::Text());
         dl->AddText(f, fpx, ImVec2(std::round(tx), std::floor(cy + (ch - fpx) * 0.5f)), w::Col(color), t.c_str());
-        if (ImGui::IsMouseHoveringRect(ImVec2(xVal, cy), ImVec2(xVal + valW, cy + ch)) && ImGui::IsWindowHovered()) {
+        if ((!live.empty() || !row.valueName.empty()) && ImGui::IsMouseHoveringRect(ImVec2(xVal, cy), ImVec2(xVal + valW, cy + ch)) && ImGui::IsWindowHovered()) {
             std::string tip;
             if (chrome_.plain) {
                 if (!ok) tip = "Nothing to show yet.";
@@ -1349,7 +1380,8 @@ void TrainerWindow::drawRow(const RowModel& row, float iw, bool first)
         const std::string reason = cs && !cs->reason.empty() ? cs->reason : std::string("not available");
         // Plain words for most people; the engine's own reason (value, signature, error) otherwise.
         const bool versionMiss = reason.find("signature") != std::string::npos || reason.find("pattern") != std::string::npos;
-        if (chrome_.plain && versionMiss) w::Tooltip("This cheat does not match your game version, so it is turned off.");
+        if (cs && cs->waiting) w::Tooltip((reason + ".").c_str());
+        else if (chrome_.plain && versionMiss) w::Tooltip("This cheat does not match your game version, so it is turned off.");
         else w::Tooltip(("Unavailable: " + reason + ".").c_str());
     } else if (available && nameClipped && ImGui::IsMouseHoveringRect(o, ImVec2(o.x + nameMaxW, o.y + rowH)) && ImGui::IsWindowHovered()) {
         w::Tooltip(row.name.c_str());

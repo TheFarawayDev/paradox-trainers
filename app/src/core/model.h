@@ -44,6 +44,7 @@ struct CardModel {
 
 struct MenuModel {
     std::vector<CardModel> cards;        // categories that have cheats, in file order
+    std::string commonWarning;           // the warning every cheat carries, when all carry the same one (shown once)
     size_t cheatCount = 0;
     static MenuModel build(const CheatFile& file);
     const RowModel* findRow(std::string_view cheatId) const;

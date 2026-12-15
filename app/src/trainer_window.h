@@ -108,6 +108,7 @@ public:
     std::string harnessSet(const std::string& cheatId, const std::string& number);
     void harnessShowSignatures() { showSignaturesPopup_ = true; }
     void harnessShowPresets() { showPresetsPopup_ = true; }
+    void harnessFold(const std::string& categoryId) { collapsed_.insert(categoryId); }
     void harnessCapture(const std::string& cheatId);
 
 private:

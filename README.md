@@ -11,7 +11,7 @@ Each game has its own folder. Tools shared across all games live in `tools/`.
 | Folder | Game | Status |
 |---|---|---|
 | [supremeruler2030](supremeruler2030/) | Supreme Ruler 2030 (Steam, v12.1) | 1.1.0. Trainer menu in the game, with multiplayer sync guard |
-| [games/dirttown](games/dirttown/) | Dirt Town (Steam) | 0.1.0, beta. Cheat file for the Paradox app: free shop purchases, paint jobs and recovery. Single player. Made by reading the game's code; not yet tried in the running game |
+| [games/dirttown](games/dirttown/) | Dirt Town (Steam) | 0.2.0. Cheat file for the Paradox app: edit and freeze credits, free shop purchases, paint jobs and recovery. Single player. Made by reading the game's code; not yet tried in the running game |
 
 ## Tools
 

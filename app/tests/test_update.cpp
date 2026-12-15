@@ -256,5 +256,7 @@ TEST(update_options)
     CHECK_EQ(a.updateState, std::string("ready"));
     CHECK(!a.checkUpdate);
     CHECK(parseArgs({L"--check-update"}).checkUpdate);
+    CHECK(parseArgs({L"--updated"}).updated);
+    CHECK(!a.updated);
     CHECK(!parseArgs({L"--update-state", L"sideways"}).error.empty());
 }

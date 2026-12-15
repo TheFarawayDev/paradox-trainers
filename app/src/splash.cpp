@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 
 #include "imgui.h"
 #include "kit/kit.h"
@@ -20,8 +21,8 @@ constexpr double kNameIn = 0.40, kLetterGap = 0.05, kLetterLen = 0.42;   // the 
 constexpr double kPanelIn = 0.20, kPanelLen = 0.85; // the panel stands up from the floor
 constexpr double kTraceIn = 0.70, kTraceLen = 0.95;
 constexpr double kFreezeAt = 0.62;                 // share of the trace width where it goes flat
-constexpr double kStepsIn = 1.35, kStepGap = 0.2, kStepLen = 0.38;   // the checklist, one line after another
-constexpr double kFadeIn = 2.45, kFadeLen = 0.65;  // the way out: the brand moves to the sidebar
+constexpr double kStepsIn = 1.20, kStepGap = 0.18, kStepLen = 0.38;   // the checklist, one line after another
+constexpr double kFadeIn = 2.25, kFadeLen = 0.65;  // the way out: the brand moves to the sidebar
 // On the way out the panel and the list go first (they fly at the viewer), over a backdrop that is
 // still solid; the backdrop then clears to show the app. The two never show through each other.
 constexpr float kContentOut = 0.40f;   // share of the way out by which the panel and list are gone
@@ -349,8 +350,9 @@ void Splash::render(double t, double fade, const std::vector<std::string>& steps
     ImGui::PopStyleVar();
     const float cx = std::round(o.x + sz.x * 0.5f), cy = std::round(o.y + sz.y * 0.5f);
 
-    const float stageW = std::min(w::Px(460), sz.x - w::Px(64));
-    const float stageH = w::Px(112);
+    const float stageW = std::min(w::Px(540), sz.x - w::Px(64));
+    const float stageH = w::Px(168);
+    const float headH = w::Px(64);   // the value and its name, above the trace
     const float panelPad = w::Px(20);
     const float stepsH = w::Px(3 * 24);
     const float blockH = w::Px(52) + w::Px(32) + stageH + panelPad * 2.0f + w::Px(24) + stepsH;
@@ -499,13 +501,13 @@ void Splash::render(double t, double fade, const std::vector<std::string>& steps
 
     const ImVec2 sa(pa.x + panelPad, pa.y + panelPad), sb(sa.x + stageW, sa.y + stageH);
     const float mapA = Phase(t, kPanelIn + 0.1, 0.5) * layer;
-    ImFont* ms = th::F().monoSmall;
-    const float mpx = w::FontPx(ms);
-    const float labelW = w::TextW(ms, "+0x18") + w::Px(12);
+    ImFont* nf = th::F().hero;        // the value
+    ImFont* cf = th::F().smallText;   // its name and state
+    const float npx = w::FontPx(nf), cpx = w::FontPx(cf);
 
-    // The trace in the map's own flat coordinates, drawn left to right up to 'headX'.
-    const float tx0 = sa.x + labelW + w::Px(8), tx1 = sb.x - w::Px(60);
-    const float ty0 = sa.y + w::Px(6), ty1 = sb.y - w::Px(6);
+    // The trace in the panel's own flat coordinates, drawn left to right up to 'headX'.
+    const float tx0 = sa.x + w::Px(4), tx1 = sb.x - w::Px(60);
+    const float ty0 = sa.y + headH + w::Px(6), ty1 = sb.y - w::Px(6);
     auto toScreen = [&](Pt q) { return ImVec2(tx0 + (tx1 - tx0) * q.x, ty0 + (ty1 - ty0) * q.y); };
     int n = 0;
     const Pt* pts = TracePoints(&n);
@@ -526,6 +528,15 @@ void Splash::render(double t, double fade, const std::vector<std::string>& steps
     }
     const float frozenAt = static_cast<float>(kFreezeAt);
     const bool frozen = headX >= frozenAt;
+    // The value the trace stands for: it climbs with the line and stops at 9,999.
+    char valueText[16];
+    {
+        const float low = pts[0].y, high = pts[n - 1].y;
+        const float headY = k > 0 ? (line[k - 1].y - ty0) / std::max(1.0f, ty1 - ty0) : low;   // 0 top .. 1 bottom
+        const float climbed = Clamp01((low - headY) / (low - high));
+        const int value = frozen ? 9999 : 1250 + static_cast<int>(climbed * 8749.0f);
+        snprintf(valueText, sizeof(valueText), "%d,%03d", value / 1000, value % 1000);
+    }
     const float capW = w::Px(40), capH = w::Px(28);
     const ImVec2 ka(std::round(sb.x - capW), std::round(sb.y - capH - w::Px(2)));
     const float capIn = Phase(t, freezeT - 0.25, 0.3) * layer;
@@ -549,15 +560,23 @@ void Splash::render(double t, double fade, const std::vector<std::string>& steps
         const float y = pb.y - w::Px(2);
         dl->AddRectFilled(ImVec2(pa.x + inset, y), ImVec2(pb.x - inset, pb.y), C(w::Alpha(th::Sky(), 0.10f), panelIn), w::Px(1));
         dl->AddRectFilled(ImVec2(pa.x + inset, y), ImVec2(pa.x + inset + (pb.x - pa.x - inset * 2.0f) * prog, pb.y), C(th::Accent(), panelIn), w::Px(1));
-        static const char* kOffsets[] = {"+0x00", "+0x08", "+0x10", "+0x18"};
-        for (int i = 0; i < 4; ++i) {
-            const float ly = std::round(sa.y + stageH * (static_cast<float>(i) / 3.0f)) + 0.5f;
-            dl->AddLine(ImVec2(sa.x + labelW, ly), ImVec2(sb.x, ly), C(w::Alpha(th::Sky(), 0.10f), mapA), 1.0f);
-            dl->AddText(ms, mpx, ImVec2(sa.x, std::round(ly - mpx * 0.5f)), C(th::TextMuted(), mapA * 0.75f), kOffsets[i]);
+        // The value, the way a trainer shows it: its name, the number, and its state once frozen.
+        dl->AddText(cf, cpx, ImVec2(sa.x, sa.y), C(th::TextMuted(), mapA), "Gold");
+        const ImVec2 np(sa.x, std::round(sa.y + cpx + w::Px(6)));
+        dl->AddText(nf, npx, np, C(frozen ? th::Sky() : th::Text(), mapA), valueText);
+        if (frozen) {
+            const float fa = Phase(t, freezeT, 0.3) * layer;
+            const float fx = np.x + w::TextW(nf, "9,999") + w::Px(16), fy = std::round(np.y + (npx - cpx) * 0.5f + w::Px(2));
+            dl->AddCircleFilled(ImVec2(fx + w::Px(3), fy + cpx * 0.5f), w::Px(3), C(th::Accent(), fa), 12);
+            dl->AddText(cf, cpx, ImVec2(fx + w::Px(12), fy), C(th::Sky(), fa), "Frozen");
         }
-        for (int i = 1; i < 8; ++i) {   // faint columns: the grid inside the map
-            const float x = std::round(sa.x + labelW + (stageW - labelW) * static_cast<float>(i) / 8.0f) + 0.5f;
-            dl->AddLine(ImVec2(x, sa.y), ImVec2(x, sb.y), C(w::Alpha(th::Sky(), 0.05f), mapA), 1.0f);
+        for (int i = 0; i < 4; ++i) {   // faint rows and columns: the grid under the trace
+            const float ly = std::round(ty0 + (ty1 - ty0) * (static_cast<float>(i) / 3.0f)) + 0.5f;
+            dl->AddLine(ImVec2(sa.x, ly), ImVec2(sb.x, ly), C(w::Alpha(th::Sky(), 0.08f), mapA), 1.0f);
+        }
+        for (int i = 1; i < 8; ++i) {
+            const float x = std::round(sa.x + stageW * static_cast<float>(i) / 8.0f) + 0.5f;
+            dl->AddLine(ImVec2(x, ty0), ImVec2(x, ty1), C(w::Alpha(th::Sky(), 0.05f), mapA), 1.0f);
         }
         if (k >= 2) {
             // The ground under the trace, lit faintly, and the trace's shadow.
@@ -589,10 +608,6 @@ void Splash::render(double t, double fade, const std::vector<std::string>& steps
             dl->AddCircleFilled(head, w::Px(4), C(frozen ? th::Sky() : th::Text(), layer), 16);
         }
         if (frozen) {
-            const float la = Phase(t, freezeT, 0.3) * layer;
-            const char* label = "frozen at 9,999";
-            const float lw = w::TextW(ms, label);
-            dl->AddText(ms, mpx, ImVec2(std::round(std::min(tx1 - lw, fp.x + w::Px(12))), std::round(fp.y - mpx - w::Px(10))), C(th::Sky(), la), label);
             const float flash = Phase(t, freezeT, 0.45);
             if (flash < 1.0f) dl->AddCircle(fp, w::Px(4) + w::Px(18) * flash, C(th::Accent(), (1.0f - flash) * layer), 24, w::Px(1.5f));
         }

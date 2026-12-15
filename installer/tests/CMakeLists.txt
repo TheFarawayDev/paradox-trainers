@@ -18,5 +18,7 @@ add_test(NAME setup_unit COMMAND paradox_setup_tests)
 set_tests_properties(setup_unit PROPERTIES TIMEOUT 300)
 add_test(NAME setup_render_welcome
     COMMAND ParadoxSetup --screenshot "${PARADOX_SETUP_TEST_WORK}/render/welcome.png" --state welcome)
+add_test(NAME setup_render_updating
+    COMMAND ParadoxSetup --screenshot "${PARADOX_SETUP_TEST_WORK}/render/updating.png" --state updating)
 add_test(NAME setup_render_remove
     COMMAND ParadoxUninstall --screenshot "${PARADOX_SETUP_TEST_WORK}/render/remove.png" --state remove)

@@ -163,7 +163,9 @@ paradox-trainers/
   - `installer/` builds `Paradox-Setup.exe`, written here with no installer toolkit. The app's
     files are packed into it with Windows' own compression (`paradox_pack`, resource 100). It
     installs for the current Windows account (`%LOCALAPPDATA%\Programs\Paradox`, no administrator
-    rights), makes the Start menu shortcut and the entry in Windows' installed apps, and updates
+    rights), makes the Start menu shortcut (it carries the app's identity, `TheFarawayDev.Paradox`, which the app
+    also sets on its process, so Paradox can be pinned to Start and the taskbar and its window
+    sits on the pin) and the entry in Windows' installed apps, and updates
     an older install in place. `Uninstall.exe` is the same program without the files; it removes
     exactly the files the installer listed in `install.manifest`, never a whole folder tree.
     `/S` runs either without a window. Its window is drawn with the app's kit.
@@ -244,9 +246,10 @@ The repo stays public for now. When it goes private, keep these facts in mind:
     size and SHA-256 match what the release list says (the `digest` GitHub records for the
     file, else the SHA-256 line the workflow writes into the notes);
   - it is installed at the next start, or at once from the Updates page: the app runs the
-    installer with `/UPDATE /WAITPID=<pid> /D=<its folder>` and closes; the installer waits for
-    it, replaces the files, leaves shortcuts and registration as they are and starts the app
-    again. A version is handed over by itself once, so a failed install does not repeat at
+    installer with `/UPDATE /WAITPID=<pid> /D=<its folder>` and closes; the installer shows a
+    small "Updating Paradox" window (none when Paradox was started minimized), waits for it,
+    replaces the files, leaves shortcuts and registration as they are and starts the app
+    again with `--updated`, which makes it say once which version it now is. A version is handed over by itself once, so a failed install does not repeat at
     every start; the Updates page then offers it again;
   - only a copy the installer set up (it has `install.manifest`) replaces itself; any other
     copy is pointed at the download page;
@@ -302,7 +305,7 @@ Trainers write to other processes' memory, so antivirus products often flag them
    Added after M4: running games (process names only, every 2 s; the library shows what is
    running and can open its trainer by itself), a Help page (local answers that use the live
    trainer state, plus a setup check with fix buttons), a quick-start guide the first time a
-   trainer attaches, and a three-second startup animation (skippable, off with Windows animations
+   trainer attaches, and a short startup animation (skippable, off with Windows animations
    off). Code: `app/src/core/running.*`, `app/src/core/helper.*`, `app/src/splash.*`.
    Then a visual pass on the game page: the game's art behind the page with glass panels on it, a
    larger header with the Play button, foldable categories, Off / On switches, filled sliders and

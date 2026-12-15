@@ -147,12 +147,24 @@ struct Placement {
     const char* group;
     bool        needsGame;   // greyed out until a scenario is loaded; shows the signature banner
 };
+// The groups are the categories every Paradox trainer uses, with the same names and in the same
+// order (docs/platform/CHEAT_FILE.md: Player, Money and resources, Items and equipment, Units and
+// vehicles, World, Game), then this menu's own tools. The player here is the nation.
 constexpr Placement kPlacement[] = {
-    {"overview", "Nation", true},       {"countries", "Nation", true},   {"government", "Nation", true},
-    {"diplomacy", "Nation", true},      {"military", "Forces", true},    {"tech", "Forces", true},
-    {"map", "World", true},             {"cheats", "World", true},       {"multiplayer", "Multiplayer", false},
-    {"fields", "Tools", true},          {"offsets", "Tools", false},     {"scanner", "Tools", false},
-    {"log", "Tools", false},            {"settings", "Tools", false},
+    {"overview", "Player", true},
+    {"government", "Player", true},
+    {"countries", "Money and resources", true},
+    {"military", "Units and vehicles", true},
+    {"tech", "Units and vehicles", true},
+    {"diplomacy", "World", true},
+    {"map", "World", true},
+    {"cheats", "Game", true},
+    {"multiplayer", "Game", false},
+    {"fields", "Tools", true},
+    {"offsets", "Tools", false},
+    {"scanner", "Tools", false},
+    {"log", "Tools", false},
+    {"settings", "Tools", false},
 };
 constexpr int kPlacementCount = static_cast<int>(sizeof(kPlacement) / sizeof(kPlacement[0]));
 
@@ -310,7 +322,7 @@ constexpr float kSideW = 208.0f;
 constexpr float kNavInset = 12.0f;      // nav item rect inset from the sidebar edges
 constexpr float kNavText = 24.0f;       // text column of nav items, group labels and footer
 constexpr float kNavItemGap = 2.0f;
-// Compact nav rows: 14 pages in 5 groups fit the default 1040x680 window without scrolling.
+// Compact nav rows: 14 pages in 6 groups; the list scrolls when the window is too short for them.
 constexpr float kNavItemH = 28.0f;
 constexpr float kNavGroupH = 18.0f;      // group label row
 constexpr float kNavGroupGap = 6.0f;     // extra space above every group label but the first

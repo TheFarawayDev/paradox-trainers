@@ -78,7 +78,7 @@ ImVec4 Surface2();  // inputs, table header, raised elements
 ImVec4 Border();
 ImVec4 Text();
 ImVec4 TextMuted();
-ImVec4 Accent();    // signal amber: primary action, focus, active nav item
+ImVec4 Accent();    // azure, as in the Paradox app: primary action, focus, active nav item
 ImVec4 Good();
 ImVec4 Warn();
 ImVec4 Bad();

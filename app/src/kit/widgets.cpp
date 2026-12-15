@@ -1196,6 +1196,61 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 c, ImU32 color, float size)
         dl->AddPolyline(pts, 5, color, ImDrawFlags_Closed, th);
         break;
     }
+    case Icon::Person: {
+        dl->AddCircle(ImVec2(c.x, c.y - 0.17f * s), 0.14f * s, color, 20, th);
+        ImVec2 pts[9];   // the shoulders: half an oval
+        for (int i = 0; i < 9; ++i) {
+            const float a = 3.14159265f * static_cast<float>(i) / 8.0f;
+            pts[i] = ImVec2(c.x - std::cos(a) * 0.28f * s, c.y + 0.32f * s - std::sin(a) * 0.24f * s);
+        }
+        dl->AddPolyline(pts, 9, color, ImDrawFlags_None, th);
+        break;
+    }
+    case Icon::Coins:
+        // A coin, and the edge of the one under it.
+        dl->AddCircle(ImVec2(c.x - 0.06f * s, c.y - 0.06f * s), 0.24f * s, color, 24, th);
+        line(-0.06f, -0.16f, -0.06f, 0.04f);
+        dl->PathArcTo(ImVec2(c.x + 0.08f * s, c.y + 0.08f * s), 0.24f * s, -0.35f, 2.0f, 16);
+        dl->PathStroke(color, ImDrawFlags_None, th);
+        break;
+    case Icon::Box: {
+        dl->AddRect(ImVec2(c.x - 0.3f * s, c.y - 0.1f * s), ImVec2(c.x + 0.3f * s, c.y + 0.3f * s), color, 0.0f, 0, th);
+        const ImVec2 lid[4] = {ImVec2(c.x - 0.3f * s, c.y - 0.1f * s), ImVec2(c.x - 0.2f * s, c.y - 0.28f * s), ImVec2(c.x + 0.2f * s, c.y - 0.28f * s),
+                               ImVec2(c.x + 0.3f * s, c.y - 0.1f * s)};
+        dl->AddPolyline(lid, 4, color, ImDrawFlags_None, th);
+        line(-0.08f, 0.04f, 0.08f, 0.04f);
+        break;
+    }
+    case Icon::Truck: {
+        dl->AddRect(ImVec2(c.x - 0.36f * s, c.y - 0.2f * s), ImVec2(c.x + 0.06f * s, c.y + 0.14f * s), color, 0.0f, 0, th);
+        const ImVec2 cab[4] = {ImVec2(c.x + 0.06f * s, c.y - 0.06f * s), ImVec2(c.x + 0.24f * s, c.y - 0.06f * s), ImVec2(c.x + 0.36f * s, c.y + 0.04f * s),
+                               ImVec2(c.x + 0.36f * s, c.y + 0.14f * s)};
+        dl->AddPolyline(cab, 4, color, ImDrawFlags_None, th);
+        line(0.06f, 0.14f, 0.36f, 0.14f);
+        dl->AddCircle(ImVec2(c.x - 0.18f * s, c.y + 0.22f * s), 0.08f * s, color, 12, th);
+        dl->AddCircle(ImVec2(c.x + 0.2f * s, c.y + 0.22f * s), 0.08f * s, color, 12, th);
+        break;
+    }
+    case Icon::Globe: {
+        dl->AddCircle(c, 0.32f * s, color, 28, th);
+        line(-0.32f, 0.0f, 0.32f, 0.0f);
+        ImVec2 pts[17];   // a meridian
+        for (int i = 0; i < 17; ++i) {
+            const float a = 2.0f * 3.14159265f * static_cast<float>(i) / 16.0f;
+            pts[i] = ImVec2(c.x + std::cos(a) * 0.14f * s, c.y + std::sin(a) * 0.32f * s);
+        }
+        dl->AddPolyline(pts, 17, color, ImDrawFlags_None, th);
+        break;
+    }
+    case Icon::Sliders: {
+        static constexpr float kKnob[3] = {0.12f, -0.14f, 0.04f};
+        for (int i = 0; i < 3; ++i) {
+            const float y = (static_cast<float>(i) - 1.0f) * 0.22f;
+            line(-0.32f, y, 0.32f, y);
+            dl->AddCircleFilled(ImVec2(c.x + kKnob[i] * s, c.y + y * s), 0.075f * s, color, 12);
+        }
+        break;
+    }
     }
 }
 

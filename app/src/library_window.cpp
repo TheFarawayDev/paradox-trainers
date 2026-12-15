@@ -187,6 +187,7 @@ LibraryWindow::LibraryWindow(LibraryOptions opt, TrainerWindow& trainer, Library
         }
         if (settings_.autoUpdate) checkForUpdates(true);
     }
+    if (opt_.updated && version_.valid) toast("Paradox was updated to version " + versionText(version_) + ".", 8.0);
 }
 
 void LibraryWindow::reload()
@@ -383,11 +384,9 @@ void LibraryWindow::syncChrome()
             c.actions.push_back(rm);
         }
         c.actions.push_back(playA);
-        const std::string& proc = g->entry.process;
-        c.waitingHint = g->installed ? "Press Play to start " + g->entry.name + ", or start it yourself. Paradox attaches as soon as " + proc +
-                                           " is running."
-                                     : g->entry.name + " is not installed. Install it, then press Play. Paradox attaches as soon as " + proc +
-                                           " is running.";
+        // The game by its name: a file name means nothing to most people.
+        c.waitingHint = g->installed ? "Press Play to start " + g->entry.name + ", or start it yourself. Paradox connects to it as soon as it is running."
+                                     : g->entry.name + " is not installed. Install it, then press Play. Paradox connects to it as soon as it is running.";
     }
     c.plain = !(opt_.devArg || settings_.dev);
     trainer_.setChrome(std::move(c));
@@ -1884,7 +1883,7 @@ void LibraryWindow::drawUpdates(float mw, float mh)
             const float spx = SmallPx();
             const float iw = ImGui::GetContentRegionAvail().x;
             const float rowH = w::Px(44);
-            const float dateW = w::TextW(sf, "Updated 0000-00-00"), verW = w::Px(88);
+            const float dateW = w::TextW(sf, "Updated 00 Mmm 0000"), verW = w::Px(88);
             const bool showDate = iw >= w::Px(420);
             for (size_t i = 0; i < mine.size(); ++i) {
                 const LibraryGame& g = *mine[i];
@@ -1907,7 +1906,7 @@ void LibraryWindow::drawUpdates(float mw, float mh)
                 const float vx = o.x + iw - right;
                 dl->AddText(sf, spx, ImVec2(vx, ty), w::Col(th::Text()), ver.c_str());
                 if (showDate && !g.entry.updated.empty())
-                    dl->AddText(sf, spx, ImVec2(o.x + iw - dateW, ty), w::Col(th::TextMuted()), ("Updated " + g.entry.updated).c_str());
+                    dl->AddText(sf, spx, ImVec2(o.x + iw - dateW, ty), w::Col(th::TextMuted()), ("Updated " + w::ShortDate(g.entry.updated)).c_str());
                 if (hov) {
                     ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
                     if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
@@ -2116,7 +2115,7 @@ void LibraryWindow::drawSettings(float mw, float mh)
     mark("Appearance");
     if (w::BeginCard("##appearance", ImVec2(cw, 0))) {
         w::CardHeader("Appearance", nullptr);
-        drawSettingToggle("##startanim", "Startup animation", "A three-second animation when Paradox opens. Click to skip it.",
+        drawSettingToggle("##startanim", "Startup animation", "A short animation when Paradox opens. Click to skip it.",
                           settings_.startupAnimation, false, [this] {
                               settings_.startupAnimation = !settings_.startupAnimation;
                               saveSettings();

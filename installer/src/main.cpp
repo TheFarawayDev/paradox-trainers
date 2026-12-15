@@ -5,11 +5,12 @@
 //   Paradox-Setup.exe /S [/D=<folder>]     install without a window (exit 0 done, 1 failed, 2 a
 //                                          file is in use); /DESKTOP adds the desktop shortcut,
 //                                          /NOSTARTMENU leaves the Start menu one out
-//   Paradox-Setup.exe /UPDATE /WAITPID=<pid> /D=<folder> [/MIN]
-//                                          what the app runs to update itself: waits for that
-//                                          Paradox to close, installs without a window, leaves
-//                                          the shortcuts as they are and starts Paradox again
-//                                          (/MIN: minimized)
+//   Paradox-Setup.exe /UPDATE /WAITPID=<pid> /D=<folder> [/MIN] [/S]
+//                                          what the app runs to update itself: a small window
+//                                          that waits for that Paradox to close, installs,
+//                                          leaves the shortcuts as they are and starts Paradox
+//                                          again. /MIN (Paradox was started minimized) or /S:
+//                                          the same without a window
 //   Uninstall.exe [/S]                     remove Paradox (settings in %APPDATA%\Paradox stay). It
 //                                          hands over to a copy of itself in %TEMP% and ends, so
 //                                          the removal finishes a moment after it returns
@@ -19,7 +20,8 @@
 //                                          done (exit 0) or failed (exit 1); a check of the window
 //   ... --screenshot out.png --state <s>   render harness: draws one screen offscreen (WARP) and
 //                                          saves a PNG; s is welcome, update, working, done,
-//                                          failed, inuse, remove or removed
+//                                          failed, inuse, remove, removed, updating, updated
+//                                          or updatefailed
 //
 // It installs for the current Windows account and never asks for administrator rights. The window
 // is drawn with the app's own kit, so it looks like the app.
@@ -60,9 +62,10 @@ using namespace paradox::setup;
 using namespace paradox::ui::gfx;
 
 constexpr int kWidth = 560, kHeight = 484;   // logical px of the client area
+constexpr int kUpdateHeight = 308;           // ... of the window an update shows
 const ImVec4 kWhite(1.0f, 1.0f, 1.0f, 1.0f);
 
-enum class Step { Welcome, Working, Done, Failed, ConfirmRemove, Removed };
+enum class Step { Welcome, Working, Done, Failed, ConfirmRemove, Removed, Updated };
 
 struct Args {
     bool silent = false, uninstall = false, noRegister = false, desktop = false, noStartMenu = false, selfTest = false;
@@ -91,6 +94,12 @@ struct Ui {
     std::string file;                 // being written (under lock)
     Outcome outcome;                  // of the last run (under lock until 'working' is false)
 
+    // An update the app asked for (/UPDATE): the window runs by itself.
+    bool update = false;
+    DWORD waitPid = 0;                // the Paradox that is closing
+    std::atomic<bool> waiting{false}; // still waiting for it to close
+    double updatedAt = -1.0;          // ImGui time at which the update was done
+
     bool wantClose = false, wantPick = false, wantLaunch = false;
     bool harness = false;
     bool selfTest = false;            // /SELFTEST: the window runs itself
@@ -108,7 +117,7 @@ Args ParseArgs()
         for (wchar_t& c : up) c = static_cast<wchar_t>(towupper(c));
         if (up == L"/S") a.silent = true;
         else if (up == L"/UNINSTALL") a.uninstall = true;
-        else if (up == L"/UPDATE") a.update = a.silent = true;
+        else if (up == L"/UPDATE") a.update = true;
         else if (up == L"/MIN") a.minimized = true;
         else if (up == L"/NOREGISTER") a.noRegister = true;
         else if (up == L"/DESKTOP") a.desktop = true;
@@ -122,6 +131,7 @@ Args ParseArgs()
         else if (s == L"--scale" && i + 1 < argc) a.scale = std::clamp(static_cast<float>(_wtof(argv[++i])), 0.5f, 4.0f);
     }
     if (argv) LocalFree(argv);
+    if (a.update && a.minimized) a.silent = true;   // Paradox was started minimized: no window in the user's way
     return a;
 }
 
@@ -157,7 +167,7 @@ bool LoadPayload(std::vector<PackFile>& files, std::string& err)
 }
 
 // ============================================================================ the work
-void RunWork(Ui& ui)
+Outcome DoWork(Ui& ui)
 {
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);   // shortcuts are made with COM
     Outcome out;
@@ -176,11 +186,54 @@ void RunWork(Ui& ui)
         });
     }
     CoUninitialize();
+    return out;
+}
+
+void RunWork(Ui& ui)
+{
+    const Outcome out = DoWork(ui);
     {
         const std::lock_guard<std::mutex> g(ui.lock);
         ui.outcome = out;
     }
     ui.working = false;
+}
+
+// An update: Paradox is closing and its files cannot be replaced before it has gone; a file can
+// also stay locked for a moment after its program has ended, so a busy file is tried again.
+void RunUpdateWork(Ui& ui, DWORD waitPid)
+{
+    if (waitPid != 0) {
+        ui.waiting = true;
+        if (const HANDLE app = OpenProcess(SYNCHRONIZE, FALSE, waitPid)) {
+            WaitForSingleObject(app, 30000);
+            CloseHandle(app);
+        }
+        ui.waiting = false;
+    }
+    Outcome out;
+    for (int attempt = 0; attempt < 10; ++attempt) {
+        if (attempt > 0) Sleep(500);
+        out = DoWork(ui);
+        if (!out.inUse) break;
+    }
+    {
+        const std::lock_guard<std::mutex> g(ui.lock);
+        ui.outcome = out;
+    }
+    ui.working = false;
+}
+
+// Paradox again after an update: the new version, or the old one when nothing could be replaced.
+void StartParadox(const Ui& ui, bool updated, bool minimized)
+{
+    const fs::path exe = ui.dir / kAppExe;
+    std::error_code ec;
+    if (!fs::exists(exe, ec)) return;
+    std::wstring params;
+    if (updated) params += L"--updated";
+    if (minimized) params += params.empty() ? L"--minimized" : L" --minimized";
+    ShellExecuteW(nullptr, L"open", exe.c_str(), params.empty() ? nullptr : params.c_str(), ui.dir.c_str(), SW_SHOWNORMAL);
 }
 
 void StartWork(Ui& ui)
@@ -189,6 +242,12 @@ void StartWork(Ui& ui)
     ui.progress = 0.0f;
     ui.working = true;
     ui.step = Step::Working;
+    if (ui.update) {
+        const DWORD pid = ui.waitPid;
+        ui.waitPid = 0;   // a second try has nothing left to wait for
+        ui.worker = std::thread([&ui, pid] { RunUpdateWork(ui, pid); });
+        return;
+    }
     ui.worker = std::thread([&ui] { RunWork(ui); });
 }
 
@@ -263,7 +322,8 @@ void Draw(Ui& ui)
     if (ui.step == Step::Working && !ui.working && !ui.harness) {
         if (ui.worker.joinable()) ui.worker.join();
         const std::lock_guard<std::mutex> g(ui.lock);
-        ui.step = !ui.outcome.ok ? Step::Failed : ui.uninstall ? Step::Removed : Step::Done;
+        ui.step = !ui.outcome.ok ? Step::Failed : ui.uninstall ? Step::Removed : ui.update ? Step::Updated : Step::Done;
+        if (ui.step == Step::Updated) ui.updatedAt = ImGui::GetTime();
     }
 
     std::string title, sub;
@@ -287,16 +347,27 @@ void Draw(Ui& ui)
         }
         break;
     case Step::Working:
+        if (ui.update) {
+            title = "Updating Paradox";
+            sub = ui.waiting ? "Waiting for Paradox to close. It opens again by itself when the update is done."
+                             : "Putting version " + Narrow(ui.version) + " in place. Paradox opens again by itself when it is done.";
+            break;
+        }
         title = ui.uninstall ? "Removing Paradox" : "Installing Paradox";
         sub = ui.uninstall ? "Taking its files off this PC." : "Copying its files to this PC.";
         break;
+    case Step::Updated:
+        title = "Paradox is up to date";
+        sub = "Version " + Narrow(ui.version) + " is installed. Opening Paradox.";
+        break;
     case Step::Done:
         title = "Paradox is installed";
-        sub = ui.startMenu ? "It is in your Start menu. Open it and it finds the games on this PC." : "Open it and it finds the games on this PC.";
+        sub = ui.startMenu ? "It is in your Start menu. Right-click it there to pin it to Start or the taskbar." : "Open it and it finds the games on this PC.";
         break;
     case Step::Failed:
-        title = outcome.inUse ? "Paradox is still open" : ui.uninstall ? "Paradox was not removed" : "Paradox was not installed";
+        title = outcome.inUse ? "Paradox is still open" : ui.uninstall ? "Paradox was not removed" : ui.update ? "Paradox was not updated" : "Paradox was not installed";
         sub = Narrow(outcome.message);
+        if (ui.update && !outcome.inUse) sub += " The version you have still works.";
         break;
     case Step::ConfirmRemove:
         title = "Remove Paradox";
@@ -364,7 +435,12 @@ void Draw(Ui& ui)
         snprintf(pct, sizeof(pct), "%d%%", static_cast<int>(std::lround(p * 100.0f)));
         const float pw = w::TextW(sf, pct);
         dl->AddText(sf, w::FontPx(sf), ImVec2(x1 - pw, y), w::Col(th::TextMuted()), pct);
-        if (!ui.uninstall && !file.empty()) w::DrawTextFit(dl, sf, ImVec2(x0, y), th::TextDim(), file.c_str(), width - pw - w::Px(16));
+        if (!ui.uninstall && !ui.update && !file.empty()) w::DrawTextFit(dl, sf, ImVec2(x0, y), th::TextDim(), file.c_str(), width - pw - w::Px(16));
+    }
+    if (ui.step == Step::Updated) {
+        // The bar stays, full, so the window does not jump when the work ends.
+        const float barH = w::Px(8);
+        dl->AddRectFilled(ImVec2(x0, y), ImVec2(x1, y + barH), w::Col(th::Good()), barH * 0.5f);
     }
     if (ui.step == Step::Done || ui.step == Step::Removed) {
         const float r = w::Px(4);
@@ -373,8 +449,9 @@ void Draw(Ui& ui)
         w::DrawTextFit(dl, bf, ImVec2(x0 + w::Px(20), y), th::TextMuted(), where.c_str(), width - w::Px(20));
     }
 
-    // The actions, bottom right; the main one last.
-    w::FadeLine(dl, x0, x1, btnY - w::Px(20) + 0.5f, w::Col(w::Alpha(kWhite, 0.07f)));
+    // The actions, bottom right; the main one last. An update shows none while it runs.
+    const bool quiet = ui.update && (ui.step == Step::Working || ui.step == Step::Updated);
+    if (!quiet) w::FadeLine(dl, x0, x1, btnY - w::Px(20) + 0.5f, w::Col(w::Alpha(kWhite, 0.07f)));
     struct Action {
         const char* label;
         w::ButtonKind kind;
@@ -387,7 +464,11 @@ void Draw(Ui& ui)
         break;
     case Step::Working: break;
     case Step::Done: actions = {{"Close", w::ButtonKind::Secondary, 0}, {"Open Paradox", w::ButtonKind::Primary, 2}}; break;
-    case Step::Failed: actions = {{"Close", w::ButtonKind::Secondary, 0}, {"Try again", w::ButtonKind::Primary, 1}}; break;
+    case Step::Failed:
+        if (ui.update) actions = {{"Open Paradox", w::ButtonKind::Secondary, 2}, {"Try again", w::ButtonKind::Primary, 1}};
+        else actions = {{"Close", w::ButtonKind::Secondary, 0}, {"Try again", w::ButtonKind::Primary, 1}};
+        break;
+    case Step::Updated: break;
     case Step::ConfirmRemove: actions = {{"Cancel", w::ButtonKind::Secondary, 0}, {"Remove", w::ButtonKind::Danger, 1}}; break;
     case Step::Removed: actions = {{"Close", w::ButtonKind::Primary, 0}}; break;
     }
@@ -433,7 +514,8 @@ void Clear(Gfx& gfx)
 // ============================================================================ the render harness
 int RunScreenshot(const Args& args, Ui& ui)
 {
-    const UINT pw = static_cast<UINT>(std::lround(kWidth * args.scale)), ph = static_cast<UINT>(std::lround(kHeight * args.scale));
+    const int height = args.state.rfind(L"updat", 0) == 0 && args.state != L"update" ? kUpdateHeight : kHeight;
+    const UINT pw = static_cast<UINT>(std::lround(kWidth * args.scale)), ph = static_cast<UINT>(std::lround(height * args.scale));
     Gfx gfx;
     if (!CreateDevice(gfx, nullptr, true) || !CreateOffscreenTarget(gfx, pw, ph)) {
         Report("error: cannot create a WARP Direct3D 11 device");
@@ -464,6 +546,18 @@ int RunScreenshot(const Args& args, Ui& ui)
         ui.step = Step::Failed;
         ui.outcome.inUse = true;
         ui.outcome.message = L"Paradox.exe is in use. Quit Paradox, also from its icon next to the clock, and close any game that has its trainer loaded. Then try again.";
+    } else if (s == L"updating") {
+        ui.update = true;
+        ui.step = Step::Working;
+        ui.progress = 0.62f;
+        ui.file = "games/catalog.json";
+    } else if (s == L"updated") {
+        ui.update = true;
+        ui.step = Step::Updated;
+    } else if (s == L"updatefailed") {
+        ui.update = true;
+        ui.step = Step::Failed;
+        ui.outcome.message = L"Could not write C:\\Users\\you\\AppData\\Local\\Programs\\Paradox\\Paradox.exe (Windows error 112).";
     } else if (s == L"remove") {
         ui.uninstall = true;
         ui.step = Step::ConfirmRemove;
@@ -539,14 +633,15 @@ int RunWindow(Ui& ui)
     wc.lpszClassName = L"ParadoxSetupWindow";
     RegisterClassExW(&wc);
     const DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
-    g_hwnd = CreateWindowExW(0, wc.lpszClassName, ui.uninstall ? L"Remove Paradox" : L"Paradox Setup", style, CW_USEDEFAULT, CW_USEDEFAULT, kWidth, kHeight, nullptr, nullptr,
+    const int height = ui.update ? kUpdateHeight : kHeight;
+    g_hwnd = CreateWindowExW(0, wc.lpszClassName, ui.uninstall ? L"Remove Paradox" : ui.update ? L"Updating Paradox" : L"Paradox Setup", style, CW_USEDEFAULT, CW_USEDEFAULT, kWidth, height, nullptr, nullptr,
                              inst, nullptr);
     if (!g_hwnd) return 1;
     g_ui = &ui;
     const UINT dpi = GetDpiForWindow(g_hwnd);
     const float scale = dpi / 96.0f;
     {
-        const SIZE want = paradox::ui::frame::WindowSizeFor(g_hwnd, MulDiv(kWidth, static_cast<int>(dpi), 96), MulDiv(kHeight, static_cast<int>(dpi), 96));
+        const SIZE want = paradox::ui::frame::WindowSizeFor(g_hwnd, MulDiv(kWidth, static_cast<int>(dpi), 96), MulDiv(height, static_cast<int>(dpi), 96));
         MONITORINFO mi{sizeof(mi)};
         GetMonitorInfoW(MonitorFromWindow(g_hwnd, MONITOR_DEFAULTTONEAREST), &mi);
         const RECT& wa = mi.rcWork;
@@ -566,6 +661,8 @@ int RunWindow(Ui& ui)
     SetupImGui(scale);
     ImGui_ImplWin32_Init(g_hwnd);
     ImGui_ImplDX11_Init(gfx.device, gfx.context);
+
+    if (ui.update) StartWork(ui);   // an update starts by itself
 
     bool running = true;
     while (running) {
@@ -604,6 +701,9 @@ int RunWindow(Ui& ui)
             if ((ui.step == Step::Welcome || ui.step == Step::ConfirmRemove) && ui.frames > 20) StartWork(ui);
             else if ((ui.step == Step::Done || ui.step == Step::Removed || ui.step == Step::Failed) && ui.frames > 60) ui.wantClose = true;
         }
+        // After an update the window stays for a moment, so the result can be read, and then
+        // makes way for Paradox.
+        if (ui.step == Step::Updated && !ui.wantClose && ImGui::GetTime() - ui.updatedAt > 1.2) ui.wantLaunch = ui.wantClose = true;
         if (ui.wantClose && !ui.working) DestroyWindow(g_hwnd);
     }
     if (ui.worker.joinable()) ui.worker.join();
@@ -723,14 +823,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 
     const bool update = args.update && !ui.uninstall;
     if (update) {
-        // The app started this to update itself and is closing: its files cannot be replaced
-        // before it has gone.
-        if (args.waitPid != 0) {
-            if (const HANDLE app = OpenProcess(SYNCHRONIZE, FALSE, args.waitPid)) {
-                WaitForSingleObject(app, 30000);
-                CloseHandle(app);
-            }
-        }
+        ui.update = true;
+        ui.waitPid = args.waitPid;
         // An update changes the copy it is pointed at and nothing else: a copy Windows does not
         // list as installed stays unlisted, and the shortcuts stay the way the user has them.
         std::error_code ec;
@@ -739,21 +833,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
         ui.desktop = !ui.places.desktop.empty() && fs::exists(ui.places.desktop / kShortcutName, ec);
     }
     if (args.silent) {
-        // A file can stay locked for a moment after its program has ended.
-        for (int attempt = 0; attempt < (update ? 10 : 1); ++attempt) {
-            if (attempt > 0) Sleep(500);
-            ui.working = true;
-            RunWork(ui);
-            if (!ui.outcome.inUse) break;
-        }
+        ui.working = true;
+        if (update) RunUpdateWork(ui, args.waitPid);
+        else RunWork(ui);
         rc = ui.outcome.ok ? 0 : ui.outcome.inUse ? 2 : 1;
         if (!ui.outcome.ok) Report("error: " + Narrow(ui.outcome.message));
-        if (update) {
-            // Paradox comes back either way: the new version, or the old one when nothing could be replaced.
-            const fs::path exe = ui.dir / kAppExe;
-            std::error_code ec;
-            if (fs::exists(exe, ec)) ShellExecuteW(nullptr, L"open", exe.c_str(), args.minimized ? L"--minimized" : nullptr, ui.dir.c_str(), SW_SHOWNORMAL);
-        }
+        if (update) StartParadox(ui, ui.outcome.ok, args.minimized);   // it comes back either way
+    } else if (update) {
+        rc = RunWindow(ui);
+        const bool ok = ui.step == Step::Updated;
+        if (ui.wantLaunch) StartParadox(ui, ok, false);
+        if (rc == 0 && !ok) rc = ui.outcome.inUse ? 2 : 1;
     } else {
         ui.selfTest = args.selfTest && args.noRegister && (!args.dir.empty() || !args.from.empty());
         rc = RunWindow(ui);
