@@ -356,6 +356,21 @@ def _detect_unity(info: EngineInfo, exe: str) -> bool:
     return True
 
 
+def ue_version_from_resource(strings: dict, fixed: dict) -> str:
+    """The Unreal version from an exe's version resource: '5.3' from a '++UE5+Release-5.3' product or
+    file version text, else '5.3.2' from the fixed file version of a build made from source (whose
+    text is only 'UE5-CL-0'), else ''."""
+    for k in ("ProductVersion", "FileVersion"):
+        m = re.search(r"UE([45])\+Release-([45]\.\d+)", strings.get(k, ""))
+        if m:
+            return m.group(2)
+    m = re.match(r"UE([45])-CL-", strings.get("ProductVersion", ""))
+    parts = fixed.get("file_version", "").split(".")
+    if m and len(parts) == 4 and parts[0] == m.group(1) and all(x.isdigit() for x in parts):
+        return ".".join(parts[:3])
+    return ""
+
+
 def _scan_ue_version(path: str, max_bytes: int = 1 << 30) -> str:
     """'4.27' / '5.3' from the '++UE4+Release-4.27' build string inside an Unreal exe."""
     try:
@@ -423,11 +438,7 @@ def _detect_unreal(info: EngineInfo, exe: str, root: str) -> bool:
     try:
         from .peinfo import PEInfo
         with PEInfo.load(target) as pi:
-            for k in ("ProductVersion", "FileVersion"):
-                m = re.search(r"UE([45])\+Release-([45]\.\d+)", pi.version.get(k, ""))
-                if m:
-                    ver = m.group(2)
-                    break
+            ver = ue_version_from_resource(pi.version, pi.fixed_version)
     except ParadoxError:
         pass
     if not ver:
@@ -437,9 +448,10 @@ def _detect_unreal(info: EngineInfo, exe: str, root: str) -> bool:
         info.variant = "UE" + ver.split(".")[0]
     elif shipping and (_path_ci(root, "Engine", "Binaries", "ThirdParty") or engine_dir):
         info.variant = "UE4/UE5"
-    info.notes.append("Unreal: game objects are reached through GWorld / GObjects and named via GNames. An "
-                      "Unreal dumper (SDK generator) gives class layouts; Paradox RE has no built-in one yet. "
-                      "The find wizard works as usual on the Shipping exe.")
+    info.notes.append("Unreal: native classes register their reflected members in tables in the exe; "
+                      "'paradox-re unreal' reads them (classes, property offsets, native functions; made for UE "
+                      "5.3). Blueprint classes live in the game's assets. The find wizard works as usual on the "
+                      "Shipping exe.")
     return True
 
 

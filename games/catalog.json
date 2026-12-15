@@ -164,6 +164,39 @@
       ]
     },
     {
+      "id": "railroads-online",
+      "name": "Railroads Online",
+      "process": "arr-Win64-Shipping.exe",
+      "stores": {
+        "steam": 1696810,
+        "epic": null,
+        "gog": null
+      },
+      "trainer": {
+        "version": "0.1.0",
+        "updated": "2026-12-15",
+        "author": "thefarawaydev",
+        "cheats": 9,
+        "categories": 3,
+        "multiplayer": "blocked"
+      },
+      "path": "games/railroads-online/trainer.json",
+      "status": "ready",
+      "hidden": false,
+      "summary": "Edit and freeze your money, add experience, and keep steam locomotives in fuel, water, steam and sand in single player.",
+      "cheat_names": [
+        "Experience",
+        "Add 1,000 experience",
+        "Money",
+        "Add 10,000 money",
+        "Freeze money",
+        "Full fire, water and steam",
+        "Fire does not burn down",
+        "Boiler water is not used up",
+        "Sand is not used up"
+      ]
+    },
+    {
       "id": "schedule1",
       "name": "Schedule I",
       "process": "Schedule I.exe",

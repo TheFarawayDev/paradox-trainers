@@ -17,6 +17,8 @@ It works with any Windows x64 game:
 * after a game patch, **re-find broken signatures** automatically;
 * **detect the engine** (Unity Mono/IL2CPP, Unreal, Godot, GameMaker, ...) and list a Unity Mono
   game's classes and likely cheat fields straight from its files;
+* read the **classes of a Unity IL2CPP or Unreal Engine 5 game** with their field offsets from the
+  files on disk;
 * **collect** everything a developer or an AI assistant needs to build a trainer into one zip you
   can attach to a chat.
 
@@ -466,6 +468,35 @@ and the address of every method. `paradox_re/il2cpp.py` documents how to get fro
 address expression. The game's own code is in the `il2cpp` section of `GameAssembly.dll`, right
 behind `.text`; signatures are searched in both (see `pe` for the range).
 
+### unreal: classes of an Unreal Engine 5 game
+
+```
+paradox-re.cmd unreal info --exe "C:\Games\My Game\MyGame\Binaries\Win64\MyGame-Win64-Shipping.exe"
+paradox-re.cmd unreal classes character --exe ...                 native classes by name, with size and base
+paradox-re.cmd unreal classes --package Script/MyGame --exe ...   the game's own module
+paradox-re.cmd unreal class PlayerController --inherited --exe ...   properties with offsets, native functions
+paradox-re.cmd unreal props "*money*" --exe ...                   properties by name, in every class
+```
+
+Static and read only: it reads the shipping exe. Every native class with reflected members has
+tables in the exe that the Unreal Header Tool generated: a class record, one record per `UPROPERTY`
+(name, type, offset; for a bit-field bool the offset and bit come from the small function that sets
+it) and the list of native functions with their script thunks. They are not exported, so the reader
+finds them by their shape and takes each class's name, package and size from the function that
+returns the class. Engine classes are read the same way, so the offsets for a pointer path
+(`GameInstance.LocalPlayers`, `Player.PlayerController`, `Controller.Pawn`, ...) come from the build
+at hand. The layouts are those of Unreal Engine 5.3 (checked against one 5.3.2 game); an exe with other
+layouts is refused with a message. Class names are the engine's: `SCharacter` for the C++ class `ASCharacter` (the
+`A`/`U` prefix may be given). Blueprint classes and their variables are not in the exe; they live in
+the game's assets. The thunk of a native function reads the parameters from the script stack and
+calls the function, which is where reading the code usually starts.
+
+A pointer taken from a controller or a player state can be an object of another class in another
+level (a main menu with its own character class, for example), and an address expression cannot
+ask an object for its class. When the class at the end of a path is not certain in every state of
+the game, capture the object at the entry of one of its own member functions instead (see
+[Capture signatures](../../docs/platform/CHEAT_FILE.md#capture-signatures)).
+
 ### collect: one file to share
 
 ```
@@ -657,6 +688,8 @@ Missing optional keys use their defaults; a missing required key is an error.
   shared APIs and the safety rules for contributors.
 * `cli.py` builds the command line. Feature modules plug in through `register_commands`. The
   wizard lives in `wizard.py`.
+* `unreal.py` (Unreal Engine reflection tables; needs capstone) has a made-up game built in memory
+  as its fixture (`tests/test_unreal.py`); set `PARADOX_RE_UNREAL_EXE` to also test a real exe.
 * `engine.py` (engine detection), `peinfo.py` (PE32/PE32+ facts: imports, version resource, RTTI,
   strings), `dotnet.py` (ECMA-335 metadata reader) and `collect.py` (the bundle, its privacy
   scrubbing and REPORT.md) are stdlib only. `tests/test_collect.py` builds fake game folders under

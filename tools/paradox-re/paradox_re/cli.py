@@ -12,6 +12,7 @@ Commands (paradox-re <command> --help documents each one):
   cheats     cheat files (trainer.json): init/add-value/add/remove/list/check/suggest/schema
   engine     detect the game engine from the files on disk (Unity Mono/IL2CPP, Unreal, Godot, ...)
   il2cpp     Unity IL2CPP: classes, field offsets and method addresses from the game's files
+  unreal     Unreal Engine 5: native classes, property offsets and native functions from the exe
   collect    pack everything needed to build a trainer for a game into one zip to share
   profiles   list / show game profiles; 'profiles new' scaffolds a game
   read / write / pe / sigs / doctor   utilities
@@ -35,7 +36,7 @@ from .util import (ExamplesFormatter, ParadoxError, fmt_addr, fmt_hex, fmt_size,
                    run_main, warn)
 
 # Feature modules that plug in their own commands (register_commands(subparsers)), in help order.
-FEATURE_MODULES = ("wizard", "scan", "pointers", "access", "sigmaker", "updater", "cheatfile", "engine", "il2cpp",
+FEATURE_MODULES = ("wizard", "scan", "pointers", "access", "sigmaker", "updater", "cheatfile", "engine", "il2cpp", "unreal",
                    "collect")
 
 
@@ -675,7 +676,7 @@ def build_parser() -> argparse.ArgumentParser:
         if reg.get(name):
             reg[name](sub)
     _add_sig_commands(sub)
-    for name in ("sigmaker", "updater", "cheatfile", "engine", "il2cpp", "collect"):
+    for name in ("sigmaker", "updater", "cheatfile", "engine", "il2cpp", "unreal", "collect"):
         if reg.get(name):
             reg[name](sub)
 
