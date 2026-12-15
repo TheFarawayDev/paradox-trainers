@@ -2128,6 +2128,12 @@ void LibraryWindow::drawSettings(float mw, float mh)
                           });
         ImGui::Dummy(ImVec2(0, w::Px(12)));
         Paragraph("Both also stay off while animations are turned off in Windows.", th::TextDim(), th::F().smallText);
+        divider();
+        drawSettingToggle("##fit", "Fit to window", "Text and controls grow in a large window and shrink in a small one. Off keeps one size.",
+                          settings_.fitToWindow, false, [this] {
+                              settings_.fitToWindow = !settings_.fitToWindow;
+                              saveSettings();
+                          });
     }
     w::EndCard();
     ImGui::Dummy(ImVec2(0, w::Gap()));

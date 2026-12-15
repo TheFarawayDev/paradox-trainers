@@ -58,6 +58,7 @@ struct AppArgs {
     int delayMs = 1200;           // time to run after the engine attached (or gave up waiting)
     float mouseX = -1, mouseY = -1;   // logical px; hover position for tooltips
     std::vector<std::string> toggles, presses;
+    bool fit = false;                 // --fit: the harness scales the interface for --size, as a window does
     std::vector<std::string> folds;   // --fold <category id>: that category's card is shown folded
     std::vector<std::pair<std::string, std::string>> sets;   // cheat id -> number text
     std::string show;             // "signatures"

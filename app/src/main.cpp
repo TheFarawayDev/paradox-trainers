@@ -30,6 +30,7 @@
 #include <vector>
 
 #include "core/args.h"
+#include "core/fit.h"
 #include "core/keys.h"
 #include "core/settings.h"
 #include "core/update.h"
@@ -230,6 +231,8 @@ HHOOK g_hook = nullptr;
 UINT g_resizeW = 0, g_resizeH = 0;
 float g_dpiScale = 1.0f;
 float g_pendingScale = 0.0f;
+float g_fitScale = 1.0f;     // on top of the DPI scale, from the window's size (core/fit.h)
+bool g_sizing = false;       // the user is dragging the window's edge
 std::wstring g_dropPath;
 
 // While the hotkey editor captures, a low-level keyboard hook sees every key before RegisterHotKey
@@ -407,6 +410,8 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             g_resizeH = HIWORD(lp);
         }
         return 0;
+    case WM_ENTERSIZEMOVE: g_sizing = true; break;
+    case WM_EXITSIZEMOVE: g_sizing = false; break;
     case WM_GETMINMAXINFO: {
         auto* mmi = reinterpret_cast<MINMAXINFO*>(lp);
         const SIZE s = MinWindowSize(hwnd);
@@ -647,8 +652,12 @@ int RunWindow(const AppArgs& args, const std::filesystem::path& settings)
         MONITORINFO mi{sizeof(mi)};
         GetMonitorInfoW(MonitorFromWindow(g_hwnd, MONITOR_DEFAULTTONEAREST), &mi);
         const RECT& wa = mi.rcWork;
-        const int w = std::min<int>(want.cx, wa.right - wa.left);
-        const int h = std::min<int>(want.cy, wa.bottom - wa.top);
+        // On a large screen the window opens larger, in the same proportions: about seven tenths
+        // of the work area. The interface then grows with it (core/fit.h).
+        const int waW = wa.right - wa.left, waH = wa.bottom - wa.top;
+        const float grow = std::max(1.0f, std::min(static_cast<float>(waW) * 0.70f / static_cast<float>(want.cx), static_cast<float>(waH) * 0.78f / static_cast<float>(want.cy)));
+        const int w = std::min<int>(static_cast<int>(std::lround(static_cast<float>(want.cx) * grow)), waW);
+        const int h = std::min<int>(static_cast<int>(std::lround(static_cast<float>(want.cy) * grow)), waH);
         SetWindowPos(g_hwnd, nullptr, wa.left + (wa.right - wa.left - w) / 2, wa.top + (wa.bottom - wa.top - h) / 2, w, h, SWP_NOZORDER);
     }
     // The app's own title strip and buttons in place of Windows' title bar (kit/frame.h).
@@ -676,7 +685,13 @@ int RunWindow(const AppArgs& args, const std::filesystem::path& settings)
         UpdateWindow(g_hwnd);
     }
 
-    SetupImGui(g_dpiScale);
+    // The interface is drawn for the size of the window from the first frame on.
+    const bool fitAtStart = args.cheatFile.empty() ? early.fitToWindow : true;
+    {
+        RECT rc{};
+        if (fitAtStart && !IsIconic(g_hwnd) && GetClientRect(g_hwnd, &rc)) g_fitScale = paradox::app::fitScale(rc.right, rc.bottom, g_dpiScale);
+    }
+    SetupImGui(g_dpiScale * g_fitScale);
     ImGui_ImplWin32_Init(g_hwnd);
     ImGui_ImplDX11_Init(gfx.device, gfx.context);
 
@@ -728,6 +743,8 @@ int RunWindow(const AppArgs& args, const std::filesystem::path& settings)
         auto lastTick = std::chrono::steady_clock::now();
         bool motionAllowed = WindowsAnimationsOn();
         int motionCheck = 0;
+        float fitSeen = g_fitScale;   // the fit scale the window's size asks for, and since when
+        auto fitSince = std::chrono::steady_clock::now();
         paradox::ui::w::PinMotion(8.0);   // a pleasant starting arrangement of the lights
 
         bool done = false;
@@ -762,11 +779,27 @@ int RunWindow(const AppArgs& args, const std::filesystem::path& settings)
                 g_resizeW = g_resizeH = 0;
                 CreateSwapTarget(gfx);
             }
-            if (g_pendingScale > 0.0f) {
-                g_dpiScale = g_pendingScale;
-                g_pendingScale = 0.0f;
-                ImGui_ImplDX11_InvalidateDeviceObjects();
-                paradox::ui::theme::Setup(g_dpiScale);
+            // Text and controls follow the window's size (Settings > Fit to window). While an edge
+            // is being dragged the change waits until the size has rested for a moment, since it
+            // rebuilds the fonts.
+            {
+                RECT rc{};
+                GetClientRect(g_hwnd, &rc);
+                const bool fitOn = lib ? lib->fitToWindow() : true;
+                const float want = fitOn ? paradox::app::fitScale(rc.right, rc.bottom, g_pendingScale > 0.0f ? g_pendingScale : g_dpiScale) : 1.0f;
+                const auto now = std::chrono::steady_clock::now();
+                if (want != fitSeen) {
+                    fitSeen = want;
+                    fitSince = now;
+                }
+                const bool rested = !g_sizing || now - fitSince >= std::chrono::milliseconds(150);
+                if (g_pendingScale > 0.0f || (fitSeen != g_fitScale && rested)) {
+                    if (g_pendingScale > 0.0f) g_dpiScale = g_pendingScale;
+                    g_pendingScale = 0.0f;
+                    if (rested) g_fitScale = fitSeen;
+                    ImGui_ImplDX11_InvalidateDeviceObjects();
+                    paradox::ui::theme::Setup(g_dpiScale * g_fitScale);
+                }
             }
             // The keyboard hook exists only while the hotkey editor is capturing.
             if (app.capturing() && !g_hook) g_hook = SetWindowsHookExW(WH_KEYBOARD_LL, CaptureHook, inst, 0);
@@ -854,7 +887,8 @@ int RunScreenshot(const AppArgs& args, const std::filesystem::path& settings)
         Report("error: cannot create a WARP Direct3D 11 device");
         return 2;
     }
-    SetupImGui(args.scale);
+    // --fit: drawn the way a window of this size is (core/fit.h); otherwise at the design size.
+    SetupImGui(args.fit ? args.scale * paradox::app::fitScale(static_cast<int>(w), static_cast<int>(h), args.scale) : args.scale);
     ImGui_ImplDX11_Init(gfx.device, gfx.context);
     ImGuiIO& io = ImGui::GetIO();
     io.DisplaySize = ImVec2(static_cast<float>(w), static_cast<float>(h));

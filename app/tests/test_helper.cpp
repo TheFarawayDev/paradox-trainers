@@ -12,6 +12,7 @@
 #include <thread>
 
 #include "core/args.h"
+#include "core/fit.h"
 #include "core/helper.h"
 #include "core/library.h"
 #include "core/running.h"
@@ -440,13 +441,15 @@ TEST(app_settings_new_keys)
     CHECK(s.autoOpenTrainer);
     CHECK(s.startupAnimation);
     CHECK(s.backgroundAnimation);
+    CHECK(s.fitToWindow);
     CHECK(s.downloadCovers);
     CHECK(s.tipsSeen.empty());
-    test::writeText(file, "[app]\r\nauto_open_trainer = 0\r\nstartup_animation = off\r\nbackground_animation = 0\r\ndownload_covers = 0\r\ntips_seen = moonwake, harbor-tycoon,moonwake\r\n");
+    test::writeText(file, "[app]\r\nauto_open_trainer = 0\r\nstartup_animation = off\r\nbackground_animation = 0\r\nfit_to_window = 0\r\ndownload_covers = 0\r\ntips_seen = moonwake, harbor-tycoon,moonwake\r\n");
     REQUIRE(loadAppSettings(file, s));
     CHECK(!s.autoOpenTrainer);
     CHECK(!s.startupAnimation);
     CHECK(!s.backgroundAnimation);
+    CHECK(!s.fitToWindow);
     CHECK(!s.downloadCovers);
     REQUIRE(s.tipsSeen.size() == 2);
     CHECK(s.tipSeen("harbor-tycoon"));
@@ -460,6 +463,7 @@ TEST(app_settings_new_keys)
     CHECK(!back.autoOpenTrainer);
     CHECK(back.startupAnimation);
     CHECK(!back.backgroundAnimation);
+    CHECK(!back.fitToWindow);
     CHECK_EQ(back.tipsSeen.size(), size_t{3});
 }
 
@@ -478,6 +482,21 @@ TEST(args_help_running_splash)
     CHECK(parseArgs({}).splashAt < 0);
     CHECK(parseArgs({L"--minimized"}).minimized);
     CHECK(!parseArgs({}).minimized);
+}
+
+TEST(fit_scale_follows_the_window)
+{
+    using paradox::app::fitScale;
+    CHECK_EQ(fitScale(1280, 800, 1.0f), 1.0f);                 // the design size
+    CHECK_EQ(fitScale(1920, 1200, 1.5f), 1.0f);                // the same window on a 150% screen
+    CHECK_EQ(fitScale(1920, 1032, 1.0f), 1.15f);               // maximized on a 1080p screen
+    CHECK_EQ(fitScale(2560, 1392, 1.0f), 1.35f);               // maximized on a 1440p screen
+    CHECK_EQ(fitScale(3840, 2112, 1.0f), paradox::app::kFitMax);   // never past the top
+    CHECK_EQ(fitScale(800, 560, 1.0f), 0.85f);                 // the smallest window
+    CHECK_EQ(fitScale(400, 300, 1.0f), paradox::app::kFitMin);     // never below the bottom
+    CHECK_EQ(fitScale(2560, 800, 1.0f), 1.0f);                 // wide but no taller: the shorter side decides
+    CHECK_EQ(fitScale(0, 0, 1.0f), 1.0f);                      // a minimized window asks for nothing
+    CHECK_EQ(fitScale(1280, 800, 0.0f), 1.0f);
 }
 
 TEST(app_settings_window_keys)

@@ -99,6 +99,7 @@ public:
     // Startup animation: whether the user wants it, and the line it shows under the trace.
     bool startupAnimation() const { return settings_.startupAnimation; }
     bool backgroundAnimation() const { return settings_.backgroundAnimation; }
+    bool fitToWindow() const { return settings_.fitToWindow; }
     std::vector<std::string> splashSteps() const;   // the startup animation's checklist
     // The startup animation draws the brand itself until it has landed in the sidebar.
     void hideBrand(bool on) { hideBrand_ = on; }

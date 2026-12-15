@@ -117,13 +117,13 @@ void ApplyStyle(float k)
     s.ItemSpacing = ImVec2(px(8), px(8));
     s.ItemInnerSpacing = ImVec2(px(8), px(4));
     s.IndentSpacing = px(16);
-    s.ScrollbarSize = px(12);
+    s.ScrollbarSize = px(10);   // a slim pill: ImGui insets the grab 3px on each side
     s.GrabMinSize = px(4);
     s.WindowRounding = px(8);
     s.ChildRounding = px(10);
     s.FrameRounding = px(4);   // single-line controls are rectangles with slightly eased corners
     s.PopupRounding = px(8);
-    s.ScrollbarRounding = px(4);
+    s.ScrollbarRounding = px(5);
     s.GrabRounding = px(2);
     s.WindowMinSize = ImVec2(px(32), px(32));
     s.DisplayWindowPadding = ImVec2(px(16), px(16));
@@ -149,9 +149,10 @@ void ApplyStyle(float k)
     c[ImGuiCol_TitleBgCollapsed] = kBg;
     c[ImGuiCol_MenuBarBg] = kSurface;
     c[ImGuiCol_ScrollbarBg] = none;
-    c[ImGuiCol_ScrollbarGrab] = Rgb(0xFFFFFF, 0.14f);
-    c[ImGuiCol_ScrollbarGrabHovered] = Rgb(0xFFFFFF, 0.24f);
-    c[ImGuiCol_ScrollbarGrabActive] = Rgb(0xFFFFFF, 0.34f);
+    // Scroll bars: no track, a quiet blue-grey pill that turns azure under the pointer.
+    c[ImGuiCol_ScrollbarGrab] = Rgb(0x8FB4D6, 0.22f);
+    c[ImGuiCol_ScrollbarGrabHovered] = Rgb(0x4DB0FF, 0.55f);
+    c[ImGuiCol_ScrollbarGrabActive] = Rgb(0x4DB0FF, 0.90f);
     c[ImGuiCol_CheckMark] = kAccent;
     c[ImGuiCol_SliderGrab] = Rgb(0xA3AFBB, 0.75f);
     c[ImGuiCol_SliderGrabActive] = kAccent;

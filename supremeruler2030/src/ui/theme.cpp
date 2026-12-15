@@ -136,9 +136,10 @@ void BuildBaseStyle(ImGuiStyle& s) {
     c[ImGuiCol_MenuBarBg] = kSurface;
 
     c[ImGuiCol_ScrollbarBg] = none;
-    c[ImGuiCol_ScrollbarGrab] = Rgb(0x3A414C);
-    c[ImGuiCol_ScrollbarGrabHovered] = Rgb(0x4A525F);
-    c[ImGuiCol_ScrollbarGrabActive] = Rgb(0x586170);
+    // The same scroll bars as the Paradox app: a quiet blue-grey pill, azure under the pointer.
+    c[ImGuiCol_ScrollbarGrab] = Rgb(0x8FB4D6, 0.22f);
+    c[ImGuiCol_ScrollbarGrabHovered] = Rgb(0x4DB0FF, 0.55f);
+    c[ImGuiCol_ScrollbarGrabActive] = Rgb(0x4DB0FF, 0.90f);
 
     c[ImGuiCol_CheckMark] = kAccent;
     c[ImGuiCol_SliderGrab] = Rgb(0x8B94A1, 0.75f);   // raw sliders: slim neutral grab, value stays readable
@@ -204,14 +205,14 @@ void ApplyScaledStyle() {
     st.ItemInnerSpacing = ImVec2(px(8), px(4));
     st.TouchExtraPadding = ImVec2(0, 0);
     st.IndentSpacing = px(16);
-    st.ScrollbarSize = px(12);
+    st.ScrollbarSize = px(10);
     st.GrabMinSize = px(4);                        // raw ImGui sliders: a slim grab that does not hide the value
     st.ColumnsMinSpacing = px(8);
     st.WindowRounding = px(6);
     st.ChildRounding = px(6);
     st.FrameRounding = px(6);
     st.PopupRounding = px(6);
-    st.ScrollbarRounding = px(4);
+    st.ScrollbarRounding = px(5);
     st.GrabRounding = px(2);
     st.TabRounding = px(6);
     st.SeparatorTextPadding = ImVec2(px(16), px(4));

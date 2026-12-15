@@ -370,6 +370,7 @@ bool loadAppSettings(const std::filesystem::path& file, AppSettings& out, std::s
         else if (key == "auto_open_trainer") out.autoOpenTrainer = on;
         else if (key == "startup_animation") out.startupAnimation = on;
         else if (key == "background_animation") out.backgroundAnimation = on;
+        else if (key == "fit_to_window") out.fitToWindow = on;
         else if (key == "download_covers") out.downloadCovers = on;
         else if (key == "auto_update") out.autoUpdate = on;
         else if (key == "minimize_to_tray") out.minimizeToTray = on;
@@ -399,6 +400,7 @@ bool saveAppSettings(const std::filesystem::path& file, const AppSettings& s, st
     text += std::string("auto_open_trainer = ") + (s.autoOpenTrainer ? "1" : "0") + "\r\n";
     text += std::string("startup_animation = ") + (s.startupAnimation ? "1" : "0") + "\r\n";
     text += std::string("background_animation = ") + (s.backgroundAnimation ? "1" : "0") + "\r\n";
+    text += std::string("fit_to_window = ") + (s.fitToWindow ? "1" : "0") + "\r\n";
     text += std::string("download_covers = ") + (s.downloadCovers ? "1" : "0") + "\r\n";
     text += std::string("auto_update = ") + (s.autoUpdate ? "1" : "0") + "\r\n";
     text += std::string("minimize_to_tray = ") + (s.minimizeToTray ? "1" : "0") + "\r\n";
