@@ -29,6 +29,10 @@
     the Windows 260-character path limit, so the script then builds in
     %LOCALAPPDATA%\Paradox\platform-build-<id> instead and says so.
 
+.PARAMETER Version
+    The version to build the app and installer as, like 0.1.7 (default: the one in CMakeLists.txt).
+    The release workflow passes it.
+
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File .\build.ps1 -Tests
 .EXAMPLE
@@ -41,7 +45,9 @@ param(
     [switch]$Clean,
     [switch]$Tests,
     [switch]$Trainers,
-    [string]$BuildDir = ''
+    [string]$BuildDir = '',
+    [ValidatePattern('^(\d+\.\d+\.\d+)?$')]
+    [string]$Version = ''
 )
 
 Set-StrictMode -Version Latest
@@ -142,6 +148,8 @@ if (Test-Path $cache) {
 Write-Step "Configuring ($Generator, x64)"
 $configureArgs = @('-S', $Root, '-B', $BuildDir, '-G', $Generator, '-A', 'x64')
 if ($Tests) { $configureArgs += '-DPARADOX_BUILD_TESTS=ON' } else { $configureArgs += '-DPARADOX_BUILD_TESTS=OFF' }
+# A version given here is kept by the build folder until another one is given.
+if ($Version) { $configureArgs += "-DPARADOX_VERSION=$Version" }
 & $cmake @configureArgs
 if ($LASTEXITCODE -ne 0) {
     Stop-Build 'CMake configure failed (see the messages above).' `

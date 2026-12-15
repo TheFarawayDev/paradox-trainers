@@ -166,8 +166,10 @@ paradox-trainers/
     an older install in place. `Uninstall.exe` is the same program without the files; it removes
     exactly the files the installer listed in `install.manifest`, never a whole folder tree.
     `/S` runs either without a window. Its window is drawn with the app's kit.
-  - `.github/workflows/release.yml` builds, tests and publishes `Paradox-Setup.exe` with its
-    SHA-256 when a version tag is pushed; the website's download page shows the latest release.
+  - `.github/workflows/release.yml` builds, tests and publishes `Paradox-Setup.exe` (and the
+    Supreme Ruler 2030 trainer as a zip) on every push to `main` that changes the product; the
+    website's download page shows the latest release. The version's third number is the
+    workflow's run number.
 - Release artifacts:
   - `Paradox-Setup.exe`;
   - `catalog.json`;

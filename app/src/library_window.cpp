@@ -1675,8 +1675,8 @@ void LibraryWindow::drawInfoPage(const LibraryGame& g, float width)
                       th::TextMuted());
             ImGui::Dummy(ImVec2(0, w::Px(12)));
             const char* steps[] = {
-                "Get the trainer's own release (the supremeruler2030 folder of the Paradox project) and unpack it anywhere.",
-                "Run ParadoxLauncher.exe from that folder. It starts the game through Steam if needed and loads the trainer.",
+                "Download the Supreme Ruler 2030 trainer from the Paradox website's Downloads page and unpack it anywhere.",
+                "Run the launcher in that folder. It starts the game through Steam if needed and loads the trainer.",
                 "In the game, press Insert to show or hide the trainer menu.",
             };
             int n = 1;

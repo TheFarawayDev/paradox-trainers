@@ -30,7 +30,6 @@ W, H = 1080, 1350
 POSTERS = [
     {
         "name": "poster-hotkeys",
-        "offset": "+0x00",
         "title": "Hotkeys on every cheat",
         "text": "Press a key in the game, or use the switch on its row. Keys are yours to change.",
         "shot": "poster-trainer-2x.png",
@@ -38,23 +37,20 @@ POSTERS = [
     },
     {
         "name": "poster-presets",
-        "offset": "+0x08",
         "title": "Presets you save and apply",
         "text": "Name a set of switches once. One click turns it on and everything else off.",
         "shot": "poster-presets-2x.png",
         "zoom": 1.8, "x": 140, "y": 348,
     },
     {
-        "name": "poster-checks",
-        "offset": "+0x10",
-        "title": "Checked before it writes",
-        "text": "Paradox matches the trainer to your exact game version and finds every address first.",
-        "shot": "poster-checks-2x.png",
-        "zoom": 1.45, "x": 82, "y": 140,
+        "name": "poster-help",
+        "title": "Help that answers your questions",
+        "text": "Ask in your own words, or pick a topic. The answers know the trainer you have open.",
+        "shot": "poster-help-2x.png",
+        "zoom": 1.36, "x": 84, "y": 36,
     },
     {
         "name": "poster-library",
-        "offset": "+0x18",
         "title": "Only the games you own",
         "text": "The library lists the games installed on your PC that have a trainer. Nothing else.",
         "shot": "poster-library-2x.png",
@@ -75,8 +71,7 @@ html,body{margin:0;width:%(W)dpx;height:%(H)dpx;overflow:hidden;background:#0B0F
   background-size:36px 36px;-webkit-mask-image:radial-gradient(900px 700px at 100%% 0%%,#000,transparent 75%%)}
 .brand{position:absolute;left:60px;top:60px;display:flex;align-items:center;gap:16px;font-size:28px;font-weight:700}
 .mark{width:48px;height:48px;display:block;filter:drop-shadow(0 3px 8px rgba(0,0,0,.35))}
-.off{position:absolute;left:60px;top:176px;font:22px/28px "Cascadia Mono",Consolas,monospace;color:#4DB0FF}
-h1{position:absolute;left:60px;top:216px;width:960px;margin:0;font-size:68px;line-height:80px;font-weight:900}
+h1{position:absolute;left:60px;top:180px;width:960px;margin:0;font-size:68px;line-height:80px;font-weight:900}
 p{position:absolute;left:60px;top:%(ptop)dpx;width:820px;margin:0;font-size:30px;line-height:42px;color:#A3AFBB}
 .frame{position:absolute;left:60px;top:%(ft)dpx;width:958px;height:%(fh)dpx;border-radius:12px 12px 0 0;
   border:1px solid rgba(255,255,255,.12);border-bottom:0;overflow:hidden;background:#10161D;
@@ -88,7 +83,6 @@ p{position:absolute;left:60px;top:%(ptop)dpx;width:820px;margin:0;font-size:30px
 HTML = """<!doctype html><html><head><meta charset="utf-8"><style>%(css)s</style></head><body>
 <div class="bg"></div><div class="grid"></div>
 <div class="brand"><img class="mark" src="logo.svg" alt="">Paradox</div>
-<div class="off">%(offset)s</div>
 <h1>%(title)s</h1>
 <p>%(text)s</p>
 <div class="frame"><img src="%(src)s" alt=""></div>
@@ -147,7 +141,7 @@ def build(p, edge):
     shutil.copyfile(src, WORK / p["shot"])
     shutil.copyfile(ROOT / "tools" / "brand" / "logo.svg", WORK / "logo.svg")
     lines = 1 if len(p["title"]) <= 26 else 2
-    ptop = 216 + 80 * lines + 24
+    ptop = 180 + 80 * lines + 24
     ft = ptop + 2 * 42 + 56
     # The shot is 2 px per app px; the poster shows zoom px per app px.
     iw = round(shot_width(src) / 2 * p["zoom"])
@@ -155,7 +149,7 @@ def build(p, edge):
         "W": W, "H": H, "ptop": ptop, "ft": ft, "fh": H - ft + 2,
         "il": -round(p["x"] * p["zoom"]), "it": -round(p["y"] * p["zoom"]), "iw": iw,
     }
-    html = HTML % {"css": css, "offset": p["offset"], "title": p["title"], "text": p["text"], "src": p["shot"]}
+    html = HTML % {"css": css, "title": p["title"], "text": p["text"], "src": p["shot"]}
     page = WORK / (p["name"] + ".html")
     page.write_text(html, encoding="utf-8")
     render(edge, page, OUT / (p["name"] + ".png"), W, H)

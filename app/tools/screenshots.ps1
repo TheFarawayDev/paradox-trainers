@@ -260,6 +260,7 @@ try {
     Shot 'library-real-1280x800' (@('--size', '1280x800', '--delay', '0') + $RealArgs) $RealSettings
     Shot 'library-real-800x560' (@('--size', '800x560', '--delay', '0') + $RealArgs) $RealSettings
     Shot 'poster-library-2x' (@('--size', '800x1000', '--scale', '2', '--delay', '0') + $RealArgs) $RealSettings
+    Shot 'poster-help-2x' (@('--size', '800x1000', '--scale', '2', '--delay', '0', '--page', 'help') + $RealArgs) $RealSettings
     Shot 'library-none-1280x800' @('--size', '1280x800', '--delay', '0', '--catalog', "`"$(Join-Path $Root 'games\catalog.json')`"") $RealSettings
     Shot 'game-real-1280x800' (@('--size', '1280x800', '--delay', '0', '--page', 'game:supremeruler2030') + $RealArgs) $RealSettings
     Shot 'settings-real-1280x800' (@('--size', '1280x800', '--delay', '0', '--page', 'settings') + $RealArgs) $RealSettings
@@ -274,7 +275,6 @@ try {
     # The 800x560 layout at double size: tools\site\posters.py cuts the website's posters
     # (site\assets\img\poster-*.png) from these.
     Shot 'poster-trainer-2x' (@('--size', '800x1000', '--scale', '2') + $attachedArgs)
-    Shot 'poster-checks-2x' (@('--size', '800x1000', '--scale', '2', '--show', 'signatures') + $attachedArgs)
     Shot 'attached-capture-hotkey' (@('--size', '1280x800', '--capture', 'freeze_treasury') + $attachedArgs)
     Shot 'sigfail-1280x800' @('--size', '1280x800', '--pid', $tpid, (& $q $sigfail))
     Shot 'sigfail-800x560' @('--size', '800x560', '--pid', $tpid, (& $q $sigfail))

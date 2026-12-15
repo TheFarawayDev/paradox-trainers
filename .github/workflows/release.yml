@@ -1,40 +1,53 @@
-# Builds Paradox on Windows, runs every test, and publishes Paradox-Setup.exe as a release when a
-# version tag is pushed (v0.1.0 for version 0.1.0 in CMakeLists.txt). The website's download page
-# shows the latest release, so a pushed tag is what puts a new installer up for download.
+# Builds Paradox on Windows, runs every test and publishes the installer, on every push to main
+# that changes the app, its engine, the installer, a trainer or this file. The website's download
+# page shows the latest release, so a push is what puts a new build up for download.
 #
-# Run by hand (Actions > Release > Run workflow) it builds and tests the same way and keeps the
-# installer as a build artifact, without publishing anything.
+# The version is the first two numbers of PARADOX_VERSION in CMakeLists.txt and this workflow's
+# run number: 0.1.0 there and run 7 give Paradox 0.1.7, tagged v0.1.7.
+#
+# Run by hand from another branch (Actions > Release > Run workflow) it builds and tests the same
+# way and keeps the files as a build artifact, without publishing anything.
 name: Release
 
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'engine/**'
+      - 'installer/**'
+      - 'games/**'
+      - 'supremeruler2030/**'
+      - 'CMakeLists.txt'
+      - 'build.ps1'
+      - '.github/workflows/release.yml'
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release
   cancel-in-progress: false
 
 jobs:
   release:
     runs-on: windows-2022
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Check out
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - name: Check the tag against the version
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Work out the version
         shell: pwsh
         run: |
-          $m = Select-String -Path CMakeLists.txt -Pattern 'project\(ParadoxPlatform VERSION ([0-9.]+)'
-          $version = $m.Matches[0].Groups[1].Value
-          if ("v$version" -ne $env:GITHUB_REF_NAME) {
-            throw "Tag $env:GITHUB_REF_NAME does not match version $version in CMakeLists.txt"
-          }
+          $m = Select-String -Path CMakeLists.txt -Pattern 'set\(PARADOX_VERSION "(\d+)\.(\d+)\.\d+"'
+          if (-not $m) { throw 'PARADOX_VERSION was not found in CMakeLists.txt' }
+          $version = "$($m.Matches[0].Groups[1].Value).$($m.Matches[0].Groups[2].Value).$env:GITHUB_RUN_NUMBER"
+          "PARADOX_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "Paradox $version"
 
       # The tests build their own small target program with cl, so the build runs inside the
       # Visual Studio command prompt environment.
@@ -43,39 +56,77 @@ jobs:
         run: |
           for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do set "VSROOT=%%i"
           call "%VSROOT%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
-          powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1 -Config Release -Tests || exit /b 1
+          powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1 -Config Release -Tests -Version %PARADOX_VERSION% > build.log 2>&1
+          set RC=%ERRORLEVEL%
+          type build.log
+          exit /b %RC%
 
-      - name: Checksum and notes
+      # The Supreme Ruler 2030 trainer still has its own launcher, so it goes out as its own zip
+      # beside the installer. A release is still made when this part fails.
+      - name: Build the Supreme Ruler 2030 trainer
+        continue-on-error: true
         shell: pwsh
         run: |
-          $file = 'build/bin/Release/Paradox-Setup.exe'
-          if (-not (Test-Path $file)) { throw "$file was not built" }
-          $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
-          $m = Select-String -Path CMakeLists.txt -Pattern 'project\(ParadoxPlatform VERSION ([0-9.]+)'
-          $version = $m.Matches[0].Groups[1].Value
-          @(
-            "Paradox $version for Windows 10 and 11, 64-bit.",
+          & .\supremeruler2030\build.ps1 -Config Release -BuildDir "$env:RUNNER_TEMP\sr2030" *> sr2030.log
+          $rc = $LASTEXITCODE
+          Get-Content sr2030.log | Select-Object -Last 40
+          if ($rc -ne 0) { throw 'The Supreme Ruler 2030 trainer did not build' }
+          $out = "$env:RUNNER_TEMP\sr2030\bin\Release"
+          $files = 'ParadoxLauncher.exe', 'Paradox.dll', 'sigs.ini' | ForEach-Object { Join-Path $out $_ }
+          Compress-Archive -Path $files -DestinationPath SupremeRuler2030-Trainer.zip -Force
+
+      - name: Notes
+        shell: pwsh
+        run: |
+          $setup = 'build/bin/Release/Paradox-Setup.exe'
+          if (-not (Test-Path $setup)) { throw "$setup was not built" }
+          $files = @($setup)
+          if (Test-Path SupremeRuler2030-Trainer.zip) { $files += 'SupremeRuler2030-Trainer.zip' }
+          $last = git describe --tags --abbrev=0 --match 'v*' 2>$null
+          $range = if ($LASTEXITCODE -eq 0 -and $last) { "$last..HEAD" } else { 'HEAD' }
+          $changes = @(git log $range --no-merges --max-count=20 --pretty=format:'- %s' -- app engine installer games supremeruler2030)
+          $notes = @(
+            "Paradox $env:PARADOX_VERSION for Windows 10 and 11.",
             '',
-            'Run Paradox-Setup.exe and choose Install. It installs for your Windows account and needs no administrator rights. A newer installer replaces an older version and keeps your settings.',
-            '',
-            'SHA-256:',
-            '',
-            "    $hash  Paradox-Setup.exe"
-          ) | Set-Content notes.md -Encoding utf8
+            'Run Paradox-Setup.exe and choose Install. A newer installer replaces an older version and keeps your settings.',
+            ''
+          )
+          if ($changes.Count) { $notes += 'What changed:'; $notes += ''; $notes += $changes; $notes += '' }
+          $notes += 'SHA-256:'; $notes += ''
+          foreach ($f in $files) { $notes += "    $((Get-FileHash $f -Algorithm SHA256).Hash.ToLower())  $(Split-Path $f -Leaf)" }
+          $notes | Set-Content notes.md -Encoding utf8
+          ($files -join "`n") | Set-Content release-files.txt -Encoding utf8
           Get-Content notes.md
 
-      - name: Keep the installer
+      - name: Keep the files
         uses: actions/upload-artifact@v4
         with:
-          name: Paradox-Setup
-          path: build/bin/Release/Paradox-Setup.exe
+          name: Paradox-${{ env.PARADOX_VERSION }}
+          path: |
+            build/bin/Release/Paradox-Setup.exe
+            SupremeRuler2030-Trainer.zip
           if-no-files-found: error
 
       - name: Publish the release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: github.ref == 'refs/heads/main'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $version = $env:GITHUB_REF_NAME.TrimStart('v')
-          gh release create $env:GITHUB_REF_NAME build/bin/Release/Paradox-Setup.exe --title "Paradox $version" --notes-file notes.md --verify-tag
+          $files = Get-Content release-files.txt
+          gh release create "v$env:PARADOX_VERSION" @files --title "Paradox $env:PARADOX_VERSION" --notes-file notes.md --target $env:GITHUB_SHA
+          if ($LASTEXITCODE -ne 0) { throw 'The release was not published' }
+
+      # The log of a failed run needs a sign-in to read; these notes on the run do not.
+      - name: Say what failed
+        if: failure()
+        shell: pwsh
+        run: |
+          if (Test-Path build.log) {
+            $lines = @(Select-String -Path build.log -Pattern 'error |FAIL|\*\*\*Failed|  x |not found|cannot' | Select-Object -First 30 | ForEach-Object { $_.Line.Trim() })
+            if (-not $lines.Count) { $lines = @(Get-Content build.log -Tail 30) }
+            $text = ($lines -join "`n").Replace('%', '%25').Replace("`r", '').Replace("`n", '%0A')
+            Write-Host "::error title=Build and test::$text"
+          } else {
+            Write-Host '::error title=Release::The run failed before the build started'
+          }

@@ -6,7 +6,10 @@
 # supremeruler2030/ is a separate CMake project with its own build.ps1 until milestone M5 moves it
 # to games/supremeruler2030; this file does not build it.
 cmake_minimum_required(VERSION 3.20)
-project(ParadoxPlatform VERSION 0.1.0 LANGUAGES C CXX)
+# The version of the app and its installer. The release workflow builds with the same first two
+# numbers and its run number as the third (.\build.ps1 -Version 0.1.7).
+set(PARADOX_VERSION "0.1.0" CACHE STRING "Version of the Paradox app and installer")
+project(ParadoxPlatform VERSION ${PARADOX_VERSION} LANGUAGES C CXX)
 
 if(NOT MSVC)
     message(FATAL_ERROR "Paradox builds with MSVC only (Visual Studio 2022 / Build Tools).")

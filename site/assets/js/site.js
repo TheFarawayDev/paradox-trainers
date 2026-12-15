@@ -250,6 +250,11 @@
     return releases[0] || null;
   }
   var SKIP_ASSET = /\.(sha256|sha256sum|sig|minisig|asc|txt)$|^(manifest|catalog)\.json$|checksums?/i;
+  var EXTRA_ASSET = /^SupremeRuler2030.*\.zip$/i;
+  function extraLabel(name) {
+    if (/^SupremeRuler2030/i.test(name)) return 'Supreme Ruler 2030 trainer';
+    return name;
+  }
   function mainAsset(release) {
     var list = release.assets.filter(function (a) { return a.url && !SKIP_ASSET.test(a.name); });
     var tests = [/setup.*\.exe$/i, /paradox.*\.zip$/i, /\.zip$/i, /\.exe$/i, /\.msi$/i];
@@ -257,25 +262,6 @@
       for (var i = 0; i < list.length; i++) if (tests[t].test(list[i].name)) return list[i];
     }
     return list[0] || null;
-  }
-  /* SHA-256 values: the asset's own digest from the API when GitHub provides it, otherwise a line
-     in the release notes that holds the file name and a 64-digit hex value (sha256sum format,
-     tables, or "name: hash"). A hash alone on the line after the name also counts. */
-  function hashFor(release, asset) {
-    if (asset.digest && /^sha256:[0-9a-f]{64}$/i.test(asset.digest)) return { value: asset.digest.slice(7).toLowerCase(), source: 'the release' };
-    var lines = release.body.split(/\r?\n/);
-    var re = /\b[0-9a-fA-F]{64}\b/;
-    for (var i = 0; i < lines.length; i++) {
-      var m = re.exec(lines[i]);
-      if (!m) continue;
-      if (lines[i].indexOf(asset.name) !== -1) return { value: m[0].toLowerCase(), source: 'release notes' };
-      for (var j = i - 1; j >= 0 && j >= i - 2; j--) {
-        if (!lines[j].trim()) continue;
-        if (lines[j].indexOf(asset.name) !== -1 && !re.test(lines[j])) return { value: m[0].toLowerCase(), source: 'release notes' };
-        break;
-      }
-    }
-    return null;
   }
   function errorText(err) {
     if (err && err.kind === 'ratelimit') {
@@ -293,11 +279,11 @@
       var latest = pickLatest(res.data);
       clear(el);
       if (!latest) {
-        append(el, [h('span', { class: 'dot warn', 'aria-hidden': 'true' }), h('span', null, 'First release coming soon, for Windows 10 and 11, 64-bit')]);
+        append(el, [h('span', { class: 'dot warn', 'aria-hidden': 'true' }), h('span', null, 'First release coming soon, for Windows 10 and 11')]);
         return;
       }
       append(el, [h('span', { class: 'dot good', 'aria-hidden': 'true' }),
-        h('span', null, (latest.name || latest.tag) + (latest.pre ? ' (pre-release)' : '') + ', released ' + fmtDate(latest.date) + ', for Windows 10 and 11, 64-bit')]);
+        h('span', null, (latest.name || latest.tag) + (latest.pre ? ' (pre-release)' : '') + ', released ' + fmtDate(latest.date) + ', for Windows 10 and 11')]);
     }).catch(function () { /* keep the static text */ });
   }
 
@@ -313,7 +299,7 @@
   function renderNoRelease(panel) {
     clear(panel);
     append(panel, stateBlock('clock', 'First release coming soon', [
-      'Paradox has no published release yet. The first build will appear here as soon as it is out, with its size, date and SHA-256 checksum.'
+      'Paradox has no published release yet. The first one will appear here as soon as it is out.'
     ], [
       h('a', { class: 'btn', href: 'games.html' }, 'See supported games')
     ]));
@@ -342,38 +328,23 @@
       latest.pre ? h('span', { class: 'badge warn' }, 'Pre-release') : h('span', { class: 'badge good' }, 'Latest'),
       latest.tag && latest.name !== latest.tag ? h('span', { class: 'badge' }, latest.tag) : null);
     append(panel, head);
-    append(panel, h('p', { class: 'panel-sub' }, 'Released ' + fmtDate(latest.date) + '. Windows 10 and 11, 64-bit.'));
+    append(panel, h('p', { class: 'panel-sub' }, 'Released ' + fmtDate(latest.date) + '. For Windows 10 and 11' + (main && main.size ? ', ' + fmtSize(main.size) : '') + '.'));
     var buttons = [];
-    if (main) buttons.push(h('a', { class: 'btn primary lg', href: main.url }, icon('download'), 'Download ' + main.name));
+    if (main) buttons.push(h('a', { class: 'btn primary lg', href: main.url }, icon('download'), 'Download Paradox'));
     append(panel, h('div', { class: 'btn-row' }, buttons));
-    if (main && /setup.*\.exe$/i.test(main.name)) {
-      append(panel, h('p', { class: 'panel-sub' }, 'This is the installer. Run it and choose Install; it needs no administrator rights.'));
+    if (main) append(panel, h('p', { class: 'panel-sub' }, 'This is the installer. Run it and choose Install.'));
+    /* Trainers that still come with their own launcher are separate downloads in the release. */
+    var extras = latest.assets.filter(function (a) { return a.url && a !== main && EXTRA_ASSET.test(a.name); });
+    if (extras.length) {
+      append(panel, h('div', { class: 'release-notes' },
+        h('h3', { text: 'Trainers with their own launcher' }),
+        h('p', { class: 'panel-sub' }, 'Unpack the download anywhere and run its launcher.'),
+        h('div', { class: 'btn-row' }, extras.map(function (a) {
+          return h('a', { class: 'btn', href: a.url }, icon('download'), extraLabel(a.name) + (a.size ? ', ' + fmtSize(a.size) : ''));
+        }))));
     }
 
-    if (latest.assets.length) {
-      var rows = latest.assets.map(function (a) {
-        var hash = hashFor(latest, a);
-        return h('tr', null,
-          h('td', null,
-            h('div', { class: 'file', text: a.name }),
-            hash ? h('code', { class: 'hash', title: 'SHA-256 from ' + hash.source }, hash.value)
-                 : h('span', { class: 'hash none' }, 'No SHA-256 listed')),
-          h('td', { class: 'num' }, h('span', { class: 'size-chip', text: fmtSize(a.size) })),
-          h('td', { class: 'num', text: fmtDate(a.date) }),
-          h('td', { class: 'act' }, h('a', { class: 'btn sm', href: a.url, 'aria-label': 'Download ' + a.name }, 'Download')));
-      });
-      append(panel, h('div', { class: 'table-wrap' },
-        h('table', { class: 'assets' },
-          h('caption', { class: 'visually-hidden', text: 'Files in ' + (latest.name || latest.tag) }),
-          h('thead', null, h('tr', null,
-            h('th', { scope: 'col', text: 'File and SHA-256' }),
-            h('th', { scope: 'col', class: 'num', text: 'Size' }),
-            h('th', { scope: 'col', class: 'num', text: 'Date' }),
-            h('th', { scope: 'col', class: 'act' }, h('span', { class: 'visually-hidden', text: 'Download' })))),
-          h('tbody', null, rows))));
-    } else {
-      append(panel, h('p', { class: 'panel-sub' }, 'This release has no files attached yet.'));
-    }
+    if (!main) append(panel, h('p', { class: 'panel-sub' }, 'This release has no download attached yet.'));
 
     var older = releases.filter(function (r) { return r !== latest; }).slice(0, 5);
     if (older.length) {
@@ -382,7 +353,7 @@
         h('ul', { class: 'older' }, older.map(function (r) {
           var file = mainAsset(r);
           return h('li', null, file ? h('a', { href: file.url, text: r.name || r.tag }) : h('span', { text: r.name || r.tag }),
-            h('span', { class: 'muted small', text: fmtDate(r.date) + (r.pre ? ', pre-release' : '') + (file ? ', ' + file.name : '') }));
+            h('span', { class: 'muted small', text: fmtDate(r.date) + (r.pre ? ', pre-release' : '') }));
         }))));
     }
     if (res.from === 'stale') {
@@ -670,15 +641,15 @@
   function howTo(g) {
     if (g.status === 'legacy' && g.id === 'supremeruler2030') {
       return [
-        ['Get the trainer', 'Download Paradox from the Downloads page and check its SHA-256 checksum.'],
-        ['Run the launcher', 'Start ParadoxLauncher.exe. If the game is not running, it starts it through Steam and waits for the main menu.'],
+        ['Get the trainer', 'Download the Supreme Ruler 2030 trainer from the Downloads page and unpack it anywhere.'],
+        ['Run the launcher', 'Start the launcher in that folder. If the game is not running, it starts it through Steam and waits for the main menu.'],
         ['Open the menu', 'Load a scenario and press Insert in the game to show or hide the Paradox window.'],
         ['Playing together', 'Every player loads Paradox 1.1.0 with the launcher before starting or joining. Open Multiplayer sync and check that every player shows as Ready.']
       ];
     }
     if (g.status === 'legacy') {
       return [
-        ['Get the trainer', 'Download it from the Downloads page and check its SHA-256 checksum.'],
+        ['Get the trainer', 'Download it from the Downloads page.'],
         ['Run its launcher', 'This trainer still ships as its own launcher. Start it, then start the game.']
       ];
     }
@@ -686,7 +657,7 @@
       return [['Not released yet', 'This trainer is being built. It will appear in the Paradox library when it is ready.']];
     }
     return [
-      ['Get Paradox', 'Download Paradox from the Downloads page and check its SHA-256 checksum.'],
+      ['Get Paradox', 'Download Paradox from the Downloads page and install it.'],
       ['Start your game', 'Launch ' + g.name + ' the way you always do' + (storesList(g.stores).length ? ', from ' + storesList(g.stores).join(' or ') : '') + '.'],
       ['Pick your cheats', 'Paradox finds the game, checks your game version and shows the menu. Bind cheats to hotkeys, and turn a cheat off to put the game back.']
     ];
@@ -730,8 +701,7 @@
       g.updated ? [h('dt', { text: 'Updated' }), h('dd', { text: fmtDate(g.updated) })] : null,
       g.author ? [h('dt', { text: 'Author' }), h('dd', { text: g.author })] : null,
       h('dt', { text: 'Cheats' }), h('dd', { text: cheatsText(g) }),
-      h('dt', { text: 'Stores' }), h('dd', { text: stores.join(', ') || 'Not listed' }),
-      g.process ? [h('dt', { text: 'Game process' }), h('dd', null, h('code', { text: g.process }))] : null);
+      h('dt', { text: 'Stores' }), h('dd', { text: stores.join(', ') || 'Not listed' }));
     var idx = all.indexOf(g);
     var prev = all[(idx - 1 + all.length) % all.length], next = all[(idx + 1) % all.length];
     return h('article', { class: 'detail', 'aria-labelledby': 'detail-title' },
@@ -768,7 +738,7 @@
   }
   /* Turns "Insert" and file names in a how-to step into keycaps and code. */
   function withKeys(text) {
-    var out = [], re = /\b(Insert|ParadoxLauncher\.exe)\b/g, last = 0, m;
+    var out = [], re = /\b(Insert)\b/g, last = 0, m;
     while ((m = re.exec(text))) {
       if (m.index > last) out.push(text.slice(last, m.index));
       out.push(m[1] === 'Insert' ? h('kbd', { text: 'Insert' }) : h('code', { text: m[1] }));

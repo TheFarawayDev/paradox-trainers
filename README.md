@@ -41,7 +41,7 @@ plainly when there are none. Screenshots:
 
 - **Supreme Ruler 2030:** needs Visual Studio 2022 Build Tools (C++ desktop workload) and CMake. Run `build.ps1 -Config Release` in `supremeruler2030/`. See its README for details.
 - **Paradox platform (engine, app and installer):** needs the same Build Tools. Run `.\build.ps1` at the repository root; `.\build.ps1 -Tests` also builds and runs the tests. The build leaves `Paradox.exe` and the installer `Paradox-Setup.exe` in `build\bin\Release`.
-- **Releases:** pushing a version tag (`v0.1.0` for version 0.1.0 in `CMakeLists.txt`) runs `.github/workflows/release.yml`, which builds, tests and publishes `Paradox-Setup.exe` with its SHA-256.
+- **Releases:** every push to `main` that changes the app, the engine, the installer or a trainer runs `.github/workflows/release.yml`. It builds, runs every test and publishes `Paradox-Setup.exe` (and the Supreme Ruler 2030 trainer as a zip) as a new release, which the website's download page then offers. The version is the first two numbers of `PARADOX_VERSION` in `CMakeLists.txt` and the workflow's run number.
 - **Paradox RE:** needs Python 3.12+. Run `pip install -r requirements.txt` in `tools/paradox-re/`. Its optional native accelerator builds with `native/build.bat`; without it, the tool falls back to pure Python.
 
 ## Layout
