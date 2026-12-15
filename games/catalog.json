@@ -3,6 +3,51 @@
   "updated": "2026-12-15",
   "games": [
     {
+      "id": "cyberpunk2077",
+      "name": "Cyberpunk 2077",
+      "process": "Cyberpunk2077.exe",
+      "stores": {
+        "steam": 1091500,
+        "epic": null,
+        "gog": null
+      },
+      "trainer": {
+        "version": "0.1.0",
+        "updated": "2026-12-15",
+        "author": "thefarawaydev",
+        "cheats": 21,
+        "categories": 3,
+        "multiplayer": "blocked"
+      },
+      "path": "games/cyberpunk2077/trainer.json",
+      "status": "ready",
+      "hidden": false,
+      "summary": "Edit and freeze your eddies, set components and ammo, and stop your health, stamina, RAM and cyberware charge from running out.",
+      "cheat_names": [
+        "Health does not drop",
+        "Infinite stamina",
+        "Infinite RAM",
+        "Cyberware does not run out",
+        "Eddies",
+        "Add 10,000 eddies",
+        "Freeze eddies",
+        "Item components, common",
+        "Item components, uncommon",
+        "Item components, rare",
+        "Item components, epic",
+        "Item components, legendary",
+        "Quickhack components, uncommon",
+        "Quickhack components, rare",
+        "Quickhack components, epic",
+        "Quickhack components, legendary",
+        "Handgun ammo",
+        "Rifle ammo",
+        "Shotgun ammo",
+        "Sniper rifle ammo",
+        "Infinite grenades and healing"
+      ]
+    },
+    {
       "id": "dirttown",
       "name": "Dirt Town",
       "process": "dirttown.exe",

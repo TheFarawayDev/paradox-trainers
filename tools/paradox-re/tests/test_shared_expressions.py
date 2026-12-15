@@ -62,6 +62,12 @@ class SharedEnv:
             raise AddressError("module %s is not loaded" % name)
         return self.mods[name.lower()]
 
+    def read_raw(self, addr: int, n: int):
+        try:
+            return self.read(addr, n)
+        except AddressError:
+            return None
+
     def read_ptr(self, addr: int) -> int:
         return struct.unpack("<Q", self.read(addr, 8))[0]
 

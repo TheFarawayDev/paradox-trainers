@@ -139,6 +139,30 @@ A value is a typed memory location. The keys of `values` are the value names: le
   then a sentence for the player ("Waiting for the game to use this value; open a save and play
   for a moment"), and the value comes back by itself.
 
+### Lists and tables
+
+Two lookups reach an object whose place changes from session to session, for example one item in an
+inventory. Both are parts of an address expression and can be nested in one:
+
+```json
+"money": { "type": "i32",
+  "address": "find([[map(transaction_system + 0x50, 1)] + 0xF0], 16, 0x40, 0xFFFFFFFFFF, 0x0BF5E188EC) + 0x78" }
+```
+
+- `find(list, stride, offset, mask, key)` is the first object of a list whose u64 at `+offset`, and-ed
+  with `mask`, equals `key`. `list` is the address of `{u64 data, u32 capacity, u32 size}`; each
+  element takes `stride` bytes (8 to 256, a multiple of 8) and starts with a pointer to its object.
+  Elements that are empty or cannot be read are passed over. At most 65536 elements.
+- `map(table, key)` is the address of the value stored under `key` in a chained hash table. `table`
+  is the address of `{u64 index, u32 size, u32 capacity, u64 nodes, u32, u32 stride}`;
+  `index[(key & 0xFFFFFFFF) % capacity]` (u32) is the first node of the chain, `0xFFFFFFFF` ends it,
+  and a node is `{u32 next, u32 hash, u64 key, value}`.
+- Both check the structure (sizes, alignment, a chain that loops) on every use and give an error
+  instead of an address when it is not what they expect. When the structure is fine and the key is
+  simply not in it, the value waits and the player reads "Not in the game right now. Load a save, or
+  get one of these first."
+- `find` and `map` are functions only in front of `(`; a signature may still have such a name.
+
 ## categories
 
 Every trainer uses the same set of categories, so that all menus read alike. There are six, with

@@ -10,6 +10,9 @@
 //   [expr]       reads an 8-byte pointer at expr
 //   ${value}     the current integer value of another value (integer or bool type)
 //   + - * ( )    usual precedence, unary minus; all arithmetic on uint64 with wraparound
+//   find(list, stride, offset, mask, key)   the object of a list whose u64 at +offset, masked, is key
+//   map(table, key)                         the address of the entry of 'key' in a hash table
+//                (CHEAT_FILE.md, "Lists and tables": the memory layouts both expect)
 //
 //   Expr e = Expr::parse("[[g_game] + game_off_world] + ${player_index} * country_size");  // throws ExprError
 //   uint64_t addr = e.evaluate(env);                                                       // throws ExprError
@@ -50,15 +53,18 @@ struct ExprEnv {
     virtual uint64_t module(const std::string& name) = 0;   // module base (name compared case-insensitively)
     virtual uint64_t value(const std::string& name) = 0;    // ${name}: current integer value
     virtual uint64_t readPtr(uint64_t address) = 0;         // [expr]: 8-byte read
+    // find() and map(): plain bytes; false when they cannot be read.
+    virtual bool readBytes(uint64_t address, void* out, size_t n) { (void)address; (void)out; (void)n; return false; }
 };
 
 class Expr {
 public:
     struct Node {
-        enum class Kind : uint8_t { Num, Sig, Module, Ref, Deref, Neg, Add, Sub, Mul } kind = Kind::Num;
+        enum class Kind : uint8_t { Num, Sig, Module, Ref, Deref, Neg, Add, Sub, Mul, Find, Map } kind = Kind::Num;
         uint64_t num = 0;
         std::string name;
         std::shared_ptr<const Node> a, b;
+        std::vector<std::shared_ptr<const Node>> args;   // Find, Map
     };
 
     Expr() = default;
@@ -101,6 +107,7 @@ public:
     uint64_t module(const std::string& name) override;
     uint64_t value(const std::string& name) override;
     uint64_t readPtr(uint64_t address) override;
+    bool readBytes(uint64_t address, void* out, size_t n) override { return read_(address, out, n); }
 
 private:
     const std::map<std::string, Def>* defs_;

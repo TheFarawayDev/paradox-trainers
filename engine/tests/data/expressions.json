@@ -15,110 +15,581 @@
       "Game-Win64-Shipping.exe": "0x7FF600000000"
     },
     "memory": [
-      {"address": "0x1000", "u64": "0x2000"},
-      {"address": "0x2008", "u64": "0x3000"},
-      {"address": "0x3000", "bytes": "02 00 00 00"},
-      {"address": "0x3010", "bytes": "FF"},
-      {"address": "0x3018", "u64": "0xFFFFFFFFFFFFFFFF"},
-      {"address": "0x3020", "bytes": "01"},
-      {"address": "0x3024", "bytes": "00 00 80 3F"},
-      {"address": "0x3028", "bytes": "FE FF"}
+      {
+        "address": "0x1000",
+        "u64": "0x2000"
+      },
+      {
+        "address": "0x2008",
+        "u64": "0x3000"
+      },
+      {
+        "address": "0x3000",
+        "bytes": "02 00 00 00"
+      },
+      {
+        "address": "0x3010",
+        "bytes": "FF"
+      },
+      {
+        "address": "0x3018",
+        "u64": "0xFFFFFFFFFFFFFFFF"
+      },
+      {
+        "address": "0x3020",
+        "bytes": "01"
+      },
+      {
+        "address": "0x3024",
+        "bytes": "00 00 80 3F"
+      },
+      {
+        "address": "0x3028",
+        "bytes": "FE FF"
+      },
+      {
+        "address": "0x9000",
+        "bytes": "00 A0 00 00 00 00 00 00 04 00 00 00 03 00 00 00"
+      },
+      {
+        "address": "0xA000",
+        "bytes": "00 B0 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 B1 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+      },
+      {
+        "address": "0xB040",
+        "bytes": "EC 88 E1 F5 0B 33 22 11"
+      },
+      {
+        "address": "0xB140",
+        "bytes": "CB B1 C5 5A 15 00 00 FF"
+      },
+      {
+        "address": "0x9020",
+        "bytes": "00 A0 00 00 00 00 00 00 02 00 00 00 03 00 00 00"
+      },
+      {
+        "address": "0x9040",
+        "bytes": "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+      },
+      {
+        "address": "0x9100",
+        "bytes": "00 C0 00 00 00 00 00 00 02 00 00 00 04 00 00 00 00 D0 00 00 00 00 00 00 00 00 00 00 20 00 00 00"
+      },
+      {
+        "address": "0xC000",
+        "bytes": "FF FF FF FF 01 00 00 00 FF FF FF FF FF FF FF FF"
+      },
+      {
+        "address": "0xD000",
+        "bytes": "FF FF FF FF 01 00 00 00 01 00 00 00 00 00 00 00 00 B1 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+      },
+      {
+        "address": "0xD020",
+        "bytes": "00 00 00 00 05 00 00 00 05 00 00 00 00 00 00 00 00 B0 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+      },
+      {
+        "address": "0x9140",
+        "bytes": "00 C1 00 00 00 00 00 00 01 00 00 00 01 00 00 00 00 D1 00 00 00 00 00 00 00 00 00 00 20 00 00 00"
+      },
+      {
+        "address": "0xC100",
+        "bytes": "00 00 00 00"
+      },
+      {
+        "address": "0xD100",
+        "bytes": "00 00 00 00 07 00 00 00 07 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+      },
+      {
+        "address": "0x9180",
+        "bytes": "00 C0 00 00 00 00 00 00 02 00 00 00 00 00 00 00 00 D0 00 00 00 00 00 00 00 00 00 00 20 00 00 00"
+      }
     ],
     "values": {
-      "idx": {"type": "i32", "address": "0x3000"},
-      "neg8": {"type": "i8", "address": "0x3010"},
-      "big": {"type": "u64", "address": "0x3018"},
-      "flag": {"type": "bool", "address": "0x3020"},
-      "fl": {"type": "f32", "address": "0x3024"},
-      "u16v": {"type": "u16", "address": "0x3028"},
-      "i16v": {"type": "i16", "address": "0x3028"},
-      "ptr_idx": {"type": "i32", "address": "[g] + 0x1000"},
-      "via_ref": {"type": "i32", "address": "0x3000 + ${flag} * 0"},
-      "cyc_a": {"type": "i32", "address": "${cyc_b}"},
-      "cyc_b": {"type": "i32", "address": "${cyc_a}"},
-      "self": {"type": "i32", "address": "${self} + 1"},
-      "bad_ptr": {"type": "i32", "address": "[0x9999]"},
-      "bad_syntax": {"type": "i32", "address": "[g"}
+      "idx": {
+        "type": "i32",
+        "address": "0x3000"
+      },
+      "neg8": {
+        "type": "i8",
+        "address": "0x3010"
+      },
+      "big": {
+        "type": "u64",
+        "address": "0x3018"
+      },
+      "flag": {
+        "type": "bool",
+        "address": "0x3020"
+      },
+      "fl": {
+        "type": "f32",
+        "address": "0x3024"
+      },
+      "u16v": {
+        "type": "u16",
+        "address": "0x3028"
+      },
+      "i16v": {
+        "type": "i16",
+        "address": "0x3028"
+      },
+      "ptr_idx": {
+        "type": "i32",
+        "address": "[g] + 0x1000"
+      },
+      "via_ref": {
+        "type": "i32",
+        "address": "0x3000 + ${flag} * 0"
+      },
+      "cyc_a": {
+        "type": "i32",
+        "address": "${cyc_b}"
+      },
+      "cyc_b": {
+        "type": "i32",
+        "address": "${cyc_a}"
+      },
+      "self": {
+        "type": "i32",
+        "address": "${self} + 1"
+      },
+      "bad_ptr": {
+        "type": "i32",
+        "address": "[0x9999]"
+      },
+      "bad_syntax": {
+        "type": "i32",
+        "address": "[g"
+      }
     }
   },
   "cases": [
-    {"expr": "16", "result": "0x10"},
-    {"expr": "0x10", "result": "0x10"},
-    {"expr": "0X1f", "result": "0x1F"},
-    {"expr": "2 + 3 * 4", "result": "14"},
-    {"expr": "(2 + 3) * 4", "result": "20"},
-    {"expr": "10 - 2 - 3", "result": "5"},
-    {"expr": "1-2+3", "result": "2"},
-    {"expr": "3*4*5", "result": "60"},
-    {"expr": "((((1))))", "result": "1"},
-    {"expr": "-0x10 + 0x20", "result": "0x10"},
-    {"expr": "-1", "result": "0xFFFFFFFFFFFFFFFF"},
-    {"expr": "--5", "result": "5"},
-    {"expr": "2 * -3", "result": "-6"},
-    {"expr": "-2 * 3", "result": "-6"},
-    {"expr": "0 - 1", "result": "0xFFFFFFFFFFFFFFFF"},
-    {"expr": "0xFFFFFFFFFFFFFFFF + 2", "result": "1"},
-    {"expr": "0x10000000000000000", "result": "0"},
-    {"expr": "18446744073709551617", "result": "1"},
-    {"expr": "0x8000000000000000 * 2", "result": "0"},
-    {"expr": "[g]", "result": "0x2000"},
-    {"expr": "[[g] + 8]", "result": "0x3000"},
-    {"expr": "[ g ] + ( 1 )", "result": "0x2001"},
-    {"expr": "\tg\n+\u000b1", "result": "0x1001"},
-    {"expr": "[[g] + off] + ${idx} * size + 0x18", "result": "0x3088"},
-    {"expr": "${idx}*${idx}", "result": "4"},
-    {"expr": "${neg8}", "result": "-1"},
-    {"expr": "${big} + 1", "result": "0"},
-    {"expr": "${flag}", "result": "1"},
-    {"expr": "${u16v}", "result": "0xFFFE"},
-    {"expr": "${i16v}", "result": "-2"},
-    {"expr": "${ptr_idx}", "result": "2"},
-    {"expr": "${via_ref} + 1", "result": "3"},
-    {"expr": "0x100 + neg", "result": "0xF8"},
-    {"expr": "g_game", "result": "0x5000"},
-    {"expr": "game.exe+0x10", "result": "0x140000010"},
-    {"expr": "GAME.EXE", "result": "0x140000000"},
-    {"expr": "a-b.dll-0x10", "result": "0x7FEFFFFFFFF0"},
-    {"expr": "'My Game.exe' + 4", "result": "0x150000004"},
-    {"expr": "'my game.EXE'", "result": "0x150000000"},
-    {"expr": "Game-Win64-Shipping.exe + 0x100", "result": "0x7FF600000100"},
-    {"expr": "[game.exe - 0x13FFFF000]", "result": "0x2000"},
-
-    {"expr": "", "error": "parse", "message": "empty address expression"},
-    {"expr": "   ", "error": "parse", "message": "empty address expression"},
-    {"expr": "[g", "error": "parse", "message": "expected ']' at the end"},
-    {"expr": "[1 2]", "error": "parse", "message": "expected ']' at position 4"},
-    {"expr": "(1 + 2", "error": "parse", "message": "expected ')' at the end"},
-    {"expr": "g]", "error": "parse", "message": "unexpected ']' at position 2"},
-    {"expr": "g +", "error": "parse", "message": "incomplete expression: a number, name or [ ... ] is missing at the end"},
-    {"expr": "* 2", "error": "parse", "message": "unexpected '*' at position 1"},
-    {"expr": "1 +* 2", "error": "parse", "message": "unexpected '*' at position 4"},
-    {"expr": "()", "error": "parse", "message": "unexpected ')' at position 2"},
-    {"expr": "0x", "error": "parse", "message": "bad number '0x' at position 1 (hex numbers need 0x)"},
-    {"expr": "0x1G", "error": "parse", "message": "bad number '0x1G' at position 1 (hex numbers need 0x)"},
-    {"expr": "1 + 12ab", "error": "parse", "message": "bad number '12ab' at position 5 (hex numbers need 0x)"},
-    {"expr": "${", "error": "parse", "message": "bad value reference at position 1 (write ${name})"},
-    {"expr": "1 + ${1x}", "error": "parse", "message": "bad value reference at position 5 (write ${name})"},
-    {"expr": "$x", "error": "parse", "message": "bad value reference at position 1 (write ${name})"},
-    {"expr": "g h", "error": "parse", "message": "unexpected 'h' at position 3"},
-    {"expr": "g target.exe", "error": "parse", "message": "unexpected 'target.exe' at position 3"},
-    {"expr": "g 'a.exe'", "error": "parse", "message": "unexpected \"'\" at position 3"},
-    {"expr": "'nope'", "error": "parse", "message": "quoted name 'nope' is not a module (.exe or .dll)"},
-    {"expr": "'x.exe", "error": "parse", "message": "unterminated quoted module name at position 1"},
-    {"expr": "g # 1", "error": "parse", "message": "unexpected '#' at position 3"},
-    {"expr": "1..2", "error": "parse", "message": "unexpected '.' at position 2"},
-    {"expr": ".exe", "error": "parse", "message": "unexpected '.' at position 1"},
-    {"expr": "x.exe5", "error": "parse", "message": "unexpected '.' at position 2"},
-
-    {"expr": "${cyc_a}", "error": "eval"},
-    {"expr": "${self}", "error": "eval"},
-    {"expr": "${missing}", "error": "eval"},
-    {"expr": "${fl}", "error": "eval"},
-    {"expr": "${bad_ptr}", "error": "eval"},
-    {"expr": "${bad_syntax}", "error": "eval"},
-    {"expr": "[0x9999]", "error": "eval"},
-    {"expr": "[[g] + 0x100]", "error": "eval"},
-    {"expr": "nosig + 1", "error": "eval"},
-    {"expr": "other.dll", "error": "eval"}
+    {
+      "expr": "16",
+      "result": "0x10"
+    },
+    {
+      "expr": "0x10",
+      "result": "0x10"
+    },
+    {
+      "expr": "0X1f",
+      "result": "0x1F"
+    },
+    {
+      "expr": "2 + 3 * 4",
+      "result": "14"
+    },
+    {
+      "expr": "(2 + 3) * 4",
+      "result": "20"
+    },
+    {
+      "expr": "10 - 2 - 3",
+      "result": "5"
+    },
+    {
+      "expr": "1-2+3",
+      "result": "2"
+    },
+    {
+      "expr": "3*4*5",
+      "result": "60"
+    },
+    {
+      "expr": "((((1))))",
+      "result": "1"
+    },
+    {
+      "expr": "-0x10 + 0x20",
+      "result": "0x10"
+    },
+    {
+      "expr": "-1",
+      "result": "0xFFFFFFFFFFFFFFFF"
+    },
+    {
+      "expr": "--5",
+      "result": "5"
+    },
+    {
+      "expr": "2 * -3",
+      "result": "-6"
+    },
+    {
+      "expr": "-2 * 3",
+      "result": "-6"
+    },
+    {
+      "expr": "0 - 1",
+      "result": "0xFFFFFFFFFFFFFFFF"
+    },
+    {
+      "expr": "0xFFFFFFFFFFFFFFFF + 2",
+      "result": "1"
+    },
+    {
+      "expr": "0x10000000000000000",
+      "result": "0"
+    },
+    {
+      "expr": "18446744073709551617",
+      "result": "1"
+    },
+    {
+      "expr": "0x8000000000000000 * 2",
+      "result": "0"
+    },
+    {
+      "expr": "[g]",
+      "result": "0x2000"
+    },
+    {
+      "expr": "[[g] + 8]",
+      "result": "0x3000"
+    },
+    {
+      "expr": "[ g ] + ( 1 )",
+      "result": "0x2001"
+    },
+    {
+      "expr": "\tg\n+\u000b1",
+      "result": "0x1001"
+    },
+    {
+      "expr": "[[g] + off] + ${idx} * size + 0x18",
+      "result": "0x3088"
+    },
+    {
+      "expr": "${idx}*${idx}",
+      "result": "4"
+    },
+    {
+      "expr": "${neg8}",
+      "result": "-1"
+    },
+    {
+      "expr": "${big} + 1",
+      "result": "0"
+    },
+    {
+      "expr": "${flag}",
+      "result": "1"
+    },
+    {
+      "expr": "${u16v}",
+      "result": "0xFFFE"
+    },
+    {
+      "expr": "${i16v}",
+      "result": "-2"
+    },
+    {
+      "expr": "${ptr_idx}",
+      "result": "2"
+    },
+    {
+      "expr": "${via_ref} + 1",
+      "result": "3"
+    },
+    {
+      "expr": "0x100 + neg",
+      "result": "0xF8"
+    },
+    {
+      "expr": "g_game",
+      "result": "0x5000"
+    },
+    {
+      "expr": "game.exe+0x10",
+      "result": "0x140000010"
+    },
+    {
+      "expr": "GAME.EXE",
+      "result": "0x140000000"
+    },
+    {
+      "expr": "a-b.dll-0x10",
+      "result": "0x7FEFFFFFFFF0"
+    },
+    {
+      "expr": "'My Game.exe' + 4",
+      "result": "0x150000004"
+    },
+    {
+      "expr": "'my game.EXE'",
+      "result": "0x150000000"
+    },
+    {
+      "expr": "Game-Win64-Shipping.exe + 0x100",
+      "result": "0x7FF600000100"
+    },
+    {
+      "expr": "[game.exe - 0x13FFFF000]",
+      "result": "0x2000"
+    },
+    {
+      "expr": "",
+      "error": "parse",
+      "message": "empty address expression"
+    },
+    {
+      "expr": "   ",
+      "error": "parse",
+      "message": "empty address expression"
+    },
+    {
+      "expr": "[g",
+      "error": "parse",
+      "message": "expected ']' at the end"
+    },
+    {
+      "expr": "[1 2]",
+      "error": "parse",
+      "message": "expected ']' at position 4"
+    },
+    {
+      "expr": "(1 + 2",
+      "error": "parse",
+      "message": "expected ')' at the end"
+    },
+    {
+      "expr": "g]",
+      "error": "parse",
+      "message": "unexpected ']' at position 2"
+    },
+    {
+      "expr": "g +",
+      "error": "parse",
+      "message": "incomplete expression: a number, name or [ ... ] is missing at the end"
+    },
+    {
+      "expr": "* 2",
+      "error": "parse",
+      "message": "unexpected '*' at position 1"
+    },
+    {
+      "expr": "1 +* 2",
+      "error": "parse",
+      "message": "unexpected '*' at position 4"
+    },
+    {
+      "expr": "()",
+      "error": "parse",
+      "message": "unexpected ')' at position 2"
+    },
+    {
+      "expr": "0x",
+      "error": "parse",
+      "message": "bad number '0x' at position 1 (hex numbers need 0x)"
+    },
+    {
+      "expr": "0x1G",
+      "error": "parse",
+      "message": "bad number '0x1G' at position 1 (hex numbers need 0x)"
+    },
+    {
+      "expr": "1 + 12ab",
+      "error": "parse",
+      "message": "bad number '12ab' at position 5 (hex numbers need 0x)"
+    },
+    {
+      "expr": "${",
+      "error": "parse",
+      "message": "bad value reference at position 1 (write ${name})"
+    },
+    {
+      "expr": "1 + ${1x}",
+      "error": "parse",
+      "message": "bad value reference at position 5 (write ${name})"
+    },
+    {
+      "expr": "$x",
+      "error": "parse",
+      "message": "bad value reference at position 1 (write ${name})"
+    },
+    {
+      "expr": "g h",
+      "error": "parse",
+      "message": "unexpected 'h' at position 3"
+    },
+    {
+      "expr": "g target.exe",
+      "error": "parse",
+      "message": "unexpected 'target.exe' at position 3"
+    },
+    {
+      "expr": "g 'a.exe'",
+      "error": "parse",
+      "message": "unexpected \"'\" at position 3"
+    },
+    {
+      "expr": "'nope'",
+      "error": "parse",
+      "message": "quoted name 'nope' is not a module (.exe or .dll)"
+    },
+    {
+      "expr": "'x.exe",
+      "error": "parse",
+      "message": "unterminated quoted module name at position 1"
+    },
+    {
+      "expr": "g # 1",
+      "error": "parse",
+      "message": "unexpected '#' at position 3"
+    },
+    {
+      "expr": "1..2",
+      "error": "parse",
+      "message": "unexpected '.' at position 2"
+    },
+    {
+      "expr": ".exe",
+      "error": "parse",
+      "message": "unexpected '.' at position 1"
+    },
+    {
+      "expr": "x.exe5",
+      "error": "parse",
+      "message": "unexpected '.' at position 2"
+    },
+    {
+      "expr": "${cyc_a}",
+      "error": "eval"
+    },
+    {
+      "expr": "${self}",
+      "error": "eval"
+    },
+    {
+      "expr": "${missing}",
+      "error": "eval"
+    },
+    {
+      "expr": "${fl}",
+      "error": "eval"
+    },
+    {
+      "expr": "${bad_ptr}",
+      "error": "eval"
+    },
+    {
+      "expr": "${bad_syntax}",
+      "error": "eval"
+    },
+    {
+      "expr": "[0x9999]",
+      "error": "eval"
+    },
+    {
+      "expr": "[[g] + 0x100]",
+      "error": "eval"
+    },
+    {
+      "expr": "nosig + 1",
+      "error": "eval"
+    },
+    {
+      "expr": "other.dll",
+      "error": "eval"
+    },
+    {
+      "expr": "find(0x9000, 16, 0x40, 0xFFFFFFFFFF, 0x0BF5E188EC) + 0x78",
+      "result": "0xB078"
+    },
+    {
+      "expr": "find(0x9000,16,0x40,0xFFFFFFFFFF,0x155AC5B1CB)",
+      "result": "0xB100"
+    },
+    {
+      "expr": "map(0x9100, 1)",
+      "result": "0xD010"
+    },
+    {
+      "expr": "map(0x9100, 5)",
+      "result": "0xD030"
+    },
+    {
+      "expr": "[map(0x9100, 1)] + 0x40",
+      "result": "0xB140"
+    },
+    {
+      "expr": "[map(g + 0x8100, 2 + 3)]",
+      "result": "0xB000"
+    },
+    {
+      "expr": "find(0x9000, 16, 0x40, 0xFFFFFFFFFF, 1)",
+      "error": "eval"
+    },
+    {
+      "expr": "find(0x9020, 16, 0x40, 0xFFFFFFFFFF, 0x0BF5E188EC)",
+      "error": "eval"
+    },
+    {
+      "expr": "find(0x9040, 16, 0x40, 0xFFFFFFFFFF, 0x0BF5E188EC)",
+      "error": "eval"
+    },
+    {
+      "expr": "find(0x9000, 12, 0x40, 0xFFFFFFFFFF, 0x0BF5E188EC)",
+      "error": "eval"
+    },
+    {
+      "expr": "find(0xE000, 16, 0x40, 1, 1)",
+      "error": "eval"
+    },
+    {
+      "expr": "map(0x9100, 9)",
+      "error": "eval"
+    },
+    {
+      "expr": "map(0x9140, 1)",
+      "error": "eval"
+    },
+    {
+      "expr": "map(0x9180, 1)",
+      "error": "eval"
+    },
+    {
+      "expr": "map(0xE000, 1)",
+      "error": "eval"
+    },
+    {
+      "expr": "find",
+      "error": "eval"
+    },
+    {
+      "expr": "map + 1",
+      "error": "eval"
+    },
+    {
+      "expr": "find(1, 2)",
+      "error": "parse",
+      "message": "expected ',' at position 10"
+    },
+    {
+      "expr": "map(1)",
+      "error": "parse",
+      "message": "expected ',' at position 6"
+    },
+    {
+      "expr": "map(1, 2, 3)",
+      "error": "parse",
+      "message": "expected ')' at position 9"
+    },
+    {
+      "expr": "map(1, 2",
+      "error": "parse",
+      "message": "expected ')' at the end"
+    },
+    {
+      "expr": "1, 2",
+      "error": "parse",
+      "message": "unexpected ',' at position 2"
+    },
+    {
+      "expr": "g(1)",
+      "error": "parse",
+      "message": "unexpected '(' at position 2"
+    }
   ]
 }

@@ -34,6 +34,7 @@ import json
 import math
 import os
 import re
+import struct
 import sys
 import time
 from dataclasses import dataclass
@@ -260,7 +261,7 @@ def _tokens(text: str) -> list[tuple[str, object, int]]:
         if c.isspace():
             i += 1
             continue
-        if c in "+-*[]()":
+        if c in "+-*[](),":
             out.append((c, c, i))
             i += 1
             continue
@@ -314,7 +315,8 @@ def _tokens(text: str) -> list[tuple[str, object, int]]:
 
 class Expr:
     """A parsed address expression. Nodes are tuples: ("num", n), ("sig", name), ("module", name),
-    ("ref", value name), ("deref", node), ("neg", node), (op, a, b) with op in + - *."""
+    ("ref", value name), ("deref", node), ("neg", node), (op, a, b) with op in + - *,
+    ("find", list, stride, offset, mask, key) and ("map", table, key)."""
 
     def __init__(self, text: str, node):
         self.text = text
@@ -340,7 +342,8 @@ class Expr:
         return _unique(n[1] for n in self._walk() if n[0] == "module")
 
     def evaluate(self, env) -> int:
-        """env: object with sig(name), module(name), value(name) and read_ptr(address) -> int."""
+        """env: object with sig(name), module(name), value(name), read_ptr(address) -> int and, for
+        find() and map(), read_raw(address, n) -> bytes or None."""
         return _eval(self.node, env) & 0xFFFFFFFFFFFFFFFF
 
     def __repr__(self) -> str:
@@ -353,6 +356,58 @@ def _unique(items) -> list:
         if x not in out:
             out.append(x)
     return out
+
+
+NOT_THERE = "Not in the game right now. Load a save, or get one of these first."
+
+
+def _raw(env, at: int, fmt: str, what: str):
+    n = struct.calcsize(fmt)
+    b = env.read_raw(at & 0xFFFFFFFFFFFFFFFF, n)
+    if b is None:
+        raise AddressError("%s: cannot read %s" % (what, fmt_addr(at)))
+    v = struct.unpack(fmt, b)
+    return v[0] if len(v) == 1 else v
+
+
+def _eval_find(env, lst: int, stride: int, offset: int, mask: int, key: int) -> int:
+    """find(): the engine's evalFind (engine/src/expr.cpp), same layout and checks."""
+    if stride < 8 or stride > 256 or stride % 8:
+        raise AddressError("find: the stride must be 8 to 256 and a multiple of 8")
+    data, cap, size = _raw(env, lst, "<QII", "find")
+    if size > cap or size > 65536 or (size and (data == 0 or data % 8)):
+        raise AddressError("find: there is no list at %s" % fmt_addr(lst))
+    block = env.read_raw(data, size * stride) if size else b""
+    if block is None:
+        raise AddressError("find: cannot read the list at %s" % fmt_addr(lst))
+    for i in range(size):
+        obj = int.from_bytes(block[i * stride:i * stride + 8], "little")
+        if obj == 0 or obj % 8:
+            continue
+        have = env.read_raw((obj + offset) & 0xFFFFFFFFFFFFFFFF, 8)
+        if have is not None and int.from_bytes(have, "little") & mask == key:
+            return obj
+    raise AddressError(NOT_THERE)
+
+
+def _eval_map(env, table: int, key: int) -> int:
+    """map(): the engine's evalMap, same layout and checks."""
+    index, size, cap, nodes, _x, stride = _raw(env, table, "<QIIQII", "map")
+    if size == 0:
+        raise AddressError(NOT_THERE)
+    if cap == 0 or size > cap or cap > 0x1000000 or stride < 16 or stride > 4096 or stride % 8 or index % 4 or nodes % 8:
+        raise AddressError("map: there is no table at %s" % fmt_addr(table))
+    at = _raw(env, index + 4 * ((key & 0xFFFFFFFF) % cap), "<I", "map")
+    steps = 0
+    while at != 0xFFFFFFFF:
+        if at >= cap or steps >= cap:
+            raise AddressError("map: there is no table at %s" % fmt_addr(table))
+        node = nodes + at * stride
+        if _raw(env, node + 8, "<Q", "map") == key:
+            return node + 16
+        at = _raw(env, node, "<I", "map")
+        steps += 1
+    raise AddressError(NOT_THERE)
 
 
 def _eval(node, env) -> int:
@@ -369,8 +424,14 @@ def _eval(node, env) -> int:
         return env.read_ptr(_eval(node[1], env) & 0xFFFFFFFFFFFFFFFF)
     if kind == "neg":
         return -_eval(node[1], env)
+    if kind in ("find", "map"):
+        args = [_eval(n, env) & 0xFFFFFFFFFFFFFFFF for n in node[1:]]
+        return _eval_find(env, *args) if kind == "find" else _eval_map(env, *args)
     a, b = _eval(node[1], env), _eval(node[2], env)
     return a + b if kind == "+" else a - b if kind == "-" else a * b
+
+
+_FUNCTIONS = {"find": 5, "map": 2}     # name -> number of arguments
 
 
 def parse_address(text: str) -> Expr:
@@ -417,6 +478,15 @@ def parse_address(text: str) -> Expr:
             return ("num", val)
         if kind == "name":
             pos += 1
+            if val in _FUNCTIONS and peek() == "(":
+                pos += 1
+                args = []
+                for i in range(_FUNCTIONS[val]):
+                    if i:
+                        expect(",", "','")
+                    args.append(expr())
+                expect(")", "')'")
+                return (val, *args)
             return ("sig", val)
         if kind == "module":
             pos += 1
@@ -1475,6 +1545,9 @@ class LiveContext:
         if m is None:
             raise AddressError("module %s is not loaded" % name)
         return m.base
+
+    def read_raw(self, addr: int, n: int):
+        return self.proc.try_read(addr, n) if n else b""
 
     def read_ptr(self, addr: int) -> int:
         p = self.proc.try_read_ptr(addr)

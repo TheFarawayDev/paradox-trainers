@@ -55,7 +55,7 @@ std::vector<Token> tokenize(std::string_view t)
     while (i < n) {
         const char c = t[i];
         if (detail::isPySpace(c)) { ++i; continue; }
-        if (std::strchr("+-*[]()", c)) {
+        if (std::strchr("+-*[](),", c)) {
             Token tk{Tk::Op};
             tk.op = c;
             tk.at = i;
@@ -227,6 +227,20 @@ private:
         return node;
     }
 
+    // find(a, b, ...) and map(a, b): the name and exactly n arguments
+    NodeP call(Expr::Node::Kind k, int n)
+    {
+        auto node = std::make_shared<Expr::Node>();
+        node->kind = k;
+        pos_ += 2;   // the name and '('
+        for (int i = 0; i < n; ++i) {
+            if (i) expect(',');
+            node->args.push_back(expr());
+        }
+        expect(')');
+        return node;
+    }
+
     NodeP factor()
     {
         if (pos_ >= toks_.size())
@@ -242,7 +256,12 @@ private:
         };
         switch (tk.kind) {
         case Tk::Num: return leaf(Expr::Node::Kind::Num);
-        case Tk::Name: return leaf(Expr::Node::Kind::Sig);
+        case Tk::Name:
+            if (pos_ + 1 < toks_.size() && toks_[pos_ + 1].kind == Tk::Op && toks_[pos_ + 1].op == '(') {
+                if (tk.text == "find") return call(Expr::Node::Kind::Find, 5);
+                if (tk.text == "map") return call(Expr::Node::Kind::Map, 2);
+            }
+            return leaf(Expr::Node::Kind::Sig);
         case Tk::Module: return leaf(Expr::Node::Kind::Module);
         case Tk::Ref: return leaf(Expr::Node::Kind::Ref);
         case Tk::Op: break;
@@ -273,6 +292,63 @@ void walk(const Expr::Node* n, Expr::Node::Kind kind, std::vector<std::string>& 
     if (n->kind == kind && std::find(out.begin(), out.end(), n->name) == out.end()) out.push_back(n->name);
     walk(n->a.get(), kind, out);
     walk(n->b.get(), kind, out);
+    for (const auto& x : n->args) walk(x.get(), kind, out);
+}
+
+// What find() and map() say when the structure is fine and the thing is simply not in it.
+constexpr const char* kNotThere = "Not in the game right now. Load a save, or get one of these first.";
+
+template <class T>
+T readAs(ExprEnv& env, uint64_t at, const char* what)
+{
+    T v{};
+    if (!env.readBytes(at, &v, sizeof v)) throw ExprError(std::string(what) + ": cannot read " + hexAddr(at));
+    return v;
+}
+
+// find(list, stride, offset, mask, key). 'list' is {u64 data, u32 capacity, u32 size}; every
+// element takes 'stride' bytes and starts with a pointer to an object. The result is the first
+// object whose u64 at +offset, masked, equals key.
+uint64_t evalFind(ExprEnv& env, uint64_t list, uint64_t stride, uint64_t offset, uint64_t mask, uint64_t key)
+{
+    constexpr uint32_t kMaxElements = 65536;
+    if (stride < 8 || stride > 256 || stride % 8 != 0) throw ExprError("find: the stride must be 8 to 256 and a multiple of 8");
+    const uint64_t data = readAs<uint64_t>(env, list, "find");
+    const uint32_t capacity = readAs<uint32_t>(env, list + 8, "find"), size = readAs<uint32_t>(env, list + 12, "find");
+    if (size > capacity || size > kMaxElements || (size && (data == 0 || data % 8 != 0))) throw ExprError("find: there is no list at " + hexAddr(list));
+    std::vector<uint8_t> block(static_cast<size_t>(size * stride));
+    if (size && !env.readBytes(data, block.data(), block.size())) throw ExprError("find: cannot read the list at " + hexAddr(list));
+    for (uint32_t i = 0; i < size; ++i) {
+        uint64_t object = 0, have = 0;
+        std::memcpy(&object, block.data() + static_cast<size_t>(i * stride), 8);
+        if (object == 0 || object % 8 != 0 || !env.readBytes(object + offset, &have, sizeof have)) continue;
+        if ((have & mask) == key) return object;
+    }
+    throw ValueWaiting(kNotThere);
+}
+
+// map(table, key): a chained hash table with u64 keys. 'table' is {u64 index, u32 size, u32
+// capacity, u64 nodes, u32, u32 stride}; index[key % capacity] (u32) is the first node of the
+// chain, 0xFFFFFFFF ends it; a node is {u32 next, u32 hash, u64 key, value}. The result is the
+// address of the value.
+uint64_t evalMap(ExprEnv& env, uint64_t table, uint64_t key)
+{
+    constexpr uint32_t kEnd = 0xFFFFFFFFu;
+    const uint64_t index = readAs<uint64_t>(env, table, "map");
+    const uint32_t size = readAs<uint32_t>(env, table + 8, "map"), capacity = readAs<uint32_t>(env, table + 12, "map");
+    const uint64_t nodes = readAs<uint64_t>(env, table + 16, "map");
+    const uint32_t stride = readAs<uint32_t>(env, table + 28, "map");
+    if (size == 0) throw ValueWaiting(kNotThere);
+    if (capacity == 0 || size > capacity || capacity > 0x1000000 || stride < 16 || stride > 4096 || stride % 8 != 0 || index % 4 != 0 || nodes % 8 != 0)
+        throw ExprError("map: there is no table at " + hexAddr(table));
+    uint32_t at = readAs<uint32_t>(env, index + 4ull * (static_cast<uint32_t>(key) % capacity), "map");
+    for (uint32_t steps = 0; at != kEnd; ++steps) {
+        if (at >= capacity || steps >= capacity) throw ExprError("map: there is no table at " + hexAddr(table));
+        const uint64_t node = nodes + static_cast<uint64_t>(at) * stride;
+        if (readAs<uint64_t>(env, node + 8, "map") == key) return node + 16;
+        at = readAs<uint32_t>(env, node, "map");
+    }
+    throw ValueWaiting(kNotThere);
 }
 
 uint64_t eval(const Expr::Node* n, ExprEnv& env)
@@ -288,6 +364,12 @@ uint64_t eval(const Expr::Node* n, ExprEnv& env)
     case K::Add: { const uint64_t a = eval(n->a.get(), env); return a + eval(n->b.get(), env); }
     case K::Sub: { const uint64_t a = eval(n->a.get(), env); return a - eval(n->b.get(), env); }
     case K::Mul: { const uint64_t a = eval(n->a.get(), env); return a * eval(n->b.get(), env); }
+    case K::Find:
+    case K::Map: {
+        std::vector<uint64_t> v;
+        for (const auto& x : n->args) v.push_back(eval(x.get(), env));
+        return n->kind == K::Find ? evalFind(env, v[0], v[1], v[2], v[3], v[4]) : evalMap(env, v[0], v[1]);
+    }
     }
     return 0;
 }
