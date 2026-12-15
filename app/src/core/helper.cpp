@@ -45,6 +45,11 @@ const std::map<std::string, std::string>& Synonyms()
         // keys
         {"key", "hotkey"}, {"keybind", "hotkey"}, {"bind", "hotkey"}, {"shortcut", "hotkey"}, {"keyboard", "hotkey"},
         {"rebind", "hotkey"}, {"f1", "hotkey"}, {"f5", "hotkey"}, {"numpad", "hotkey"},
+        // hotkey sounds
+        {"beep", "sound"}, {"tone", "sound"}, {"noise", "sound"}, {"audio", "sound"}, {"chime", "sound"}, {"mute", "sound"},
+        // favourites, pinned cheats and play time
+        {"favorite", "favourite"}, {"fav", "favourite"}, {"star", "favourite"}, {"pinn", "pin"}, {"unpin", "pin"},
+        {"hour", "playtime"}, {"minute", "playtime"}, {"long", "playtime"},
         // saving cheats
         {"preset", "presets"}, {"save", "presets"}, {"saved", "presets"}, {"saving", "presets"}, {"profile", "presets"},
         {"loadout", "presets"}, {"remember", "presets"}, {"restore", "presets"},
@@ -136,8 +141,10 @@ std::vector<HelpTopic> BuildTopics()
                   "the key.",
                   "Your keys are saved for each game in the settings folder and come back next time.",
                   "If another program already uses a key, Paradox still catches it with a keyboard hook, or tells you on the row that the "
-                  "key cannot be used. Pick a different one then."},
-                 {"hotkey", "change hotkey", "hotkey broken", "press", "keycap"},
+                  "key cannot be used. Pick a different one then.",
+                  "A short tone tells you what a key did while the game covers Paradox: one when a cheat goes on, one when it goes off, "
+                  "and a lower one when the key could not do anything. \"Hotkey sounds\" in Settings turns the tones off."},
+                 {"hotkey", "change hotkey", "hotkey broken", "press", "keycap", "sound", "hotkey sound"},
                  {"cheat_kinds", "not_attaching"}});
     t.push_back({"cheat_kinds", "Switches, numbers and buttons",
                  "What each kind of cheat does when you use it.",
@@ -160,6 +167,23 @@ std::vector<HelpTopic> BuildTopics()
                   "Numbers you typed and buttons are not part of a preset: they act once and the game changes the value again."},
                  {"presets", "save cheats", "remember cheats", "keep cheats"},
                  {"cheat_kinds", "undo"}});
+    t.push_back({"favourites", "Favourite games and pinned cheats",
+                 "Keep the games and cheats you use most at the top.",
+                 {"Click the star on a game's card or next to its name to make it a favourite. Favourites come first in your library. "
+                  "Click the star again to take it off.",
+                  "On a trainer's page, point at a cheat and click its pin. Pinned cheats also show in a Pinned card at the top of the "
+                  "page, with the same controls and keys. Each one stays in its category too.",
+                  "Favourites and pins are saved on this PC with your other settings."},
+                 {"favourite", "pin", "pin cheat", "favourite game", "top"},
+                 {"hotkeys", "presets", "settings"}});
+    t.push_back({"playtime", "Play time",
+                 "Paradox counts how long a game runs while Paradox is open.",
+                 {"A game's page shows the time under Play time, with the day you last played.",
+                  "It is Paradox's own count. It starts the first time Paradox sees the game running, so it can be lower than the "
+                  "total your store or the game shows.",
+                  "The count is kept in the settings folder on this PC and is never sent anywhere."},
+                 {"playtime", "play time", "time played", "last played", "counted"},
+                 {"running", "settings"}});
     t.push_back({"greyed", "Why a cheat is greyed out",
                  "A greyed-out cheat cannot run right now; hovering it says why.",
                  {"Hover the cheat to see the reason. The usual ones:",

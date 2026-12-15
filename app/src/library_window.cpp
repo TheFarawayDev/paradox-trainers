@@ -151,6 +151,7 @@ LibraryWindow::LibraryWindow(LibraryOptions opt, TrainerWindow& trainer, Library
 {
     if (opt_.catalogFile.empty()) opt_.catalogFile = defaultCatalogPath();
     reload();
+    loadPlayTimes(playTimePath(opt_.settingsRoot), playTimes_);
     if (opt_.processes) watcher_ = std::make_unique<ProcessWatcher>(opt_.processes, opt_.processPollMs);
     updateRunning();
 
@@ -190,12 +191,18 @@ LibraryWindow::LibraryWindow(LibraryOptions opt, TrainerWindow& trainer, Library
     if (opt_.updated && version_.valid) toast("Paradox was updated to version " + versionText(version_) + ".", 8.0);
 }
 
+LibraryWindow::~LibraryWindow()
+{
+    if (!opt_.harness && playTimes_.dirty()) savePlayTimes(playTimePath(opt_.settingsRoot), playTimes_);
+}
+
 void LibraryWindow::reload()
 {
     catalogError_.clear();
     if (!loadCatalog(opt_.catalogFile, catalog_, &catalogError_)) catalog_.games.clear();
     settingsError_.clear();
     if (!loadAppSettings(appSettingsPath(opt_.settingsRoot), settings_, &settingsError_)) settings_ = AppSettings{};
+    trainer_.setHotkeySounds(settings_.hotkeySounds);
     detected_ = detectInstalled(opt_.sources, manualGamesPath(opt_.settingsRoot));
     rebuild();
 }
@@ -203,6 +210,7 @@ void LibraryWindow::reload()
 void LibraryWindow::rebuild()
 {
     games_ = buildLibrary(catalog_, detected_, opt_.devArg || settings_.dev);
+    favouritesFirst(games_, settings_.favourites);
     resolveCovers();
     // Match the running games again, quietly (a game that only became visible did not just start).
     processRevision_ = 0;
@@ -376,6 +384,17 @@ void LibraryWindow::syncChrome()
                                   : std::string("Not installed: Paradox did not find this game in Steam, Epic Games or GOG. If it is installed "
                                                 "somewhere else, add it with Add game in the library.");
         c.drawAfterBanner = [this](float width) { drawQuickStart(width); };
+        c.drawSideCard = [this, id](float width) {
+            if (const LibraryGame* x = current(); x && x->entry.id == id) drawPlayTimeCard(*x, width);
+        };
+        {
+            HeroChrome::Action fav;
+            fav.id = "favourite";
+            fav.active = settings_.favourite(id);
+            fav.label = fav.active ? "Remove from favourites" : "Add to favourites";
+            if (!fav.active) fav.tip = "Favourites come first in your library.";
+            c.actions.push_back(fav);
+        }
         if (g->manual && g->source == InstallSource::Manual) {
             HeroChrome::Action rm;
             rm.id = "remove";
@@ -529,6 +548,12 @@ void LibraryWindow::drawBackdrop(ImDrawList* dl, const LibraryGame& g, ImVec2 a,
 void LibraryWindow::draw()
 {
     updateRunning();
+    trackPlayTime();
+    if (!favouriteFlip_.empty()) {
+        const std::string id = std::move(favouriteFlip_);
+        favouriteFlip_.clear();
+        setFavourite(id, !settings_.favourite(id));
+    }
     pollPlugin();
     pollCovers();
     pollUpdate();
@@ -538,6 +563,8 @@ void LibraryWindow::draw()
         if (const LibraryGame* g = current()) {
             if (a == "help") {
                 openHelp(g->entry.id);
+            } else if (a == "favourite") {
+                setFavourite(g->entry.id, !settings_.favourite(g->entry.id));
             } else if (a == "play") {
                 play(*g);
             } else if (a == "remove") {
@@ -1234,9 +1261,11 @@ void LibraryWindow::drawCard(const LibraryGame& g, size_t index, ImVec2 p, float
     ImVec2 b(p.x + cw, p.y + coverH + metaH);
     ImGui::SetCursorScreenPos(p);
     ImGui::PushID(static_cast<int>(index));
+    ImGui::SetNextItemAllowOverlap();   // the favourite star sits on the card and takes its own clicks
     const bool clicked = ImGui::InvisibleButton("##card", ImVec2(cw, coverH + metaH));
     ImGui::PopID();
-    const bool hov = ImGui::IsItemHovered();
+    // Also under the pointer while it is on the star, which is an item of its own.
+    const bool hov = ImGui::IsItemHovered() || (ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(p, b));
     const float r = w::RadiusCard();
     // Hover: the card lifts a few pixels and its edge lights up, eased both ways.
     float ht = hov ? 1.0f : 0.0f;
@@ -1253,8 +1282,23 @@ void LibraryWindow::drawCard(const LibraryGame& g, size_t index, ImVec2 p, float
     dl->AddRect(p, b, w::Col(w::Alpha(kWhite, 0.05f)), r);
     if (ht > 0.0f) dl->AddRect(p, b, w::Col(w::Alpha(th::Accent(), 0.45f * ht)), r);
 
+    // The favourite star, in the cover's top right corner: there for a favourite, and for any
+    // game while the pointer (or the keyboard focus) is on its card.
+    {
+        const bool fav = settings_.favourite(g.entry.id);
+        const float box = w::Px(28);
+        ImGui::SetCursorScreenPos(ImVec2(b.x - w::Px(8) - box, p.y + w::Px(8)));
+        ImGui::PushID(static_cast<int>(index));
+        ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * (fav ? 1.0f : std::max(ht, 0.01f)));
+        if (w::IconToggle("##favourite", w::Icon::Star, w::Icon::StarFilled, fav,
+                          fav ? "Remove from favourites" : "Add to favourites. Favourites come first in your library.", box, fav || ht > 0.0f, true))
+            favouriteFlip_ = g.entry.id;
+        ImGui::PopStyleVar();
+        ImGui::PopID();
+    }
+
     // Name, then the trainer's status on the left (a dot and a few words) and the cheat count on
-    // the right. Nothing sits on the art.
+    // the right. Only the favourite star sits on the art.
     const std::vector<Badge> badges = libraryBadges(g);
     const float mx = p.x + w::Px(12), my = p.y + coverH + w::Px(12), mw = cw - w::Px(24);
     ImFont* nf = th::F().bodyBold;
@@ -1638,9 +1682,19 @@ void LibraryWindow::drawInfoPage(const LibraryGame& g, float width)
     const float textW = std::max(w::Px(120), right - textX - (buttonsW > 0 && !stacked ? buttonsW + w::Px(24) : 0.0f));
     const float top = o.y;
     ImFont* tf = th::F().hero ? th::F().hero : th::F().title;
-    if (w::DrawTextFit(dl, tf, ImVec2(textX, std::floor(top + (titleH - w::FontPx(tf)) * 0.5f)), th::Text(), g.entry.name.c_str(), textW) &&
-        ImGui::IsMouseHoveringRect(ImVec2(textX, top), ImVec2(textX + textW, top + titleH)))
+    // The title, with the favourite star after it (as on a trainer page).
+    const float iconD = w::Px(36);
+    const float titleMax = std::max(w::Px(80), textW - w::Px(12) - iconD);
+    if (w::DrawTextFit(dl, tf, ImVec2(textX, std::floor(top + (titleH - w::FontPx(tf)) * 0.5f)), th::Text(), g.entry.name.c_str(), titleMax) &&
+        ImGui::IsMouseHoveringRect(ImVec2(textX, top), ImVec2(textX + titleMax, top + titleH)))
         w::Tooltip(g.entry.name.c_str());
+    {
+        const bool fav = settings_.favourite(g.entry.id);
+        ImGui::SetCursorScreenPos(ImVec2(textX + std::min(w::TextW(tf, g.entry.name.c_str()), titleMax) + w::Px(12), std::round(top + (titleH - iconD) * 0.5f)));
+        if (w::IconButton("##info_favourite", fav ? w::Icon::StarFilled : w::Icon::Star,
+                          fav ? "Remove from favourites" : "Add to favourites. Favourites come first in your library.", iconD, fav))
+            favouriteFlip_ = g.entry.id;
+    }
 
     // Status tiles: the game, its trainer, multiplayer.
     std::vector<w::StatusTile> tiles;
@@ -1850,6 +1904,9 @@ void LibraryWindow::drawInfoPage(const LibraryGame& g, float width)
         }
     }
     w::EndCard();
+    ImGui::Dummy(ImVec2(0, w::Gap()));
+    ImGui::SetCursorPosX(wide ? x0 + leftW + w::Gap() : x0);
+    drawPlayTimeCard(g, sideW);
     const float end = std::max(leftEnd, ImGui::GetCursorPosY());
     ImGui::SetCursorPos(ImVec2(x0, y0));
     ImGui::Dummy(ImVec2(width, end - y0));
@@ -2066,6 +2123,15 @@ void LibraryWindow::drawSettings(float mw, float mh)
                           settings_.autoOpenTrainer, false, [this] {
                               settings_.autoOpenTrainer = !settings_.autoOpenTrainer;
                               saveSettings();
+                          });
+        divider();
+        drawSettingToggle("##hotkeysounds", "Hotkey sounds",
+                          "A short tone when a hotkey turns a cheat on or off, and a lower one when the key could not do anything. "
+                          "Clicks in Paradox stay silent.",
+                          settings_.hotkeySounds, false, [this] {
+                              settings_.hotkeySounds = !settings_.hotkeySounds;
+                              saveSettings();
+                              trainer_.setHotkeySounds(settings_.hotkeySounds);
                           });
         divider();
         drawSettingToggle("##covers", "Download cover art", "If Steam has no cover saved on this PC, Paradox fetches it once from Steam's image "
@@ -2417,6 +2483,7 @@ void LibraryWindow::bumpNotice()
 void LibraryWindow::tick()
 {
     updateRunning();
+    trackPlayTime();
     pollPlugin();
     pollCovers();
     pollUpdate();
@@ -2435,6 +2502,53 @@ void LibraryWindow::saveSettings()
     std::string err;
     if (!saveAppSettings(appSettingsPath(opt_.settingsRoot), settings_, &err)) settingsError_ = "Cannot save settings: " + err;
     else settingsError_.clear();
+}
+
+// ============================================================================ favourites and play time
+void LibraryWindow::setFavourite(const std::string& gameId, bool on)
+{
+    if (!settings_.setFavourite(gameId, on)) return;
+    saveSettings();
+    // Back to the usual order, then the favourites to the front.
+    sortLibrary(games_);
+    favouritesFirst(games_, settings_.favourites);
+    cardHover_.clear();
+    if (page_ == Page::Game) syncChrome();
+}
+
+void LibraryWindow::trackPlayTime()
+{
+    if (opt_.harness) return;   // the render harness shows what is saved; it counts and writes nothing
+    const auto now = std::chrono::steady_clock::now();
+    if (now - lastPlayStep_ < std::chrono::seconds(1)) return;
+    lastPlayStep_ = now;
+    const int64_t ms = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count();
+    std::vector<std::string> ids;
+    for (const RunningGame& r : running_) ids.push_back(r.gameId);
+    if (!playTimes_.advance(ids, ms, localDate())) return;
+    std::string err;
+    if (!savePlayTimes(playTimePath(opt_.settingsRoot), playTimes_, &err)) settingsError_ = "Cannot save play time: " + err;
+    playTimes_.markSaved(ms);
+}
+
+// What Paradox has counted for a game. The wording keeps it apart from the store's own total.
+void LibraryWindow::drawPlayTimeCard(const LibraryGame& g, float width)
+{
+    if (w::BeginCard("##playtime", ImVec2(width, 0))) {
+        w::CardHeader("Play time", "counted by Paradox");
+        const PlayRecord rec = playTimes_.get(g.entry.id);
+        const std::string last = w::ShortDate(lastPlayedText(rec.lastPlayed, localDate()));
+        if (rec.seconds == 0 && last.empty()) {
+            Paragraph("Not played yet. Paradox counts the time this game runs while Paradox is open.", th::TextMuted(), th::F().smallText);
+        } else {
+            const char* tip = "The time this game has run while Paradox was open. It is Paradox's own count, so it can be less than the "
+                              "total your store or the game shows. It stays on this PC.";
+            const std::string total = rec.seconds == 0 ? std::string("Less than a minute") : playTimeText(rec.seconds);
+            w::InfoRow("Played", total.c_str(), tip, false);
+            if (!last.empty()) w::InfoRow("Last played", last.c_str(), tip, true);
+        }
+    }
+    w::EndCard();
 }
 
 const LibraryGame* LibraryWindow::gameById(const std::string& id) const

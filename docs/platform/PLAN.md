@@ -127,6 +127,13 @@ paradox-trainers/
   signatures list), and multiplayer policy.
 - **Unavailable cheats:** shown disabled, with the reason on hover.
 - **Hotkey editor:** per cheat, saved in `%APPDATA%\Paradox\games\<id>.ini`.
+- **Pinned cheats:** a pin on each row; pinned cheats also show in a "Pinned" card at the top of
+  the page (a view made by the app, not a category of the cheat file). Saved per game in the same
+  file, `[pinned] cheats = a, b`.
+- **Hotkey sounds:** a short tone made in code (no sound files) when a hotkey turns a cheat on or
+  off, and a lower one when the key could not do anything. The app tells this from two engine
+  statuses, so a button or number hotkey that worked is silent until the engine reports hotkey
+  results itself. `hotkey_sounds` in `paradox.ini`, on by default.
 
 ### M4. Library (3 days)
 
@@ -140,6 +147,10 @@ paradox-trainers/
 - **Library grid:** shows installed games first. Badges: "Trainer ready", "Update available", "Not
   verified on your game version".
 - **Launch:** Play starts the game through its store and attaches when it appears.
+- **Favourites:** a star on each card and game page; favourites come first in the grid.
+  `favourites` in `paradox.ini`.
+- **Play time:** counted while Paradox sees a library game running, with the day it was last
+  played. Kept on this PC in `%APPDATA%\Paradox\playtime.ini` and never sent anywhere.
 
 ### M5. Supreme Ruler 2030 on the engine (2 days)
 

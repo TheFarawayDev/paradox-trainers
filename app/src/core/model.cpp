@@ -110,6 +110,20 @@ const RowModel* MenuModel::findRow(std::string_view cheatId) const
     return nullptr;
 }
 
+CardModel MenuModel::pinnedCard(const std::vector<std::string>& cheatIds) const
+{
+    CardModel card;
+    card.id = kPinnedCardId;
+    card.name = "Pinned";
+    for (const std::string& id : cheatIds) {
+        const RowModel* row = findRow(id);
+        if (!row) continue;
+        if (std::any_of(card.rows.begin(), card.rows.end(), [&](const RowModel& r) { return r.id == id; })) continue;
+        card.rows.push_back(*row);
+    }
+    return card;
+}
+
 int decimalsForStep(double step)
 {
     if (!std::isfinite(step)) return 0;

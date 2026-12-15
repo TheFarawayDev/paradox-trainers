@@ -255,6 +255,8 @@ void EmptyState(const char* title, const char* body);
 // ---------------------------------------------------------------- icons
 enum class Icon : uint8_t { ChevronDown, ChevronUp, Close, Check, Plus, Info, Alert, Folder, ChevronLeft, ChevronRight, Grid, Download,
                             Gear, Search, Play, Help, Pulse, Send, Bookmark,
+                            // marks the user sets: a favourite game, a pinned cheat (outline, and filled when set)
+                            Star, StarFilled, Pin, PinFilled,
                             // the trainer categories
                             Person, Coins, Box, Truck, Globe, Sliders };
 void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 center, ImU32 color, float size = 0.0f);
@@ -285,6 +287,12 @@ float OnOffW();
 bool OnOff(const char* id, bool on);
 // Round glass button with one icon (size = its diameter, 0 = 36). Tooltip on hover.
 bool IconButton(const char* id, Icon icon, const char* tip, float size = 0.0f, bool active = false);
+// A mark the user sets or clears (a favourite, a pin): the icon alone, muted, and the accent when
+// it is set. 'size' is the square that takes the click (0 = 24). With 'shown' false it draws
+// nothing until the keyboard focus is on it, so a row can show it only under the pointer and it
+// stays reachable with Tab. 'plate' puts a small dark tile behind it, for use on a picture.
+// Returns true when clicked (the caller flips the state).
+bool IconToggle(const char* id, Icon off, Icon on, bool set, const char* tip, float size = 0.0f, bool shown = true, bool plate = false);
 // Combo styled like the inputs; pair with EndCombo(). Width = SetNextItemWidth.
 bool BeginCombo(const char* id, const char* preview, bool previewMuted = false);
 void EndCombo();

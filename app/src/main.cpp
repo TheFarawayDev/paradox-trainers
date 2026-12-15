@@ -13,6 +13,7 @@
 #include <d3d11.h>
 #include <dwmapi.h>
 #include <dxgi.h>
+#include <mmsystem.h>
 #include <shellapi.h>
 #include <winhttp.h>
 #include <shobjidl.h>
@@ -33,6 +34,7 @@
 #include "core/fit.h"
 #include "core/keys.h"
 #include "core/settings.h"
+#include "core/sounds.h"
 #include "core/update.h"
 #include "imgui.h"
 #include "imgui_impl_dx11.h"
@@ -220,6 +222,17 @@ void SetupImGui(float scale)
 }
 
 // ============================================================================ window mode
+// A hotkey tone (core/sounds.h), played from memory: no sound files. The three tones are built
+// once and stay alive for the whole run, which SND_ASYNC needs. Only the window plays them.
+void PlayTone(paradox::app::Tone tone)
+{
+    using paradox::app::Tone;
+    static const std::vector<uint8_t> wavs[3] = {paradox::app::toneWav(Tone::On), paradox::app::toneWav(Tone::Off), paradox::app::toneWav(Tone::Fail)};
+    const std::vector<uint8_t>* wav = tone == Tone::On ? &wavs[0] : tone == Tone::Off ? &wavs[1] : tone == Tone::Fail ? &wavs[2] : nullptr;
+    if (!wav || wav->empty()) return;
+    PlaySoundW(reinterpret_cast<LPCWSTR>(wav->data()), nullptr, SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
+}
+
 constexpr UINT WM_APP_CAPTURE = WM_APP + 1;
 
 constexpr UINT WM_APP_TRAY = WM_APP + 2;
@@ -674,7 +687,7 @@ int RunWindow(const AppArgs& args, const std::filesystem::path& settings)
     // Window settings are read before the window shows (library mode; a cheat file argument opens
     // the plain trainer window, which has none of them).
     paradox::app::AppSettings early;
-    if (args.cheatFile.empty()) paradox::app::loadAppSettings(paradox::app::appSettingsPath(settings), early);
+    paradox::app::loadAppSettings(paradox::app::appSettingsPath(settings), early);
     if (args.cheatFile.empty() && early.startWithWindows) SetStartWithWindows(true);   // keep the entry on this exe's current path
     const bool startMin = args.cheatFile.empty() && (args.minimized || early.startMinimized);
     if (startMin && (early.minimizeToTray || early.closeToTray)) {
@@ -700,7 +713,9 @@ int RunWindow(const AppArgs& args, const std::filesystem::path& settings)
         wo.settingsRoot = settings;
         wo.hotkeys = args.hotkeys;
         wo.pid = args.pid;
+        wo.playTone = PlayTone;
         TrainerWindow app(wo);
+        app.setHotkeySounds(early.hotkeySounds);   // the library keeps it in step with Settings
         g_app = &app;
         std::vector<ID3D11ShaderResourceView*> textures;
         std::optional<LibraryWindow> lib;
@@ -759,8 +774,10 @@ int RunWindow(const AppArgs& args, const std::filesystem::path& settings)
             if (IsIconic(g_hwnd) || !IsWindowVisible(g_hwnd)) {
                 // Minimized or in the notification area: no frames, but running games and the
                 // trainer's status are still followed twice a second, and messages become
-                // notifications while hidden.
-                MsgWaitForMultipleObjects(0, nullptr, FALSE, 250, QS_ALLINPUT);
+                // notifications while hidden. With hotkey sounds on and a game attached the wait
+                // is short, so the tone follows the key at once.
+                MsgWaitForMultipleObjects(0, nullptr, FALSE, app.wantsSoundTick() ? 30 : 250, QS_ALLINPUT);
+                app.soundTick();
                 const auto now = std::chrono::steady_clock::now();
                 if (lib && now - lastTick >= std::chrono::milliseconds(500)) {
                     lastTick = now;
@@ -773,6 +790,7 @@ int RunWindow(const AppArgs& args, const std::filesystem::path& settings)
                 continue;
             }
             if (lib) noticeSerial = lib->noticeSerial();   // seen in the window itself
+            app.soundTick();
             if (g_resizeW && g_resizeH) {
                 gfx.releaseTarget();
                 gfx.swapChain->ResizeBuffers(0, g_resizeW, g_resizeH, DXGI_FORMAT_UNKNOWN, 0);
@@ -910,6 +928,7 @@ int RunScreenshot(const AppArgs& args, const std::filesystem::path& settings)
             pf.loadTexture = [&](const std::filesystem::path& f, bool blurred) { return LoadTexture(gfx.device, f, blurred, textures); };
             lib.emplace(LibraryOptionsFrom(args, settings, true), app, std::move(pf));
             if (!args.search.empty()) lib->setSearch(args.search);
+            for (const std::string& id : args.favourites) lib->harnessFavourite(id);
             if (args.page.rfind("game:", 0) == 0) {
                 if (!lib->openGame(args.page.substr(5))) Report("note: no game " + args.page.substr(5) + " in the library");
             } else if (!args.page.empty()) {
@@ -978,6 +997,10 @@ int RunScreenshot(const AppArgs& args, const std::filesystem::path& settings)
                 for (const std::string& id : args.toggles)
                     if (const std::string e = app.harnessToggle(id); !e.empty()) Report("toggle " + id + ": " + e);
                 for (const std::string& id : args.folds) app.harnessFold(id);
+                for (const std::string& id : args.pins) {   // one a frame, as clicks are
+                    app.harnessPin(id);
+                    renderFrame(false);
+                }
                 for (const std::string& id : args.presses)
                     if (const std::string e = app.harnessPress(id); !e.empty()) Report("press " + id + ": " + e);
                 for (const auto& [id, v] : args.sets)

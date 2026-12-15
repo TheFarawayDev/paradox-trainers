@@ -57,7 +57,7 @@ const char* usageText()
            "                [--steam-root <dir>] [--epic-file <file>] [--gog-file <file>]\n"
            "Render harness: --screenshot <out.png> [--size WxH] [--scale <s>] [--frames <n>]\n"
            "                [--delay <ms>] [--mouse X,Y] [--toggle <id>] [--press <id>]\n"
-           "                [--fold <category>] [--fit]\n"
+           "                [--fold <category>] [--pin <id>] [--favourite <game id>] [--fit]\n"
            "                [--set <id>=<number>] [--show signatures|presets] [--capture <id> [--key <keys>]]\n"
            "                [--hotkeys] [--page library|updates|help|settings|credits|game:<id>] [--search <text>]\n"
            "                [--processes <a.exe,b.exe>] [--ask <question>] [--splash <seconds>]\n"
@@ -197,6 +197,10 @@ AppArgs parseArgs(const std::vector<std::wstring>& args)
             a.fit = true;
         } else if (arg == L"--fold") {
             if (next(v)) a.folds.push_back(narrow(v));
+        } else if (arg == L"--pin") {
+            if (next(v)) a.pins.push_back(narrow(v));
+        } else if (arg == L"--favourite") {
+            if (next(v)) a.favourites.push_back(narrow(v));
         } else if (arg == L"--press") {
             if (next(v)) a.presses.push_back(narrow(v));
         } else if (arg == L"--set") {

@@ -48,7 +48,13 @@ struct MenuModel {
     size_t cheatCount = 0;
     static MenuModel build(const CheatFile& file);
     const RowModel* findRow(std::string_view cheatId) const;
+    // The "Pinned" card: the rows of these cheats again, in the order given. It is a view the app
+    // adds above the categories, not a category of the cheat file. Ids the file does not have (a
+    // cheat a trainer update removed) and doubles are left out; no rows means there is no card.
+    CardModel pinnedCard(const std::vector<std::string>& cheatIds) const;
 };
+// The pinned card's id. A category id never starts with '#', so it cannot clash with one.
+inline constexpr const char* kPinnedCardId = "#pinned";
 
 // Decimals needed to show multiples of 'step' exactly (0.5 -> 1, 0.25 -> 2, 1000 -> 0), max 6.
 int decimalsForStep(double step);

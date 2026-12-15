@@ -3,6 +3,7 @@
 // per category with a form row per cheat (label / control / live value / hotkey chip), the side
 // cards and the footer. Platform code (window, D3D11, file dialog, keyboard hook) lives in main.cpp.
 #pragma once
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -14,6 +15,7 @@
 
 #include "core/model.h"
 #include "core/settings.h"
+#include "core/sounds.h"
 #include "imgui.h"
 #include "paradox/engine.h"
 
@@ -33,6 +35,9 @@ struct WindowOptions {
     std::filesystem::path settingsRoot;   // per-game ini files go to <root>\games
     bool hotkeys = true;                  // register global hotkeys
     uint32_t pid = 0;                     // attach to exactly this process (0: by exe name)
+    // Plays a hotkey tone (core/sounds.h). Only the real window sets it: the render harness and
+    // the tests leave it empty, so they never make a sound.
+    std::function<void(Tone)> playTone;
 };
 
 // How the library's game page decorates the trainer header: a cover left of the title, buttons
@@ -43,6 +48,7 @@ struct HeroChrome {
         bool primary = false;
         bool enabled = true;
         bool playIcon = false;
+        bool active = false;   // an icon action that is a mark the user set (the favourite star)
     };
     std::function<void(ImDrawList*, ImVec2, ImVec2)> drawCover;      // empty: no cover
     // Behind the whole game page (fixed while it scrolls): the game's art the glass panels sit on.
@@ -54,6 +60,8 @@ struct HeroChrome {
     bool plain = false;
     // Drawn below the status banner, above the cheat menu (the quick-start guide). Gets the width.
     std::function<void(float)> drawAfterBanner;
+    // A card of the library's in the side column, under "About this trainer" (play time). Gets the width.
+    std::function<void(float)> drawSideCard;
 };
 
 class TrainerWindow {
@@ -90,6 +98,14 @@ public:
     const CheatFile* cheatFile() const;    // the open file's contents (nullptr = none)
     void attachNow();                      // resume attaching after Detach (the helper's Attach button)
 
+    // Hotkey sounds (core/sounds.h): a tone when a hotkey, not a click in this window, switches a
+    // cheat. main.cpp calls soundTick() on every pass of its loop, also while the window is
+    // minimized or hidden; it looks at the engine about 30 times a second and costs nothing when
+    // the sounds are off. wantsSoundTick() is true while that loop should not sleep for long.
+    void setHotkeySounds(bool on) { hotkeySounds_ = on; }
+    void soundTick();
+    bool wantsSoundTick() const;
+
     std::string windowTitle() const;       // "Paradox - <game>"
     bool takeOpenRequest();                // the user asked for the file dialog (consumes it)
 
@@ -109,9 +125,22 @@ public:
     void harnessShowSignatures() { showSignaturesPopup_ = true; }
     void harnessShowPresets() { showPresetsPopup_ = true; }
     void harnessFold(const std::string& categoryId) { collapsed_.insert(categoryId); }
+    // As a click on a cheat's pin; applied with the next frame. One cheat a frame, as with a mouse.
+    void harnessPin(const std::string& cheatId) { pinFlip_ = cheatId; }
     void harnessCapture(const std::string& cheatId);
 
 private:
+    // The window just gave the engine a command itself: what it changed makes no sound.
+    void muteSound();
+    bool soundsActive() const;
+    bool hotkeySounds_ = true;
+    bool soundBaseValid_ = false;
+    EngineStatus soundBase_;               // the status the next soundTick compares with
+    std::chrono::steady_clock::time_point lastSoundTick_{};
+    // Pinned cheats: the card at the top of the menu, rebuilt when the list changes.
+    void syncPinned();
+    CardModel pinnedCard_;
+    std::string pinFlip_;                  // a cheat whose pin was clicked this frame (applied after the menu is drawn)
     float contentRight_ = 0.0f;
     struct RowUi {
         char input[64] = {};

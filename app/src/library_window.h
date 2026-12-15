@@ -20,6 +20,7 @@
 #include "core/helper.h"
 #include "core/library.h"
 #include "core/covers.h"
+#include "core/playtime.h"
 #include "core/plugin.h"
 #include "core/running.h"
 #include "core/update.h"
@@ -82,6 +83,7 @@ inline constexpr const char* kSupportedGamesUrl = "https://thefarawaydev.github.
 class LibraryWindow {
 public:
     LibraryWindow(LibraryOptions opt, TrainerWindow& trainer, LibraryPlatform platform);
+    ~LibraryWindow();                      // writes play time that was counted but not saved yet
 
     void reload();                         // catalog, settings, detection
     void draw();                           // full viewport
@@ -105,7 +107,7 @@ public:
     void hideBrand(bool on) { hideBrand_ = on; }
     const AppSettings& appSettings() const { return settings_; }
     // Work that must go on while the window is hidden in the notification area: running games
-    // (auto-open) and the trainer's status (Remember cheats).
+    // (auto-open), play time and the trainer's status (Remember cheats).
     void tick();
     // The last message shown (toast) and a number that changes with each one, so main.cpp can
     // repeat it as a notification while the window is hidden.
@@ -120,6 +122,7 @@ public:
 
     // Render harness.
     bool settled() const;
+    void harnessFavourite(const std::string& gameId) { setFavourite(gameId, !settings_.favourite(gameId)); }   // as a click on its star
     const std::vector<LibraryGame>& games() const { return games_; }
 
 private:
@@ -176,6 +179,15 @@ private:
     void runAction(const std::string& action, const std::string& gameId);
     void saveSettings();
     void toast(const std::string& text, double seconds = 6.0);
+    // Favourite games: the star on a library card and on the game page. A click is noted and
+    // applied at the start of the next frame, since it reorders the library.
+    void setFavourite(const std::string& gameId, bool on);
+    std::string favouriteFlip_;
+    // Play time (core/playtime.h): counted about once a second while a library game runs.
+    void trackPlayTime();
+    void drawPlayTimeCard(const LibraryGame& g, float width);
+    PlayTimes playTimes_;
+    std::chrono::steady_clock::time_point lastPlayStep_{};
 
     LibraryOptions opt_;
     TrainerWindow& trainer_;

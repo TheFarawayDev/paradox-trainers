@@ -486,6 +486,44 @@ TEST(library_sort_and_search)
     CHECK(!matchesSearch(v[1], "zzz"));
 }
 
+TEST(library_favourites_first)
+{
+    // The usual order: installed, then with a trainer, then by name.
+    std::vector<LibraryGame> v(5);
+    const char* ids[5] = {"e", "d", "c", "b", "a"};
+    const char* names[5] = {"Echo", "Delta", "Charlie", "Bravo", "Alpha"};
+    for (size_t i = 0; i < v.size(); ++i) {
+        v[i].entry.id = ids[i];
+        v[i].entry.name = names[i];
+        v[i].inCatalog = true;
+        v[i].installed = true;
+    }
+    sortLibrary(v);
+    auto order = [&] {
+        std::string s;
+        for (const LibraryGame& g : v) s += g.entry.id;
+        return s;
+    };
+    CHECK_EQ(order(), std::string("abcde"));
+
+    // No favourites: nothing moves.
+    favouritesFirst(v, {});
+    CHECK_EQ(order(), std::string("abcde"));
+    // Favourites come first; among themselves and among the rest the usual order stays, whatever
+    // order they were chosen in. An id that is not in the library changes nothing.
+    favouritesFirst(v, {"d", "b", "not-here"});
+    CHECK_EQ(order(), std::string("bdace"));
+    // Taking one out again: sort as usual, then move the favourites that are left.
+    sortLibrary(v);
+    favouritesFirst(v, {"d"});
+    CHECK_EQ(order(), std::string("dabce"));
+    // A favourite that is not installed still comes before the installed games.
+    v[4].installed = false;   // "e"
+    sortLibrary(v);
+    favouritesFirst(v, {"e"});
+    CHECK_EQ(order(), std::string("eabcd"));
+}
+
 // ------------------------------------------------------------------ manual games
 TEST(manual_games_persist)
 {
@@ -610,6 +648,54 @@ TEST(app_settings_dev_flag)
     CHECK_EQ(back.other.size(), size_t{1});
 }
 
+TEST(app_settings_favourites_and_sounds)
+{
+    const fs::path file = appSettingsPath(scratchDir("appsettings-favourites"));
+    AppSettings s;
+    REQUIRE(loadAppSettings(file, s));
+    CHECK(s.hotkeySounds);            // on unless the user turns it off
+    CHECK(s.favourites.empty());
+    CHECK(!s.favourite("moonwake"));
+
+    CHECK(s.setFavourite("moonwake", true));
+    CHECK(s.setFavourite("dirttown", true));
+    CHECK(!s.setFavourite("moonwake", true));    // already a favourite
+    CHECK(!s.setFavourite("starfall", false));   // was not one
+    CHECK(!s.setFavourite("", true));
+    s.hotkeySounds = false;
+    s.tipsSeen = {"moonwake"};
+    s.other.push_back({"theme", "navy"});
+    REQUIRE(saveAppSettings(file, s));
+    const std::string text = test::readText(file);
+    CHECK(text.find("hotkey_sounds = 0\r\n") != std::string::npos);
+    CHECK(text.find("favourites = moonwake, dirttown\r\n") != std::string::npos);
+
+    AppSettings back;
+    REQUIRE(loadAppSettings(file, back));
+    CHECK(!back.hotkeySounds);
+    CHECK(back.favourites == (std::vector<std::string>{"moonwake", "dirttown"}));   // in the order chosen
+    CHECK(back.favourite("dirttown"));
+    CHECK(back.tipsSeen == std::vector<std::string>{"moonwake"});
+    REQUIRE(back.other.size() == 1);   // keys Paradox does not know are still kept
+    CHECK_EQ(back.other[0].first, std::string("theme"));
+
+    CHECK(back.setFavourite("moonwake", false));
+    back.hotkeySounds = true;
+    REQUIRE(saveAppSettings(file, back));
+    AppSettings again;
+    REQUIRE(loadAppSettings(file, again));
+    CHECK(again.hotkeySounds);
+    CHECK(again.favourites == std::vector<std::string>{"dirttown"});
+
+    // A file from before these settings, or edited by hand.
+    test::writeText(file, "[app]\r\ndev = 0\r\nfavourites =  a , b,, a ; mine\r\n");
+    AppSettings hand;
+    REQUIRE(loadAppSettings(file, hand));
+    CHECK(hand.hotkeySounds);
+    CHECK(hand.favourites == (std::vector<std::string>{"a", "b"}));
+    CHECK(hand.other.empty());
+}
+
 TEST(args_library_options)
 {
     const AppArgs a = parseArgs({L"--catalog", L"c.json", L"--dev", L"--steam-root", L"s", L"--epic-file", L"e.dat", L"--gog-file", L"g.json",
@@ -626,4 +712,9 @@ TEST(args_library_options)
     CHECK(!parseArgs({L"--page", L"nowhere"}).error.empty());
     CHECK(parseArgs({L"--no-detect"}).noDetect);
     CHECK_EQ(parseArgs({L"--page", L"credits"}).error, std::string());
+    // Harness: a click on a cheat's pin and on a game's star.
+    const AppArgs p = parseArgs({L"--screenshot", L"o.png", L"--pin", L"god", L"--pin", L"gold", L"--favourite", L"moonwake"});
+    CHECK_EQ(p.error, std::string());
+    CHECK(p.pins == (std::vector<std::string>{"god", "gold"}));
+    CHECK(p.favourites == std::vector<std::string>{"moonwake"});
 }

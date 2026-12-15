@@ -233,6 +233,14 @@ void sortLibrary(std::vector<LibraryGame>& games)
     });
 }
 
+void favouritesFirst(std::vector<LibraryGame>& games, const std::vector<std::string>& favourites)
+{
+    if (favourites.empty()) return;
+    std::stable_partition(games.begin(), games.end(), [&](const LibraryGame& g) {
+        return std::find(favourites.begin(), favourites.end(), g.entry.id) != favourites.end();
+    });
+}
+
 bool matchesSearch(const LibraryGame& g, const std::string& query)
 {
     const std::string q = lower(trim(query));
@@ -342,6 +350,45 @@ bool AppSettings::tipSeen(const std::string& gameId) const
     return std::find(tipsSeen.begin(), tipsSeen.end(), gameId) != tipsSeen.end();
 }
 
+bool AppSettings::favourite(const std::string& gameId) const
+{
+    return std::find(favourites.begin(), favourites.end(), gameId) != favourites.end();
+}
+
+bool AppSettings::setFavourite(const std::string& gameId, bool on)
+{
+    if (gameId.empty() || favourite(gameId) == on) return false;
+    if (on) favourites.push_back(gameId);
+    else std::erase(favourites, gameId);
+    return true;
+}
+
+namespace {
+
+// "a, b, c" as a list of ids: trimmed, no empty entries, no doubles.
+std::vector<std::string> idList(const std::string& value)
+{
+    std::vector<std::string> out;
+    size_t start = 0;
+    while (start <= value.size()) {
+        size_t end = value.find(',', start);
+        if (end == std::string::npos) end = value.size();
+        const std::string id = trim(value.substr(start, end - start));
+        if (!id.empty() && std::find(out.begin(), out.end(), id) == out.end()) out.push_back(id);
+        start = end + 1;
+    }
+    return out;
+}
+
+std::string joinIds(const std::vector<std::string>& ids)
+{
+    std::string s;
+    for (const std::string& id : ids) s += (s.empty() ? "" : ", ") + id;
+    return s;
+}
+
+}  // namespace
+
 bool loadAppSettings(const std::filesystem::path& file, AppSettings& out, std::string* err)
 {
     out = AppSettings{};
@@ -377,16 +424,10 @@ bool loadAppSettings(const std::filesystem::path& file, AppSettings& out, std::s
         else if (key == "close_to_tray") out.closeToTray = on;
         else if (key == "start_with_windows") out.startWithWindows = on;
         else if (key == "start_minimized") out.startMinimized = on;
-        else if (key == "tips_seen") {
-            size_t start = 0;
-            while (start <= value.size()) {
-                size_t end = value.find(',', start);
-                if (end == std::string::npos) end = value.size();
-                const std::string id = trim(value.substr(start, end - start));
-                if (!id.empty() && !out.tipSeen(id)) out.tipsSeen.push_back(id);
-                start = end + 1;
-            }
-        } else if (!key.empty()) out.other.push_back({key, value});
+        else if (key == "hotkey_sounds") out.hotkeySounds = on;
+        else if (key == "tips_seen") out.tipsSeen = idList(value);
+        else if (key == "favourites") out.favourites = idList(value);
+        else if (!key.empty()) out.other.push_back({key, value});
     }
     return true;
 }
@@ -407,9 +448,9 @@ bool saveAppSettings(const std::filesystem::path& file, const AppSettings& s, st
     text += std::string("close_to_tray = ") + (s.closeToTray ? "1" : "0") + "\r\n";
     text += std::string("start_with_windows = ") + (s.startWithWindows ? "1" : "0") + "\r\n";
     text += std::string("start_minimized = ") + (s.startMinimized ? "1" : "0") + "\r\n";
-    std::string tips;
-    for (const std::string& id : s.tipsSeen) tips += (tips.empty() ? "" : ", ") + id;
-    text += "tips_seen = " + tips + "\r\n";
+    text += std::string("hotkey_sounds = ") + (s.hotkeySounds ? "1" : "0") + "\r\n";
+    text += "tips_seen = " + joinIds(s.tipsSeen) + "\r\n";
+    text += "favourites = " + joinIds(s.favourites) + "\r\n";
     for (const auto& [k, v] : s.other) text += k + " = " + v + "\r\n";
     std::filesystem::path tmp = file;
     tmp += L".tmp";

@@ -1196,6 +1196,33 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 c, ImU32 color, float size)
         dl->AddPolyline(pts, 5, color, ImDrawFlags_Closed, th);
         break;
     }
+    case Icon::Star:
+    case Icon::StarFilled: {
+        // Five points, the first straight up; the filled one is the same outline over its fill.
+        ImVec2 pts[10];
+        for (int i = 0; i < 10; ++i) {
+            const float a = -3.14159265f * 0.5f + 3.14159265f * static_cast<float>(i) / 5.0f;
+            const float r = (i % 2 == 0 ? 0.40f : 0.17f) * s;
+            pts[i] = ImVec2(c.x + std::cos(a) * r, c.y + 0.03f * s + std::sin(a) * r);
+        }
+        if (icon == Icon::StarFilled) dl->AddConcavePolyFilled(pts, 10, color);
+        dl->AddPolyline(pts, 10, color, ImDrawFlags_Closed, th);
+        break;
+    }
+    case Icon::Pin:
+    case Icon::PinFilled: {
+        // A push pin, leaning to the right: a head that widens into its collar, and the needle.
+        // Few, large shapes, so it still reads at the size of a row's icon.
+        static constexpr float kBody[6][2] = {{-0.15f, -0.36f}, {0.15f, -0.36f}, {0.12f, -0.07f}, {0.29f, 0.11f}, {-0.29f, 0.11f}, {-0.12f, -0.07f}};
+        const float ca = 0.7660f, sa = 0.6428f;   // 40 degrees
+        auto turn = [&](float x, float y) { return ImVec2(c.x + (x * ca - y * sa) * s, c.y + 0.02f * s + (x * sa + y * ca) * s); };
+        ImVec2 pts[6];
+        for (int i = 0; i < 6; ++i) pts[i] = turn(kBody[i][0], kBody[i][1]);
+        if (icon == Icon::PinFilled) dl->AddConcavePolyFilled(pts, 6, color);
+        dl->AddPolyline(pts, 6, color, ImDrawFlags_Closed, th);
+        dl->AddLine(turn(0.0f, 0.11f), turn(0.0f, 0.44f), color, th);
+        break;
+    }
     case Icon::Person: {
         dl->AddCircle(ImVec2(c.x, c.y - 0.17f * s), 0.14f * s, color, 20, th);
         ImVec2 pts[9];   // the shoulders: half an oval
@@ -1603,6 +1630,38 @@ bool IconButton(const char* id, Icon icon, const char* tip, float size, bool act
     DrawIcon(dl, icon, c, Col(ink), Px(tok::kIconBox) + Px(2));
     if (hov) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     if (hov && tip && *tip) Tooltip(tip);
+    ImGui::RenderNavCursor(ImRect(p, q), ImGui::GetItemID());
+    return pressed;
+}
+
+bool IconToggle(const char* id, Icon off, Icon on, bool set, const char* tip, float size, bool shown, bool plate)
+{
+    ImGuiWindow* win = ImGui::GetCurrentWindow();
+    if (win->SkipItems) return false;
+    const ImGuiID gid = win->GetID(id);
+    const float d = size > 0.0f ? size : Px(24);
+    const ImVec2 p = win->DC.CursorPos;
+    const ImRect bb(p, ImVec2(p.x + d, p.y + d));
+    ImGui::ItemSize(bb);
+    if (!ImGui::ItemAdd(bb, gid)) return false;
+    bool hovered = false, held = false;
+    const bool pressed = ImGui::ButtonBehavior(bb, gid, &hovered, &held);
+    const bool focused = ImGui::IsItemFocused() && ImGui::GetCurrentContext()->NavCursorVisible;
+    if (shown || focused || hovered) {
+        ImDrawList* dl = win->DrawList;
+        const ImVec2 c(std::round(p.x + d * 0.5f), std::round(p.y + d * 0.5f));
+        if (plate) {
+            dl->AddRectFilled(bb.Min, bb.Max, Col(Alpha(theme::Bg(), hovered ? 0.92f : 0.78f)), Radius());
+            dl->AddRect(bb.Min, bb.Max, Col(Alpha(kWhite, hovered ? 0.18f : 0.10f)), Radius());
+        }
+        const ImVec4 ink = set ? (hovered ? theme::AccentHover() : theme::Accent()) : (hovered ? theme::Text() : theme::TextMuted());
+        DrawIcon(dl, set ? on : off, c, Col(ink), Px(tok::kIconBox));
+    }
+    if (hovered) {
+        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        if (tip && *tip && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) Tooltip(tip);
+    }
+    ImGui::RenderNavCursor(bb, gid);
     return pressed;
 }
 

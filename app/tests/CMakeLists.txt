@@ -2,7 +2,8 @@
 #   paradox_app_tests  menu model, number formatting/parsing, hotkey ini, hotkey capture, command
 #                      line; the library: VDF parser, Steam/Epic/GOG detection against the fixture
 #                      tree data/library (never the real machine), catalog, badges and order, manual
-#                      games; the in-game trainer launcher (scripted, and for real against the
+#                      games; favourites, pinned cheats, play time and the hotkey tones (made-up
+#                      clocks and statuses, nothing is played); the in-game trainer launcher (scripted, and for real against the
 #                      test's own target process with paradox_test_plugin.dll); no window (uses
 #                      the engine tests' framework, paradox_testlib)
 #   app_render_library the library page from the fixture catalog and fixture Steam/Epic/GOG roots
@@ -23,7 +24,7 @@ add_library(paradox_test_plugin SHARED plugin_fixture.cpp)
 target_compile_definitions(paradox_test_plugin PRIVATE ${PARADOX_DEFINES})
 target_compile_options(paradox_test_plugin PRIVATE ${PARADOX_CXX_FLAGS} /WX)
 
-add_executable(paradox_app_tests test_app.cpp test_library.cpp test_helper.cpp test_plugin.cpp test_covers.cpp test_update.cpp)
+add_executable(paradox_app_tests test_app.cpp test_library.cpp test_helper.cpp test_plugin.cpp test_covers.cpp test_update.cpp test_playtime.cpp)
 add_dependencies(paradox_app_tests paradox_test_plugin)
 target_compile_definitions(paradox_app_tests PRIVATE ${PARADOX_DEFINES}
     PARADOX_REPO_ROOT="${CMAKE_SOURCE_DIR}" PARADOX_TEST_WORK="${PARADOX_APP_TEST_WORK}"

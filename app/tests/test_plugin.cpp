@@ -1,6 +1,7 @@
 // In-game trainers: the launcher sequence against scripted operations (no process is touched),
 // the worker thread, and the real Windows operations against the test's own copy of the Paradox
-// RE target with a do-nothing DLL. It never looks for, opens or stops any other process.
+// RE target with a do-nothing DLL; and, with the engine attached to that same target, which tone
+// a hotkey gets. It never looks for, opens or stops any other process.
 #include <windows.h>
 
 #include <atomic>
@@ -9,6 +10,8 @@
 #include <vector>
 
 #include "core/plugin.h"
+#include "core/sounds.h"
+#include "paradox/engine.h"
 #include "test_framework.h"
 
 using namespace paradox;
@@ -365,4 +368,78 @@ TEST(plugin_windows_ops_load_a_dll_into_our_own_target)
 
     target.stop();   // our own target, by its handle
     CHECK(!ops.alive(pid));
+}
+
+// ------------------------------------------------------------------ hotkey tones, real statuses
+// The tone for a hotkey is chosen from two engine statuses (core/sounds.h). Here the statuses come
+// from the real engine, attached by process id to the test's own target: a hotkey runs the same
+// commands as these calls. The engine's hotkeys stay off, and nothing is played.
+TEST(sounds_tone_from_real_engine_statuses)
+{
+    const fs::path exe = test::targetExe();
+    REQUIRE(!exe.empty());
+    const fs::path work = fs::path(PARADOX_TEST_WORK) / "sounds";
+    fs::create_directories(work);
+    OwnTarget target;
+    REQUIRE(target.start(exe, work / "truth.json"));
+
+    EngineOptions opt;
+    opt.cheatFile = test::repoRoot() / "games" / "test-target" / "trainer.json";
+    opt.pid = target.pid();
+    opt.hotkeys = false;
+    Engine eng(opt);
+    REQUIRE(eng.start());
+    for (int i = 0; i < 500 && eng.status().state != EngineState::Attached; ++i) Sleep(20);
+    REQUIRE(eng.status().state == EngineState::Attached);
+
+    // A switch goes on, then off.
+    EngineStatus before = eng.status();
+    REQUIRE(eng.toggle("god", true).ok);
+    EngineStatus after = eng.status();
+    CHECK(hotkeyTone(before, after) == Tone::On);
+    before = after;
+    REQUIRE(eng.toggle("god", false).ok);
+    after = eng.status();
+    CHECK(hotkeyTone(before, after) == Tone::Off);
+
+    // A key that cannot do anything: this cheat needs the one that was just turned off. Twice,
+    // as a key pressed twice.
+    for (int i = 0; i < 2; ++i) {
+        before = eng.status();
+        const CommandResult r = eng.toggle("flag_bit", true);
+        CHECK(!r.ok);
+        after = eng.status();
+        CHECK_MSG(hotkeyTone(before, after) == Tone::Fail, r.message);
+    }
+
+    // Nothing pressed: the game's values move and the engine keeps working, in silence.
+    before = eng.status();
+    Sleep(400);
+    after = eng.status();
+    CHECK(hotkeyTone(before, after) == Tone::None);
+
+    // A frozen value is a switch like any other.
+    before = eng.status();
+    REQUIRE(eng.toggle("freeze_gold", true).ok);
+    after = eng.status();
+    CHECK(hotkeyTone(before, after) == Tone::On);
+    Sleep(300);
+    CHECK(hotkeyTone(after, eng.status()) == Tone::None);
+    before = eng.status();
+    REQUIRE(eng.toggle("freeze_gold", false).ok);
+    CHECK(hotkeyTone(before, eng.status()) == Tone::Off);
+
+    // A button that worked leaves nothing in the status to tell it from a click, so it is silent.
+    before = eng.status();
+    REQUIRE(eng.press("add_treasury").ok);
+    CHECK(hotkeyTone(before, eng.status()) == Tone::None);
+
+    // Detach turns every switch off by itself: no tone.
+    REQUIRE(eng.toggle("god", true).ok);
+    before = eng.status();
+    eng.detach();
+    CHECK(hotkeyTone(before, eng.status()) == Tone::None);
+
+    eng.stop();
+    target.stop();   // our own target, by its handle
 }

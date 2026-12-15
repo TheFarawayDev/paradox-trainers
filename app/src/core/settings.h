@@ -14,6 +14,8 @@
 //   reset_world = 1         ; the cheat's warning was accepted once
 //   [presets]
 //   1 = Easy start | freeze_gold, god_mode   ; a named set of switches
+//   [pinned]
+//   cheats = god_mode, add_gold              ; the cheats pinned to the top of the game page
 #pragma once
 #include <filesystem>
 #include <map>
@@ -35,6 +37,7 @@ struct CheatPreset {
 };
 inline constexpr size_t kMaxPresets = 24;
 inline constexpr size_t kMaxPresetName = 40;
+inline constexpr size_t kMaxPinned = 32;
 // A name as it is stored: one line, trimmed, without the characters the file format uses, at
 // most kMaxPresetName bytes. "" when nothing is left.
 std::string presetName(const std::string& typed);
@@ -47,8 +50,14 @@ struct GameSettings {
     bool rememberCheats = false;                       // [options] remember_cheats
     std::map<std::string, std::string> restore;       // [restore] cheat id -> "on" or an option index
     std::vector<CheatPreset> presets;                 // [presets], in the order they were saved
+    // Pinned cheats: shown again in a card at the top of the game page, in the order they were pinned.
+    std::vector<std::string> pinned;                  // [pinned] cheats = <id>, <id>
     // Sections/keys Paradox does not know, kept verbatim on save.
     std::vector<std::pair<std::string, std::vector<std::pair<std::string, std::string>>>> other;
+
+    bool isPinned(const std::string& cheatId) const;
+    // Pins or unpins a cheat; false when nothing changed (also when the list is full).
+    bool setPinned(const std::string& cheatId, bool on);
 
     // Records the user's hotkey for a cheat; an entry equal to the file's key is removed.
     void setHotkey(const std::string& cheatId, const std::string& text, const std::string& fileDefault);

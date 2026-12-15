@@ -85,6 +85,8 @@ size_t trainerCount(const Catalog& catalog);
 
 // Installed first, then games with a trainer, then by name (case-insensitive).
 void sortLibrary(std::vector<LibraryGame>& games);
+// The user's favourites (game ids) move to the front; inside each group the order stays as it was.
+void favouritesFirst(std::vector<LibraryGame>& games, const std::vector<std::string>& favourites);
 // Case-insensitive match on the name, id or process; an empty query matches everything.
 bool matchesSearch(const LibraryGame& g, const std::string& query);
 
@@ -118,7 +120,9 @@ std::vector<TrainerBuild> readTrainerBuilds(const std::filesystem::path& cheatFi
 //   download_covers = 1      fetch a missing game cover from Steam's image server (default on)
 //   auto_update = 1          look for a newer Paradox at startup, download it and install it at
 //                            the next start (default on)
+//   hotkey_sounds = 1        a short tone when a hotkey switches a cheat (default on)
 //   tips_seen = a, b         games whose quick-start guide was dismissed
+//   favourites = a, b        the user's favourite games, shown first in the library
 struct AppSettings {
     bool dev = false;
     bool autoOpenTrainer = true;
@@ -133,8 +137,13 @@ struct AppSettings {
     bool closeToTray = false;
     bool startWithWindows = false;
     bool startMinimized = false;
+    bool hotkeySounds = true;
     std::vector<std::string> tipsSeen;
     bool tipSeen(const std::string& gameId) const;
+    std::vector<std::string> favourites;   // game ids, in the order they were chosen
+    bool favourite(const std::string& gameId) const;
+    // Adds or removes a favourite; false when nothing changed.
+    bool setFavourite(const std::string& gameId, bool on);
     std::vector<std::pair<std::string, std::string>> other;   // other [app] keys, verbatim
 };
 std::filesystem::path appSettingsPath(const std::filesystem::path& settingsRoot);

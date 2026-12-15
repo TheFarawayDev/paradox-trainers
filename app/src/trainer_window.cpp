@@ -117,6 +117,9 @@ void TrainerWindow::close()
     pending_ = Pending{};
     wasAttached_ = false;
     restoreNote_.clear();
+    pinnedCard_ = CardModel{};
+    pinFlip_.clear();
+    soundBaseValid_ = false;
 }
 
 std::string TrainerWindow::windowTitle() const
@@ -139,6 +142,7 @@ void TrainerWindow::loadSettings()
     settings_ = GameSettings{};
     settingsFile_.clear();
     settingsError_.clear();
+    pinnedCard_ = CardModel{};
     const CheatFile& cf = engine_->file();
     if (cf.game.id.empty()) return;
     settingsFile_ = gameSettingsPath(opt_.settingsRoot, cf.game.id);
@@ -155,7 +159,10 @@ void TrainerWindow::loadSettings()
             for (size_t i = 0; i < cf.cheats.size(); ++i)
                 if (cf.cheats[i].id == id) setRowError(i, "Your saved hotkey " + key + " is not used: " + r.message, 12.0);
     }
+    syncPinned();
 }
+
+void TrainerWindow::syncPinned() { pinnedCard_ = menu_.pinnedCard(settings_.pinned); }
 
 void TrainerWindow::saveSettings()
 {
@@ -198,6 +205,7 @@ void TrainerWindow::syncRemember()
             if (!row->warning.empty() && (acc == settings_.warningsAccepted.end() || !acc->second)) continue;
             if (engine_->toggle(id, true).ok) ++turned;
         }
+        muteSound();
         if (turned) {
             status_ = engine_->status();
             restoreNote_ = "Remembered cheats: turned " + std::to_string(turned) + (turned == 1 ? " switch" : " switches") + " back on.";
@@ -334,6 +342,7 @@ void TrainerWindow::execute(const Pending& p)
     }
     if (!r.ok) setRowError(row->cheatIndex, capitalized(r.message));
     else if (row->cheatIndex < rows_.size()) rows_[row->cheatIndex].error.clear();
+    muteSound();
     poll(true);
 }
 
@@ -357,6 +366,7 @@ void TrainerWindow::applyNumberText(const RowModel& row, const std::string& text
         return;
     }
     const CommandResult r = isInt ? engine_->setNumber(row.id, iv) : engine_->setNumber(row.id, dv);
+    muteSound();
     if (!r.ok) {
         setRowError(row.cheatIndex, capitalized(r.message));
     } else {
@@ -375,6 +385,7 @@ std::string TrainerWindow::harnessToggle(const std::string& id)
     for (const CheatState& c : status_.cheats)
         if (c.id == id) cs = &c;
     const CommandResult r = engine_->toggle(id, !(cs && cs->on));
+    muteSound();
     poll(true);
     return r.ok ? std::string() : r.message;
 }
@@ -383,6 +394,7 @@ std::string TrainerWindow::harnessPress(const std::string& id)
 {
     if (!engine_) return "no file";
     const CommandResult r = engine_->press(id);
+    muteSound();
     poll(true);
     return r.ok ? std::string() : r.message;
 }
@@ -435,6 +447,7 @@ void TrainerWindow::applyHotkey(int rowIndex, const std::string& text)
     if (!engine_ || idx < 0 || static_cast<size_t>(idx) >= engine_->file().cheats.size()) return;
     const Cheat& c = engine_->file().cheats[static_cast<size_t>(idx)];
     const CommandResult r = engine_->setHotkey(c.id, text);
+    muteSound();
     if (!r.ok) {
         setRowError(static_cast<size_t>(idx), capitalized(r.message));
     } else {
@@ -519,6 +532,34 @@ void TrainerWindow::attachNow()
     poll(true);
 }
 
+// ============================================================================ hotkey sounds
+bool TrainerWindow::soundsActive() const { return engine_ && opt_.playTone && opt_.hotkeys && hotkeySounds_; }
+
+bool TrainerWindow::wantsSoundTick() const { return soundsActive() && soundBaseValid_ && soundBase_.state == EngineState::Attached; }
+
+void TrainerWindow::soundTick()
+{
+    if (!soundsActive()) {
+        soundBaseValid_ = false;
+        return;
+    }
+    // Often enough that the tone follows the key at once while attached; rarely otherwise.
+    const auto now = std::chrono::steady_clock::now();
+    const auto every = std::chrono::milliseconds(wantsSoundTick() ? 30 : 250);
+    if (soundBaseValid_ && now - lastSoundTick_ < every) return;
+    lastSoundTick_ = now;
+    EngineStatus s = engine_->status();
+    if (soundBaseValid_)
+        if (const Tone t = hotkeyTone(soundBase_, s); t != Tone::None) opt_.playTone(t);
+    soundBase_ = std::move(s);
+    soundBaseValid_ = true;
+}
+
+void TrainerWindow::muteSound()
+{
+    if (engine_ && soundBaseValid_) soundBase_ = engine_->status();
+}
+
 std::string TrainerWindow::takeHeroAction()
 {
     std::string a;
@@ -596,10 +637,11 @@ void TrainerWindow::drawEmpty(float width)
 // facts are in the "About this trainer" card.
 namespace {
 // Icon buttons for the chrome's secondary actions; the rest are text buttons.
-bool HeroIconFor(const std::string& id, w::Icon* icon)
+bool HeroIconFor(const HeroChrome::Action& a, w::Icon* icon)
 {
-    if (id == "help") *icon = w::Icon::Help;
-    else if (id == "remove") *icon = w::Icon::Close;
+    if (a.id == "help") *icon = w::Icon::Help;
+    else if (a.id == "remove") *icon = w::Icon::Close;
+    else if (a.id == "favourite") *icon = a.active ? w::Icon::StarFilled : w::Icon::Star;
     else return false;
     return true;
 }
@@ -647,7 +689,7 @@ void TrainerWindow::drawHero(float width)
     for (size_t i = 0; i < chrome_.actions.size(); ++i) {
         const HeroChrome::Action& a = chrome_.actions[i];
         w::Icon ic;
-        if (!a.primary && HeroIconFor(a.id, &ic)) {
+        if (!a.primary && HeroIconFor(a, &ic)) {
             iconActions.push_back(i);
             continue;
         }
@@ -675,10 +717,10 @@ void TrainerWindow::drawHero(float width)
     for (size_t i : iconActions) {
         const HeroChrome::Action& a = chrome_.actions[i];
         w::Icon ic = w::Icon::Help;
-        HeroIconFor(a.id, &ic);
+        HeroIconFor(a, &ic);
         ImGui::SetCursorScreenPos(ImVec2(ix, std::round(top + (titleH - iconD) * 0.5f)));
         ImGui::BeginDisabled(!a.enabled);
-        if (w::IconButton(("##hero_" + a.id).c_str(), ic, a.tip.empty() ? a.label.c_str() : (a.label + ". " + a.tip).c_str(), iconD)) heroAction_ = a.id;
+        if (w::IconButton(("##hero_" + a.id).c_str(), ic, a.tip.empty() ? a.label.c_str() : (a.label + ". " + a.tip).c_str(), iconD, a.active)) heroAction_ = a.id;
         ImGui::EndDisabled();
         ix += iconD + w::GapSm();
     }
@@ -1006,10 +1048,28 @@ void TrainerWindow::drawMenu(float width)
         w::EndCard();
         y = ImGui::GetCursorPosY() + w::Gap();
     }
+    // The cheats the user pinned come first, in a card of their own; each is also still in its category.
+    if (!pinnedCard_.rows.empty()) {
+        ImGui::SetCursorPos(ImVec2(x0, y));
+        drawCard(pinnedCard_, leftW);
+        y = ImGui::GetCursorPosY() + w::Gap();
+    }
     for (const CardModel& card : menu_.cards) {
         ImGui::SetCursorPos(ImVec2(x0, y));
         drawCard(card, leftW);
         y = ImGui::GetCursorPosY() + w::Gap();
+    }
+    // A pin clicked on a row: applied here, after both copies of the row are drawn.
+    if (!pinFlip_.empty()) {
+        const std::string id = std::move(pinFlip_);
+        pinFlip_.clear();
+        const bool pin = !settings_.isPinned(id);
+        if (settings_.setPinned(id, pin)) {
+            saveSettings();
+            syncPinned();
+        } else if (const RowModel* row = menu_.findRow(id); row && pin) {
+            setRowError(row->cheatIndex, "The pinned card is full. Unpin a cheat first");
+        }
     }
     float sideY = y;
     if (wide) sideY = y0;
@@ -1037,6 +1097,7 @@ w::Icon CategoryIcon(const std::string& id)
 void TrainerWindow::drawCard(const CardModel& card, float width)
 {
     const bool folded = collapsed_.count(card.id) > 0;
+    const bool pinnedCard = card.id == kPinnedCardId;
     if (w::BeginCard(card.id.c_str(), ImVec2(width, 0))) {
         // Header: name, how many cheats (and how many are on), fold chevron. The whole row folds.
         const float iw = ImGui::GetContentRegionAvail().x;
@@ -1057,7 +1118,7 @@ void TrainerWindow::drawCard(const CardModel& card, float width)
         // The category's own icon in a small tile; every trainer has the same categories.
         const float tile = hh, nameX = o.x + tile + w::Px(12);
         dl->AddRectFilled(o, ImVec2(o.x + tile, o.y + tile), w::Col(w::Alpha(th::Accent(), 0.12f)), w::RadiusSm());
-        w::DrawIcon(dl, CategoryIcon(card.id), ImVec2(o.x + tile * 0.5f, o.y + tile * 0.5f), w::Col(th::Sky()), w::Px(16));
+        w::DrawIcon(dl, pinnedCard ? w::Icon::Pin : CategoryIcon(card.id), ImVec2(o.x + tile * 0.5f, o.y + tile * 0.5f), w::Col(th::Sky()), w::Px(16));
         dl->AddText(hf, hpx, ImVec2(nameX, ty), w::Col(th::Text()), card.name.c_str());
         int on = 0;
         for (const RowModel& r : card.rows)
@@ -1082,7 +1143,8 @@ void TrainerWindow::drawCard(const CardModel& card, float width)
             const float lx = o.x + iw - w::Px(96) - w::Px(12) - w::TextW(sf, colLabel);
             if (lx > hx + w::Px(48)) dl->AddText(sf, spx, ImVec2(std::round(lx), sy), w::Col(th::TextDim()), colLabel);
         }
-        if (hov) w::Tooltip(folded ? "Show this category's cheats." : "Fold this category.");
+        if (hov) w::Tooltip(pinnedCard ? (folded ? "Show your pinned cheats." : "Fold your pinned cheats. Each one is also in its category below.")
+                                       : (folded ? "Show this category's cheats." : "Fold this category."));
         if (!folded) {
             ImGui::Dummy(ImVec2(iw, w::Px(8)));
             bool first = true;
@@ -1142,10 +1204,10 @@ void TrainerWindow::drawRow(const RowModel& row, float iw, bool first)
     const ImVec2 rowMin = o, rowMax(o.x + iw, o.y + rowH);
     if (!first) w::FadeLine(dl, o.x, o.x + iw, o.y + 0.5f, w::Col(th::RowLine()));
     const bool isOn = cs && cs->on && available;
+    const bool hovRow = ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(rowMin, rowMax);
     // A row that is on: a faint accent wash and a bar on the card's left edge.
     {
         ImGuiWindow* win = ImGui::GetCurrentWindow();
-        const bool hovRow = ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(rowMin, rowMax);
         if (isOn || hovRow) {
             dl->PushClipRect(win->OuterRectClipped.Min, win->OuterRectClipped.Max, false);
             const float ex = win->Pos.x + 1.0f, ex2 = win->Pos.x + win->Size.x - 2.0f;
@@ -1169,10 +1231,15 @@ void TrainerWindow::drawRow(const RowModel& row, float iw, bool first)
     const float namePx = w::FontPx(bf);
     const bool hasInfo = !row.description.empty();
     const float infoW = hasInfo ? w::Px(8) + w::Px(16) : 0.0f;
+    // The pin comes last on the name's line. Its room is always kept, so nothing moves when it
+    // shows: under the pointer, or always once the cheat is pinned.
+    const bool canPin = !settingsFile_.empty();
+    const float pinBox = w::Px(24);
+    const float pinW = canPin ? w::Px(4) + pinBox : 0.0f;
     // A switch or a button sits at the right end of the control column, so the name may run
     // into the part of that column they leave free.
     const bool smallControl = row.control == Control::Toggle || row.control == Control::Button;
-    const float nameMaxW = std::max(w::Px(40), labelW + (smallControl ? std::max(0.0f, ctlW - actW - gap) : 0.0f) - badgesW - infoW);
+    const float nameMaxW = std::max(w::Px(40), labelW + (smallControl ? std::max(0.0f, ctlW - actW - gap) : 0.0f) - badgesW - infoW - pinW);
     const bool nameClipped = w::DrawTextFit(dl, bf, ImVec2(o.x, ly + std::floor((nameH - namePx) * 0.5f)), nameColor, row.name.c_str(), nameMaxW);
     float bx = o.x + std::min(w::TextW(bf, row.name.c_str()), nameMaxW);
     if (hasInfo) {
@@ -1188,6 +1255,15 @@ void TrainerWindow::drawRow(const RowModel& row, float iw, bool first)
     for (const auto& b : badges) {
         bx += w::GapSm();
         bx += w::BadgeAt(dl, ImVec2(bx, ly), b.first, available ? b.second : w::Alpha(b.second, 0.6f));
+    }
+    bool pinHovered = false;
+    if (canPin) {
+        const bool pinned = settings_.isPinned(row.id);
+        ImGui::SetCursorScreenPos(ImVec2(std::round(bx + w::Px(4)), std::round(ly + (nameH - pinBox) * 0.5f)));
+        if (w::IconToggle("##pin", w::Icon::Pin, w::Icon::PinFilled, pinned,
+                          pinned ? "Pinned. Click to take it off the top of this page." : "Pin this cheat to the top of this page.", pinBox, pinned || hovRow))
+            pinFlip_ = row.id;
+        pinHovered = ImGui::IsItemHovered();
     }
     float dy = ly + nameH;
     if (!detail.empty()) {
@@ -1376,7 +1452,9 @@ void TrainerWindow::drawRow(const RowModel& row, float iw, bool first)
     drawHotkeyChip(row, cs, ImVec2(xKey, o.y + std::round((rowH - chipH) * 0.5f)), keyW, chipH);
 
     // Why a cheat is unavailable, anywhere on the row but the chip.
-    if (!available && ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(rowMin, ImVec2(xKey - gap * 0.5f, rowMax.y))) {
+    if (pinHovered) {
+        // the pin says what it does
+    } else if (!available && ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(rowMin, ImVec2(xKey - gap * 0.5f, rowMax.y))) {
         const std::string reason = cs && !cs->reason.empty() ? cs->reason : std::string("not available");
         // Plain words for most people; the engine's own reason (value, signature, error) otherwise.
         const bool versionMiss = reason.find("signature") != std::string::npos || reason.find("pattern") != std::string::npos;
@@ -1502,6 +1580,11 @@ void TrainerWindow::drawSideCards(float width)
     }
     w::EndCard();
     ImGui::Dummy(ImVec2(0, w::Gap()));
+    if (chrome_.drawSideCard) {
+        ImGui::SetCursorPosX(x0);
+        chrome_.drawSideCard(width);
+        ImGui::Dummy(ImVec2(0, w::Gap()));
+    }
 
     // Hotkeys: the keys that are set, in the menu's order, as a quick reference.
     rows = 0;
@@ -1739,6 +1822,7 @@ void TrainerWindow::applyPreset(const CheatPreset& preset)
     int on = 0, off = 0, failed = 0;
     for (const std::string& id : plan.turnOff) (engine_->toggle(id, false).ok ? off : failed)++;
     for (const std::string& id : plan.turnOn) (engine_->toggle(id, true).ok ? on : failed)++;
+    muteSound();
     poll(true);
     std::string note = "Preset " + preset.name + ": ";
     if (on == 0 && off == 0) note += "the switches already match.";

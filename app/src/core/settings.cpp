@@ -145,6 +145,23 @@ PresetPlan planPreset(const CheatPreset& preset, const std::vector<PresetSwitch>
     return plan;
 }
 
+bool GameSettings::isPinned(const std::string& cheatId) const
+{
+    return std::find(pinned.begin(), pinned.end(), cheatId) != pinned.end();
+}
+
+bool GameSettings::setPinned(const std::string& cheatId, bool on)
+{
+    if (cheatId.empty() || !std::all_of(cheatId.begin(), cheatId.end(), isKeyChar) || isPinned(cheatId) == on) return false;
+    if (on) {
+        if (pinned.size() >= kMaxPinned) return false;
+        pinned.push_back(cheatId);
+    } else {
+        std::erase(pinned, cheatId);
+    }
+    return true;
+}
+
 void GameSettings::setHotkey(const std::string& cheatId, const std::string& text, const std::string& fileDefault)
 {
     if (text == fileDefault) hotkeys.erase(cheatId);
@@ -194,6 +211,11 @@ bool loadGameSettings(const std::filesystem::path& file, GameSettings& out, std:
                 if (!id.empty() && std::all_of(id.begin(), id.end(), isKeyChar)) ids.push_back(id);
             }
             out.savePreset(value.substr(0, bar), std::move(ids));
+        } else if (section == "pinned" && key == "cheats") {
+            // cheats = <id>, <id>
+            std::string id;
+            std::istringstream list(value);
+            while (std::getline(list, id, ',')) out.setPinned(trim(id), true);
         } else if (section == "hotkeys") {
             out.hotkeys[key] = value;
         } else if (section == "warnings") {
@@ -243,6 +265,11 @@ bool saveGameSettings(const std::filesystem::path& file, const GameSettings& s, 
             for (size_t i = 0; i < p.on.size(); ++i) os << (i ? ", " : " ") << p.on[i];
             os << "\r\n";
         }
+    }
+    if (!s.pinned.empty()) {
+        os << "\r\n[pinned]\r\ncheats =";
+        for (size_t i = 0; i < s.pinned.size(); ++i) os << (i ? ", " : " ") << s.pinned[i];
+        os << "\r\n";
     }
     for (const auto& [section, keys] : s.other) {
         os << "\r\n[" << section << "]\r\n";

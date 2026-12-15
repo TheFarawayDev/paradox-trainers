@@ -1,8 +1,8 @@
 # Paradox.exe: the game library and trainer window (milestones M3 and M4 of docs/platform/PLAN.md).
 #   paradox_app_core  window-independent logic: menu model, settings (hotkey ini), command line,
 #                     hotkey capture, the catalog, game detection (Steam VDF, Epic, GOG, manual)
-#                     and the library model, running-game matching, the in-game trainer launcher
-#                     (plugin) and the helper (answers and the
+#                     and the library model, running-game matching, play time, the hotkey tones,
+#                     the in-game trainer launcher (plugin) and the helper (answers and the
 #                     setup check); unit-tested by app/tests without a window
 #   Paradox           Win32 + D3D11 + Dear ImGui exe (static CRT), with an offscreen render harness
 #                     (--screenshot) used by app/tools/screenshots.ps1 and the app_render test
@@ -22,6 +22,8 @@ add_library(paradox_app_core STATIC
     src/core/detect.cpp src/core/detect.h
     src/core/library.cpp src/core/library.h
     src/core/running.cpp src/core/running.h
+    src/core/playtime.cpp src/core/playtime.h
+    src/core/sounds.cpp src/core/sounds.h
     src/core/plugin.cpp src/core/plugin.h
     src/core/covers.cpp src/core/covers.h
     src/core/update.cpp src/core/update.h
@@ -43,7 +45,7 @@ set_target_properties(Paradox PROPERTIES OUTPUT_NAME "Paradox")
 target_compile_definitions(Paradox PRIVATE ${PARADOX_DEFINES} PARADOX_APP_VERSION="${PROJECT_VERSION}")
 target_compile_options(Paradox PRIVATE ${PARADOX_CXX_FLAGS} /WX)
 target_link_libraries(Paradox PRIVATE paradox_app_core paradox_imgui
-    d3d11 dxgi d3dcompiler dwmapi windowscodecs uuid ole32 shell32 user32 gdi32 winhttp)
+    d3d11 dxgi d3dcompiler dwmapi windowscodecs uuid ole32 shell32 user32 gdi32 winhttp winmm)
 
 # The library reads <exe dir>\games\catalog.json and the cheat files it points to: copy the
 # games/ tree (catalog, trainer.json, sigs.ini) next to Paradox.exe after every build.

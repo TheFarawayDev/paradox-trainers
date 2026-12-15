@@ -252,6 +252,13 @@ TEST(helper_answers_plain_questions)
     CHECK_EQ(First(ask("where are my settings stored", none)), std::string("settings"));
     CHECK(HasTopic(ask("my game is missing from the library", none), "add_game"));
     CHECK(HasTopic(ask("EasyAntiCheat", none), "anticheat"));
+    CHECK_EQ(First(ask("how do I pin a cheat", none)), std::string("favourites"));
+    CHECK_EQ(First(ask("mark a game as a favorite", none)), std::string("favourites"));
+    CHECK_EQ(First(ask("what does the star do", none)), std::string("favourites"));
+    CHECK_EQ(First(ask("how is play time counted", none)), std::string("playtime"));
+    CHECK_EQ(First(ask("why are my hours lower than on Steam", none)), std::string("playtime"));
+    CHECK_EQ(First(ask("what is the beep when I press a key", none)), std::string("hotkeys"));
+    CHECK_EQ(First(ask("hotkey sounds", none)), std::string("hotkeys"));
     CHECK(ask("", none).empty());
     CHECK(ask("purple elephants dancing", none).empty());
     CHECK(ask("hotkey", none, 1).size() == 1);

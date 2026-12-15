@@ -141,6 +141,84 @@ TEST(app_menu_skips_empty_categories_and_marks_plugins)
     CHECK_EQ(std::string(multiplayerLabel(r.file.trainer.multiplayer)), std::string("Synced"));
 }
 
+// ------------------------------------------------------------------ pinned cheats
+TEST(app_menu_pinned_card)
+{
+    const LoadResult r = loadDemo();
+    REQUIRE(r.ok());
+    const MenuModel m = MenuModel::build(r.file);
+    // Nothing pinned: no rows, so the window draws no card.
+    CHECK(m.pinnedCard({}).rows.empty());
+
+    // The card lists the pinned cheats in the order they were pinned, whatever their category,
+    // and leaves out ids the file does not have and doubles.
+    const CardModel card = m.pinnedCard({"god", "treasury", "gone_in_an_update", "god", "freeze_gold"});
+    CHECK_EQ(card.id, std::string(kPinnedCardId));
+    CHECK_EQ(card.name, std::string("Pinned"));
+    REQUIRE(card.rows.size() == 3);
+    CHECK_EQ(card.rows[0].id, std::string("god"));
+    CHECK_EQ(card.rows[1].id, std::string("treasury"));
+    CHECK_EQ(card.rows[2].id, std::string("freeze_gold"));
+    // Each row is the same row as in its category: same cheat, same control, same hotkey.
+    for (const RowModel& row : card.rows) {
+        const RowModel* own = m.findRow(row.id);
+        REQUIRE(own);
+        CHECK_EQ(row.cheatIndex, own->cheatIndex);
+        CHECK(row.control == own->control);
+        CHECK_EQ(row.name, own->name);
+        CHECK_EQ(row.fileHotkey, own->fileHotkey);
+    }
+    // It is a view: the categories are untouched and it is not one of them.
+    CHECK_EQ(m.cards.size(), size_t{3});
+    for (const CardModel& c : m.cards) CHECK(c.id != card.id);
+    CHECK_EQ(m.cheatCount, r.file.cheats.size());
+}
+
+TEST(app_settings_pinned_cheats)
+{
+    const auto dir = scratch("ini-pinned");
+    const auto file = gameSettingsPath(dir, "test-target");
+    GameSettings s;
+    CHECK(!s.isPinned("god"));
+    CHECK(s.setPinned("god", true));
+    CHECK(s.setPinned("treasury", true));
+    CHECK(!s.setPinned("god", true));          // already pinned
+    CHECK(!s.setPinned("", true));
+    CHECK(!s.setPinned("bad id", true));       // not a cheat id
+    CHECK(!s.setPinned("freeze_gold", false)); // was not pinned
+    CHECK(s.pinned == (std::vector<std::string>{"god", "treasury"}));
+    s.setHotkey("god", "F9", "F8");
+    s.savePreset("Easy", {"god"});
+    std::string err;
+    REQUIRE(saveGameSettings(file, s, &err));
+    CHECK(test::readText(file).find("[pinned]\r\ncheats = god, treasury\r\n") != std::string::npos);
+
+    GameSettings back;
+    REQUIRE(loadGameSettings(file, back, &err));
+    CHECK(back.pinned == (std::vector<std::string>{"god", "treasury"}));   // the order they were pinned in
+    CHECK(back.isPinned("treasury"));
+    CHECK_EQ(back.hotkeys["god"], std::string("F9"));   // the other settings are still there
+    CHECK_EQ(back.presets.size(), size_t{1});
+
+    // Unpinning the last one removes the section.
+    CHECK(back.setPinned("god", false));
+    CHECK(back.setPinned("treasury", false));
+    REQUIRE(saveGameSettings(file, back, &err));
+    CHECK(test::readText(file).find("[pinned]") == std::string::npos);
+    GameSettings empty;
+    REQUIRE(loadGameSettings(file, empty, &err));
+    CHECK(empty.pinned.empty());
+
+    // A file written by hand: spaces, doubles and broken ids are tolerated; the list has a limit.
+    test::writeText(file, "[pinned]\r\ncheats =  a_cheat ,b-cheat,, a_cheat , no good ; mine\r\n");
+    GameSettings hand;
+    REQUIRE(loadGameSettings(file, hand, &err));
+    CHECK(hand.pinned == (std::vector<std::string>{"a_cheat", "b-cheat"}));
+    GameSettings full;
+    for (size_t i = 0; i < kMaxPinned + 5; ++i) full.setPinned("cheat_" + std::to_string(i), true);
+    CHECK_EQ(full.pinned.size(), kMaxPinned);
+}
+
 // ------------------------------------------------------------------ numbers
 TEST(app_number_formatting)
 {

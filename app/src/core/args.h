@@ -60,6 +60,8 @@ struct AppArgs {
     std::vector<std::string> toggles, presses;
     bool fit = false;                 // --fit: the harness scales the interface for --size, as a window does
     std::vector<std::string> folds;   // --fold <category id>: that category's card is shown folded
+    std::vector<std::string> pins;    // --pin <cheat id>: as a click on that cheat's pin (pins it, or unpins a pinned one)
+    std::vector<std::string> favourites;   // --favourite <game id>: as a click on that game's star
     std::vector<std::pair<std::string, std::string>> sets;   // cheat id -> number text
     std::string show;             // "signatures"
     std::string capture;          // cheat id whose hotkey chip shows the capture state
