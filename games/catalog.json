@@ -203,6 +203,34 @@
       ]
     },
     {
+      "id": "empire-at-war",
+      "name": "Star Wars: Empire at War",
+      "process": "StarWarsG.exe",
+      "stores": {
+        "steam": 32470,
+        "epic": null,
+        "gog": null
+      },
+      "trainer": {
+        "version": "0.1.0",
+        "updated": "2026-12-15",
+        "author": "thefarawaydev",
+        "cheats": 4,
+        "categories": 2,
+        "multiplayer": "blocked"
+      },
+      "path": "games/empire-at-war/trainer.json",
+      "status": "ready",
+      "hidden": false,
+      "summary": "Edit, add and freeze your credits and set your technology level in single player, for the base game and Forces of Corruption.",
+      "cheat_names": [
+        "Credits",
+        "Add 10,000 credits",
+        "Freeze credits",
+        "Technology level"
+      ]
+    },
+    {
       "id": "supremeruler2030",
       "name": "Supreme Ruler 2030",
       "process": "SupremeRuler2030.exe",

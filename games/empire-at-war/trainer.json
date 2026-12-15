@@ -1,0 +1,58 @@
+{
+  "format": 1,
+  "x_note": "Made by static analysis of the two game exes of Steam build 15987880 (the base game and Forces of Corruption): every site was read in the disassembly of the files on disk, and nothing in this file has been tried in the running game yet. Both games run under the same process name and use the same player code, so this one file serves both: every signature matches exactly once in each exe, and 'builds' lists both. The credits (f32 at +0x70) and the technology level (i32 at +0x84) are fields of the local player's object. The game keeps its players in a static list and picks the local one by an index stored in it; when a game ends the list is emptied but its array keeps the old pointers, so a plain pointer path could lead into freed memory. The signature 'players' is therefore a capture signature inside the game's own local-player function, behind its empty-list check: the values exist only while the game itself is asking for the local player, and every write happens right after such a call. The evidence is in sigs.ini. The same player object is expected to hold the credits in galactic conquest, in the battles fought from it and in skirmish (the display and the script commands read this one field); that was not checked in the running game. Only the local player's object is written and no game code is patched, so computer players are not affected. Looked for and left out: free or instant production, no population limit and fast hero respawn (the code that charges, times and limits them serves every player, computer players included, and a byte patch cannot tell the local player apart), invulnerable units (the game sets it per unit through a function call, there is no switch per player), revealing the map (the game does it through function calls that also rebuild the fog, not through a value) and the credit limit at +0x74 (the game computes it again by itself).",
+  "x_catalog": {
+    "status": "ready",
+    "hidden": false,
+    "summary": "Edit, add and freeze your credits and set your technology level in single player, for the base game and Forces of Corruption."
+  },
+  "game": {
+    "id": "empire-at-war",
+    "name": "Star Wars: Empire at War",
+    "process": "StarWarsG.exe",
+    "module": "StarWarsG.exe",
+    "steam_appid": 32470,
+    "builds": [
+      { "label": "Steam build 15987880", "pe_timestamp": "0x670021BB", "size_of_image": "0x00BD8000" },
+      { "label": "Forces of Corruption, Steam build 15987880", "pe_timestamp": "0x67002393", "size_of_image": "0x00CC0000" }
+    ]
+  },
+  "trainer": {
+    "version": "0.1.0",
+    "author": "thefarawaydev",
+    "updated": "2026-12-15",
+    "multiplayer": "blocked",
+    "plugin": null
+  },
+  "signatures": "sigs.ini",
+  "values": {
+    "local_index": { "type": "i32", "address": "player_list + 0x30",
+      "x_note": "index of the local player in the player array; the game's own local-player function reads it the same way" },
+    "credits": { "type": "f32", "address": "[players + ${local_index}*8] + 0x70",
+      "x_note": "the local player's credits; 'players' is a capture signature, so the value is there only while the game is asking for the local player" },
+    "tech_level": { "type": "i32", "address": "[players + ${local_index}*8] + 0x84",
+      "x_note": "the local player's technology level; the game's own setter keeps it between 0 and the highest level of the current game (+0x88)" }
+  },
+  "categories": [
+    { "id": "money", "name": "Money and resources" },
+    { "id": "game", "name": "Game" }
+  ],
+  "cheats": [
+    { "id": "credits", "name": "Credits", "category": "money", "control": "number", "action": "set",
+      "value": "credits", "min": 0, "max": 10000000, "step": 1000,
+      "description": "Your credits in galactic conquest and skirmish. Type an amount and press Enter or Apply. Where the game has a credit limit, it can bring a larger amount back down.",
+      "warning": "Single player only. In a multiplayer game your game stops matching the other players'." },
+    { "id": "add_credits", "name": "Add 10,000 credits", "category": "money", "control": "button", "action": "add",
+      "value": "credits", "amount": 10000, "hotkey": "F6",
+      "description": "Adds 10,000 to your credits.",
+      "warning": "Single player only. In a multiplayer game your game stops matching the other players'." },
+    { "id": "freeze_credits", "name": "Freeze credits", "category": "money", "control": "toggle", "action": "freeze",
+      "value": "credits", "hotkey": "F7",
+      "description": "Keeps your credits where they are, whatever you build or earn.",
+      "warning": "Single player only. In a multiplayer game your game stops matching the other players'." },
+    { "id": "tech_level", "name": "Technology level", "category": "game", "control": "number", "action": "set",
+      "value": "tech_level", "min": 0, "max": 5, "step": 1,
+      "description": "Your technology level, from 0 to 5. Type a level and press Enter or Apply. The game shows no message about the new level.",
+      "warning": "Single player only. In a multiplayer game your game stops matching the other players'." }
+  ]
+}
