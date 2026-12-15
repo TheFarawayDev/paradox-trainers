@@ -52,6 +52,7 @@ jobs:
       # The tests build their own small target program with cl, so the build runs inside the
       # Visual Studio command prompt environment.
       - name: Build and test
+        id: build
         shell: cmd
         run: |
           for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do set "VSROOT=%%i"
@@ -100,16 +101,25 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $files = Get-Content release-files.txt
-          gh release create "v$env:PARADOX_VERSION" @files --title "Paradox $env:PARADOX_VERSION" --notes-file notes.md --target $env:GITHUB_SHA
-          if ($LASTEXITCODE -ne 0) { throw 'The release was not published' }
+          # An array even for one file: a single string would be passed letter by letter.
+          $files = @(Get-Content release-files.txt | Where-Object { $_ })
+          $out = gh release create "v$env:PARADOX_VERSION" @files --title "Paradox $env:PARADOX_VERSION" --notes-file notes.md --target $env:GITHUB_SHA 2>&1
+          $rc = $LASTEXITCODE
+          $out | ForEach-Object { Write-Host $_ }
+          if ($rc -ne 0) {
+            $text = (($out | ForEach-Object { "$_" }) -join "`n").Replace('%', '%25').Replace("`r", '').Replace("`n", '%0A')
+            Write-Host "::error title=Publish the release::$text"
+            throw 'The release was not published'
+          }
 
       # The log of a failed run needs a sign-in to read; these notes on the run do not.
       - name: Say what failed
         if: failure()
         shell: pwsh
         run: |
-          if (Test-Path build.log) {
+          if ('${{ steps.build.outcome }}' -eq 'success') {
+            Write-Host '::error title=Release::The build and every test passed; a later step failed'
+          } elseif (Test-Path build.log) {
             $lines = @(Select-String -Path build.log -Pattern 'error |FAIL|\*\*\*Failed|  x |not found|cannot' | Select-Object -First 30 | ForEach-Object { $_.Line.Trim() })
             if (-not $lines.Count) { $lines = @(Get-Content build.log -Tail 30) }
             $text = ($lines -join "`n").Replace('%', '%25').Replace("`r", '').Replace("`n", '%0A')
