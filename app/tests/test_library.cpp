@@ -610,6 +610,53 @@ TEST(manual_games_in_the_library)
     CHECK_EQ(games[1].entry.id, std::string("manual-puzzle_box"));
 }
 
+// A cheat file whose signatures are matched in a DLL (game.module) lists that DLL's builds, so the
+// library compares the DLL beside the exe and not the exe.
+TEST(library_build_check_uses_the_module)
+{
+    const fs::path root = fixtureCopy("module-build");
+    const fs::path cheats = root / "games" / "moonwake" / "trainer.json";
+    std::string text = test::readText(cheats);
+    const std::string from = "\"module\": \"Moonwake.exe\"", fromBuilds = "\"builds\": []";
+    REQUIRE(text.find(from) != std::string::npos);
+    REQUIRE(text.find(fromBuilds) != std::string::npos);
+    text.replace(text.find(from), from.size(), "\"module\": \"GameCode.dll\"");
+    text.replace(text.find(fromBuilds), fromBuilds.size(),
+                 "\"builds\": [ { \"label\": \"build 7\", \"pe_timestamp\": \"0x6A0000AA\", \"size_of_image\": \"0x400000\" } ]");
+    test::writeText(cheats, text);
+    CHECK_EQ(readTrainerModule(cheats), std::string("GameCode.dll"));
+    CHECK_EQ(readTrainerModule(root / "games" / "starfall-colony" / "trainer.json"), std::string("StarfallColony.exe"));
+    CHECK(readTrainerModule(root / "games" / "missing" / "trainer.json").empty());
+
+    Catalog c;
+    REQUIRE(loadCatalog(root / "games" / "catalog.json", c));
+    // The exe carries the listed timestamp and the DLL does not: only the DLL counts.
+    writeFakePe(root / "elsewhere" / "Moonwake.exe", 0x6A0000AA);
+    const fs::path file = manualGamesPath(root / "settings");
+    REQUIRE(saveManualGames(file, {manualGameFor(c, root / "elsewhere" / "Moonwake.exe")}));
+    DetectSources none;
+    none.steam = none.epic = none.gog = false;
+    auto moonwake = [&]() {
+        const auto games = buildLibrary(c, detectInstalled(none, file), false);
+        const LibraryGame* g = byId(games, "moonwake");
+        return g ? *g : LibraryGame{};
+    };
+    LibraryGame g = moonwake();
+    CHECK(g.installed);
+    CHECK(g.build == BuildMatch::Unknown);   // no DLL beside the exe: no claim either way
+
+    writeFakePe(root / "elsewhere" / "GameCode.dll", 0x6A0000BB);
+    g = moonwake();
+    CHECK(g.build == BuildMatch::NotVerified);
+    CHECK_EQ(g.exeTimestamp, uint32_t{0x6A0000BB});
+
+    writeFakePe(root / "elsewhere" / "gamecode.DLL", 0x6A0000AA);   // the same file: names ignore case
+    g = moonwake();
+    CHECK(g.build == BuildMatch::Verified);
+    CHECK_EQ(g.buildLabel, std::string("build 7"));
+    CHECK_EQ(g.exeTimestamp, uint32_t{0x6A0000AA});
+}
+
 // ------------------------------------------------------------------ exe files and settings
 TEST(pe_info_and_find_exe)
 {

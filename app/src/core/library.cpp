@@ -42,11 +42,33 @@ bool fileExists(const std::filesystem::path& p)
     return !p.empty() && std::filesystem::exists(p, ec);
 }
 
-void checkBuild(LibraryGame& g)
+// The cheat file's "game" object, parsed into doc; null when the file cannot be read.
+const json::Value* readGameObject(const std::filesystem::path& cheatFile, json::Value& doc)
+{
+    std::ifstream in(cheatFile, std::ios::binary);
+    if (!in) return nullptr;
+    std::ostringstream ss;
+    ss << in.rdbuf();
+    json::Error err;
+    if (!json::parse(ss.str(), doc, err) || !doc.isObject()) return nullptr;
+    const json::Value* game = doc.find("game");
+    return game && game->isObject() ? game : nullptr;
+}
+
+// game.builds describes the module the signatures are matched in (game.module). That is the exe
+// for most games, and a DLL beside it for others (a Unity IL2CPP game's GameAssembly.dll), so the
+// file compared here is that module. When the module file is not found there is no claim.
+void checkBuild(LibraryGame& g, const std::string& module)
 {
     g.build = BuildMatch::Unknown;
     if (g.exe.empty()) return;
-    const auto pe = readPeInfo(g.exe);
+    std::filesystem::path file = g.exe;
+    const std::wstring want = widen(module);
+    if (!want.empty() && CompareStringOrdinal(g.exe.filename().c_str(), -1, want.c_str(), -1, TRUE) != CSTR_EQUAL) {
+        file = g.exe.parent_path() / want;
+        if (!fileExists(file)) return;
+    }
+    const auto pe = readPeInfo(file);
     if (!pe) return;
     g.exeTimestamp = pe->timestamp;
     if (g.builds.empty()) return;   // nothing to compare against: no claim either way
@@ -111,18 +133,20 @@ Detected detectInstalled(const DetectSources& src, const std::filesystem::path& 
     return d;
 }
 
+std::string readTrainerModule(const std::filesystem::path& cheatFile)
+{
+    json::Value doc;
+    const json::Value* game = readGameObject(cheatFile, doc);
+    const json::Value* module = game ? game->find("module") : nullptr;
+    return module && module->isString() ? module->asString() : std::string();
+}
+
 std::vector<TrainerBuild> readTrainerBuilds(const std::filesystem::path& cheatFile)
 {
     std::vector<TrainerBuild> out;
-    std::ifstream in(cheatFile, std::ios::binary);
-    if (!in) return out;
-    std::ostringstream ss;
-    ss << in.rdbuf();
     json::Value doc;
-    json::Error err;
-    if (!json::parse(ss.str(), doc, err) || !doc.isObject()) return out;
-    const json::Value* game = doc.find("game");
-    const json::Value* builds = game && game->isObject() ? game->find("builds") : nullptr;
+    const json::Value* game = readGameObject(cheatFile, doc);
+    const json::Value* builds = game ? game->find("builds") : nullptr;
     if (!builds || !builds->isArray()) return out;
     for (const json::Value& b : builds->items()) {
         if (!b.isObject()) continue;
@@ -197,7 +221,7 @@ std::vector<LibraryGame> buildLibrary(const Catalog& catalog, const Detected& fo
         if (e.steam) g.cover = steamCover(found.steamRoot, *e.steam);
         if (g.installed && !g.cheatFile.empty()) {
             g.builds = readTrainerBuilds(g.cheatFile);
-            checkBuild(g);
+            checkBuild(g, readTrainerModule(g.cheatFile));
         }
         out.push_back(std::move(g));
     }

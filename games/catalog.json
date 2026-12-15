@@ -164,6 +164,45 @@
       ]
     },
     {
+      "id": "schedule1",
+      "name": "Schedule I",
+      "process": "Schedule I.exe",
+      "stores": {
+        "steam": 3164500,
+        "epic": null,
+        "gog": null
+      },
+      "trainer": {
+        "version": "0.1.0",
+        "updated": "2026-12-15",
+        "author": "thefarawaydev",
+        "cheats": 15,
+        "categories": 3,
+        "multiplayer": "blocked"
+      },
+      "path": "games/schedule1/trainer.json",
+      "status": "ready",
+      "hidden": false,
+      "summary": "Edit and freeze your cash and bank balance, take no damage, keep the police away, add experience, and control the clock and plant growth in single player.",
+      "cheat_names": [
+        "Health",
+        "Take no damage",
+        "Infinite stamina",
+        "Never wanted",
+        "Experience",
+        "Add 500 experience",
+        "Cash",
+        "Add $10,000 cash",
+        "Freeze cash",
+        "Bank balance",
+        "Add $10,000 to the bank",
+        "Freeze bank balance",
+        "Clock speed",
+        "Time of day",
+        "Fast plant growth"
+      ]
+    },
+    {
       "id": "supremeruler2030",
       "name": "Supreme Ruler 2030",
       "process": "SupremeRuler2030.exe",

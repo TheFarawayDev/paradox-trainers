@@ -63,7 +63,7 @@ struct LibraryGame {
     std::vector<TrainerBuild> builds;      // game.builds of the cheat file
     BuildMatch build = BuildMatch::Unknown;
     std::string buildLabel;                // matching build label
-    uint32_t exeTimestamp = 0;
+    uint32_t exeTimestamp = 0;             // of the file the builds were compared with (the exe, or game.module)
     bool manual = false;                   // added with "Add game" (can be removed)
 
     bool hasTrainer() const;               // a trainer the engine can run (ready or beta with a file)
@@ -110,6 +110,9 @@ bool addManualGame(std::vector<ManualGame>& list, const ManualGame& g);
 
 // game.builds of a cheat file (read without full validation; empty when unreadable).
 std::vector<TrainerBuild> readTrainerBuilds(const std::filesystem::path& cheatFile);
+// game.module of a cheat file: the module its signatures are matched in and its builds describe
+// ("" when the file names none, which means the game's exe).
+std::string readTrainerModule(const std::filesystem::path& cheatFile);
 
 // App-wide settings: <settings root>\paradox.ini, section [app]. Unknown keys are kept.
 //   dev = 1                  show hidden catalog entries

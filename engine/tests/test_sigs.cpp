@@ -3,6 +3,7 @@
 
 #include <cstring>
 #include <map>
+#include <vector>
 
 #include "paradox/process.h"
 #include "capture.h"   // engine/src (internal): the cave code
@@ -281,6 +282,92 @@ TEST(sigs_target_exe_on_disk)
         if (it != values.end()) CHECK_MSG(r.result == it->second, e.name + " = " + std::to_string(r.result));
         else CHECK_MSG(img.sectionAt(r.result - img.base) != nullptr, e.name + " points into the image");
     }
+}
+
+// The scan range covers ".text" and the code sections that follow it without a gap: a Unity IL2CPP
+// game's GameAssembly.dll keeps the game's own code in an "il2cpp" section right behind ".text".
+TEST(sigs_scan_range_covers_adjacent_code_sections)
+{
+    struct Sec {
+        const char* name;
+        uint32_t rva, vsize, flags;
+    };
+    const uint32_t code = IMAGE_SCN_CNT_CODE | IMAGE_SCN_MEM_EXECUTE | IMAGE_SCN_MEM_READ;
+    const uint32_t data = IMAGE_SCN_CNT_INITIALIZED_DATA | IMAGE_SCN_MEM_READ;
+    auto headers = [](const std::vector<Sec>& secs, uint32_t sizeOfImage) {
+        std::vector<uint8_t> h(0x400, 0);
+        IMAGE_DOS_HEADER dos{};
+        dos.e_magic = IMAGE_DOS_SIGNATURE;
+        dos.e_lfanew = 0x80;
+        std::memcpy(h.data(), &dos, sizeof dos);
+        IMAGE_NT_HEADERS64 nt{};
+        nt.Signature = IMAGE_NT_SIGNATURE;
+        nt.FileHeader.Machine = IMAGE_FILE_MACHINE_AMD64;
+        nt.FileHeader.NumberOfSections = static_cast<WORD>(secs.size());
+        nt.FileHeader.SizeOfOptionalHeader = sizeof(IMAGE_OPTIONAL_HEADER64);
+        nt.FileHeader.TimeDateStamp = 0x6A001234;
+        nt.OptionalHeader.Magic = IMAGE_NT_OPTIONAL_HDR64_MAGIC;
+        nt.OptionalHeader.SectionAlignment = 0x1000;
+        nt.OptionalHeader.SizeOfImage = sizeOfImage;
+        nt.OptionalHeader.SizeOfHeaders = 0x400;
+        nt.OptionalHeader.ImageBase = 0x180000000;
+        std::memcpy(h.data() + 0x80, &nt, sizeof nt);
+        size_t off = 0x80 + sizeof nt;
+        for (const Sec& s : secs) {
+            IMAGE_SECTION_HEADER sh{};
+            const size_t len = std::strlen(s.name);
+            std::memcpy(sh.Name, s.name, len < 8 ? len : 8);
+            sh.VirtualAddress = s.rva;
+            sh.Misc.VirtualSize = s.vsize;
+            sh.Characteristics = s.flags;
+            std::memcpy(h.data() + off, &sh, sizeof sh);
+            off += sizeof sh;
+        }
+        return h;
+    };
+    std::string err;
+
+    // .text ends inside its last page; il2cpp starts on the next page; a later code section behind
+    // a data section is not part of the range.
+    ModuleImage img;
+    auto h = headers({{".text", 0x1000, 0x1ACB, code}, {"il2cpp", 0x3000, 0x18AC, code}, {".rdata", 0x5000, 0x800, data},
+                      {".stub", 0x6000, 0x100, code}}, 0x7000);
+    REQUIRE(img.parseHeaders(h.data(), h.size(), err));
+    CHECK_EQ(img.textBegin, uint32_t{0x1000});
+    CHECK_EQ(img.textEnd, uint32_t{0x48AC});
+    CHECK_EQ(img.timestamp, uint32_t{0x6A001234});
+
+    // A pattern in the second code section is found, one in the later section is not.
+    img.base = 0x180000000;
+    img.bytes.assign(0x7000, 0);
+    const uint8_t marker[] = {0x48, 0x8B, 0x05, 0x11, 0x22, 0x33, 0x44, 0xC3};
+    std::memcpy(img.bytes.data() + 0x3400, marker, sizeof marker);
+    const uint8_t stub[] = {0x48, 0x8B, 0x0D, 0x55, 0x66, 0x77, 0x88, 0xC3};
+    std::memcpy(img.bytes.data() + 0x6010, stub, sizeof stub);
+    SigEntry e;
+    e.name = "in_il2cpp";
+    e.pattern = "48 8B 05 ? ? ? ? C3";
+    SigResult r = resolveEntry(e, img, {});
+    CHECK_MSG(r.status == SigStatus::Ok, sigStatusName(r.status) + std::string(" ") + r.error);
+    CHECK_EQ(r.result, img.base + 0x3400);
+    e.name = "in_stub";
+    e.pattern = "48 8B 0D ? ? ? ? C3";
+    r = resolveEntry(e, img, {});
+    CHECK(r.status != SigStatus::Ok);
+
+    // A gap of a whole page between two code sections ends the range.
+    ModuleImage gap;
+    h = headers({{".text", 0x1000, 0x1000, code}, {"il2cpp", 0x3000, 0x1000, code}}, 0x4000);
+    REQUIRE(gap.parseHeaders(h.data(), h.size(), err));
+    CHECK_EQ(gap.textBegin, uint32_t{0x1000});
+    CHECK_EQ(gap.textEnd, uint32_t{0x2000});
+
+    // Without a section named .text the first code section starts the range, and it grows the same way.
+    ModuleImage other;
+    h = headers({{".rdata", 0x1000, 0x1000, data}, {"CODE", 0x2000, 0x1000, code}, {"CODE2", 0x3000, 0x234, code}}, 0x4000);
+    REQUIRE(other.parseHeaders(h.data(), h.size(), err));
+    CHECK_EQ(other.textBegin, uint32_t{0x2000});
+    CHECK_EQ(other.textEnd, uint32_t{0x3234});
 }
 
 // ---------------------------------------------------------------------------------------------

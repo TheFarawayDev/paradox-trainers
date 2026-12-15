@@ -400,7 +400,8 @@ paradox-re.cmd sig verify data\sigs.ini -i Game.exe world clock    selected entr
 gives `+N call`, a struct displacement gives `+N i8`/`i32` with `kind = value`, an immediate gives
 the same with `--want imm`. Build-dependent bytes (rip displacements, branch targets, absolute
 addresses, the value being read) are wildcarded. Every candidate is checked with the trainer's own
-resolver: exactly one match in `.text` and the expected result. `--add FILE` (or `--add profile`)
+resolver: exactly one match in the module's code (`.text` and the code sections right behind it)
+and the expected result. `--add FILE` (or `--add profile`)
 appends the best entry; `--robust` also wildcards neighbouring struct offsets. The low-level
 equivalent with positional image arguments is `sigmake insn|addr|func|string|verify`.
 `verify`, `sigs` and `update` print a warning for each value the trainer would reject (an unknown
@@ -443,8 +444,27 @@ For a Unity **Mono** game (and any .NET game) Paradox RE reads the ECMA-335 meta
 `Assembly-CSharp.dll` itself: every class with its fields (name and type) and methods, and a
 ranked list of fields whose names look like cheat targets (health, gold, ammo, stamina, xp, ...).
 Field offsets are decided by the Mono runtime when the game runs, so they are not in the files:
-use the names to know what to scan for. For **IL2CPP** the report gives the metadata version; a
-full IL2CPP dumper is not built in.
+use the names to know what to scan for. For **IL2CPP** the report gives the metadata version; the
+`il2cpp` command below reads the classes.
+
+### il2cpp: classes of a Unity IL2CPP game
+
+```
+paradox-re.cmd il2cpp info --game "C:\Games\My Game"
+paradox-re.cmd il2cpp types money --game "C:\Games\My Game"
+paradox-re.cmd il2cpp type MyGame.Player --inherited --game ...   fields with offsets, methods with RVAs
+paradox-re.cmd il2cpp methods "*Player::Take*" --game ...
+paradox-re.cmd il2cpp at 0x5F3A10 --game ...                      which method an RVA belongs to
+paradox-re.cmd il2cpp globals Player --game ...                   globals that hold class and method pointers
+paradox-re.cmd il2cpp dump -o types.txt --game ...                everything, as text
+```
+
+Static and read only: it reads `GameAssembly.dll` and `global-metadata.dat` (metadata versions 27,
+29 and 31; other versions are refused) and gives, for every class, the namespace and name, the
+fields with their types and offsets (static fields with their offset in the class's static block)
+and the address of every method. `paradox_re/il2cpp.py` documents how to get from these to an
+address expression. The game's own code is in the `il2cpp` section of `GameAssembly.dll`, right
+behind `.text`; signatures are searched in both (see `pe` for the range).
 
 ### collect: one file to share
 

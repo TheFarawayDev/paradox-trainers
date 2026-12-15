@@ -939,8 +939,9 @@ def next_steps(facts: dict, eng, profile) -> list[str]:
     if not facts["game"]["steam"].get("appid"):
         steps.append("Steam app id unknown: set game.steam_appid in trainer.json if the game is on Steam.")
     if eng.variant == "IL2CPP":
-        steps.append("IL2CPP: dump GameAssembly.dll + global-metadata.dat (metadata v%s) with an IL2CPP dumper to get "
-                     "class layouts (not built into Paradox RE yet)." % eng.details.get("il2cpp_metadata_version", "?"))
+        steps.append("IL2CPP: list the classes with field offsets and method addresses (metadata v%s): "
+                     "paradox-re il2cpp dump -o types.txt --game <folder>" %
+                     eng.details.get("il2cpp_metadata_version", "?"))
     elif eng.variant == "Mono":
         steps.append("Mono: pick values from unity_candidates.txt; their offsets are decided at runtime, so find "
                      "them with the wizard (scan) or a Mono class dumper.")

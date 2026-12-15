@@ -5,7 +5,7 @@ filled), so every address handled here is an RVA. It can be built from a file on
 running process (Process + Module), which makes the same analysis code work on both.
 
     img = PEImage.from_file(r"C:/.../Game.exe")
-    begin, end = img.text()                # range the trainer DLL scans for patterns
+    begin, end = img.text()                # range signatures are searched in (the module's code)
     img.read(rva, 16); img.i32(rva); img.function_of(rva)
 
 The header parser is self-contained (no pefile needed); it only supports x64 images (machine 0x8664).
@@ -178,12 +178,25 @@ class PEImage:
         return [(s.va, s.va + (s.vsize or s.rsize)) for s in self.sections if s.executable]
 
     def text(self) -> tuple[int, int]:
-        """(begin, end) RVAs of the range the trainer DLL scans: the section named exactly '.text',
-        else the first code section (mem::Game in the trainer's memory.cpp)."""
+        """(begin, end) RVAs of the range signatures are searched in: the section named exactly
+        '.text', else the first code section, together with the code sections that follow it without
+        a gap. A Unity IL2CPP game's GameAssembly.dll keeps the game's own code in such a section
+        ('il2cpp', right behind '.text'). ModuleImage::parseHeaders of the engine does the same."""
         sec = self.section(".text") or next((s for s in self.sections if s.is_code), None)
         if sec is None:
             raise PEError("%s has no code section" % (self.path or "image"))
-        return sec.va, min(sec.va + (sec.vsize or sec.rsize), self.size_of_image)
+        end = sec.va + (sec.vsize or sec.rsize)
+        align = max(self.section_alignment, 1)
+        grew = True
+        while grew:
+            grew = False
+            nxt = (end + align - 1) // align * align
+            for s in self.sections:
+                if s.is_code and s.va == nxt and (s.vsize or s.rsize):
+                    end = s.va + (s.vsize or s.rsize)
+                    grew = True
+                    break
+        return sec.va, min(end, self.size_of_image)
 
     def rva_to_offset(self, rva: int) -> int | None:
         """File offset of an RVA, or None if it has no file backing (e.g. .bss)."""

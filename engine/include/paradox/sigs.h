@@ -1,6 +1,6 @@
 // Paradox engine: signature files (sigs.ini) and the resolve DSL, ported from
 // supremeruler2030/src/core/sigs.cpp (sc::sigs) to run against a REMOTE module: the engine reads
-// the module image once (ModuleImage), scans its .text locally and runs the resolve steps on it;
+// the module image once (ModuleImage), scans its code locally and runs the resolve steps on it;
 // 'deref' reads the target process.
 //
 // sigs.ini (one section per signature, names are case-insensitive, a later duplicate wins):
@@ -117,7 +117,9 @@ struct ModuleImage {
     uint32_t timestamp = 0;               // FileHeader.TimeDateStamp (build identity)
     std::vector<uint8_t> bytes;           // sizeOfImage bytes; unreadable parts are zero
     std::vector<Section> sections;
-    uint32_t textBegin = 0, textEnd = 0;  // scan range (RVAs): ".text", else the first code section
+    // Scan range (RVAs): ".text", else the first code section, together with the code sections that
+    // follow it without a gap (the "il2cpp" section of a Unity IL2CPP game's GameAssembly.dll).
+    uint32_t textBegin = 0, textEnd = 0;
 
     bool contains(uint64_t rva, size_t n) const { return rva <= bytes.size() && n <= bytes.size() - rva; }
     const Section* sectionAt(uint64_t rva) const;

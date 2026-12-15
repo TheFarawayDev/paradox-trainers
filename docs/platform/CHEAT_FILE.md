@@ -71,8 +71,8 @@ document; `paradox-re cheats check` applies all of them.
 - `steam_appid`, `gog_id` (positive integers), `epic_id` (text): optional store ids, used by the
   library app to find installs.
 - `builds`: builds the file was verified on (default: none). Each entry has `pe_timestamp` and
-  `size_of_image` (hex text, `0x` and up to 8 digits, from the exe's PE header) and an optional
-  `label`. The engine still tries an unknown build (signatures usually survive patches) but shows
+  `size_of_image` (hex text, `0x` and up to 8 digits, from the PE header of `module`, which is the
+  exe unless `module` names a DLL) and an optional `label`. The engine still tries an unknown build (signatures usually survive patches) but shows
   "not verified on this game version".
 
 ## trainer
@@ -232,8 +232,9 @@ kind     = address
 required = 0
 ```
 
-- `pattern`: IDA-style bytes, `?` for a wildcard, searched in the module's `.text` section. It
-  must match exactly once.
+- `pattern`: IDA-style bytes, `?` for a wildcard, searched in the module's code: the `.text`
+  section and the code sections that follow it without a gap (a Unity IL2CPP game keeps its own
+  code in such a section of `GameAssembly.dll`). It must match exactly once.
 - `resolve`: steps applied to the match address: `+N -N rip4 rip4+K call deref i8 u8 i16 u16 i32
   u32 rva`.
 - `kind`: what the result is.

@@ -11,6 +11,7 @@ Commands (paradox-re <command> --help documents each one):
   update     after a game patch: re-find broken signatures (old exe, new exe, sigs.ini)
   cheats     cheat files (trainer.json): init/add-value/add/remove/list/check/suggest/schema
   engine     detect the game engine from the files on disk (Unity Mono/IL2CPP, Unreal, Godot, ...)
+  il2cpp     Unity IL2CPP: classes, field offsets and method addresses from the game's files
   collect    pack everything needed to build a trainer for a game into one zip to share
   profiles   list / show game profiles; 'profiles new' scaffolds a game
   read / write / pe / sigs / doctor   utilities
@@ -34,7 +35,8 @@ from .util import (ExamplesFormatter, ParadoxError, fmt_addr, fmt_hex, fmt_size,
                    run_main, warn)
 
 # Feature modules that plug in their own commands (register_commands(subparsers)), in help order.
-FEATURE_MODULES = ("wizard", "scan", "pointers", "access", "sigmaker", "updater", "cheatfile", "engine", "collect")
+FEATURE_MODULES = ("wizard", "scan", "pointers", "access", "sigmaker", "updater", "cheatfile", "engine", "il2cpp",
+                   "collect")
 
 
 # ================================================================== profile handling
@@ -202,7 +204,8 @@ def cmd_pe(args) -> int:
             rows.append((".NET", "yes (types: paradox-re engine --exe ... --candidates 30)"))
         if img is not None:
             tb, te = img.text()
-            rows += [("scan range", "%s..%s (.text)" % (fmt_hex(tb), fmt_hex(te))), ("functions", len(img.functions()))]
+            names = " + ".join(s.name for s in img.sections if s.is_code and tb <= s.va < te) or "code"
+            rows += [("scan range", "%s..%s (%s)" % (fmt_hex(tb), fmt_hex(te), names)), ("functions", len(img.functions()))]
         rows.append(("imports", "%d DLLs" % len(info.all_imports())))
         print_kv(rows)
         print()
@@ -672,7 +675,7 @@ def build_parser() -> argparse.ArgumentParser:
         if reg.get(name):
             reg[name](sub)
     _add_sig_commands(sub)
-    for name in ("sigmaker", "updater", "cheatfile", "engine", "collect"):
+    for name in ("sigmaker", "updater", "cheatfile", "engine", "il2cpp", "collect"):
         if reg.get(name):
             reg[name](sub)
 

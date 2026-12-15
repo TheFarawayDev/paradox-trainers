@@ -332,9 +332,9 @@ def _detect_unity(info: EngineInfo, exe: str) -> bool:
                 info.details["il2cpp_metadata_size"] = os.path.getsize(meta)
             except OSError:
                 pass
-        info.notes.append("IL2CPP: the C# code is compiled to native code in GameAssembly.dll. An IL2CPP dumper "
-                          "(for example Il2CppDumper or Cpp2IL) run on GameAssembly.dll and global-metadata.dat "
-                          "gives class and field offsets; Paradox RE has no built-in dumper yet.")
+        info.notes.append("IL2CPP: the C# code is compiled to native code in GameAssembly.dll. 'paradox-re il2cpp' "
+                          "reads GameAssembly.dll and global-metadata.dat and lists every class with its field "
+                          "offsets and method addresses (metadata versions 27, 29 and 31).")
     elif managed:
         info.variant = "Mono"
         info.files["assembly_csharp"] = managed

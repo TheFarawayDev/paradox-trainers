@@ -416,6 +416,20 @@ bool ModuleImage::parseHeaders(const uint8_t* hdr, size_t n, std::string& err)
         sections.push_back(s);
     }
     if (!textBegin && codeBegin) { textBegin = codeBegin; textEnd = codeEnd; }
+    // Code sections that follow the scan range without a gap belong to it. A Unity IL2CPP game's
+    // GameAssembly.dll keeps the game's own code in such a section ("il2cpp", right behind ".text").
+    // PEImage.text() of Paradox RE does the same.
+    const uint64_t align = nt.OptionalHeader.SectionAlignment ? nt.OptionalHeader.SectionAlignment : 1;
+    for (bool grew = textEnd != 0; grew;) {
+        grew = false;
+        const uint64_t next = (static_cast<uint64_t>(textEnd) + align - 1) / align * align;
+        for (const Section& s : sections)
+            if ((s.characteristics & IMAGE_SCN_CNT_CODE) && s.rva == next && s.size) {
+                textEnd = s.rva + s.size;
+                grew = true;
+                break;
+            }
+    }
     return true;
 }
 
