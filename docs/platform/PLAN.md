@@ -314,7 +314,7 @@ Trainers write to other processes' memory, so antivirus products often flag them
    Then a lighter palette with the app's grid (`PageGrid`, `GridField`), a new startup animation
    (grid, memory trace and a checklist of what Paradox found), and an owned-only library: only
    installed games (and the hidden test target in developer mode) are listed, with an empty state
-   that links the Games page when none of the user's games has a trainer. Window settings in
+   that links the list of supported games when none of the user's games has a trainer. Window settings in
    `paradox.ini`: `minimize_to_tray`, `close_to_tray`, `start_with_windows` (the user's own
    `HKCU\...\Run` value `Paradox`, with `--minimized`) and `start_minimized`, all off by default.
    While hidden, the app still follows running games and shows its messages as notifications.

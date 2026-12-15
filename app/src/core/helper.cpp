@@ -251,7 +251,7 @@ std::vector<HelpTopic> BuildTopics()
                  {"settings", "request"}});
     t.push_back({"request", "A trainer for a game that has none",
                  "New trainers arrive with catalog updates.",
-                 {"Games marked \"Planned\" have a trainer on the way. The Games page of the Paradox website lists what is planned.",
+                 {"Games marked \"Planned\" have a trainer on the way. The list of supported games on the Paradox website shows what is planned.",
                   "Paradox never makes trainers for games with anti-cheat or for online games."},
                  {"request", "request trainer", "no trainer", "new game"},
                  {"add_game"}});

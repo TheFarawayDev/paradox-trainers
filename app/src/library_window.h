@@ -77,7 +77,7 @@ struct LibraryOptions {
     bool elevated = false;                 // Paradox runs as administrator (for the setup check)
 };
 
-inline constexpr const char* kSupportedGamesUrl = "https://thefarawaydev.github.io/paradox-trainers/games.html";
+inline constexpr const char* kSupportedGamesUrl = "https://thefarawaydev.github.io/paradox-trainers/#games";
 
 class LibraryWindow {
 public:

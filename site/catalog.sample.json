@@ -1,7 +1,7 @@
 {
   "format": 1,
   "updated": "2026-12-15",
-  "x_note": "Copy of the catalog for local preview of games.html. The Pages workflow publishes games/catalog.json as catalog.json, and the page reads this file only when catalog.json is missing.",
+  "x_note": "Copy of the catalog for local preview of the site. The Pages workflow publishes games/catalog.json as catalog.json, and the site reads this file only when catalog.json is missing.",
   "games": [
     {
       "id": "dirttown",

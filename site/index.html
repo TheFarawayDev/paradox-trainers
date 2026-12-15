@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://cdn.cloudflare.steamstatic.com; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'none'">
 <title>Paradox - free trainers for PC games</title>
 <meta name="description" content="Paradox is a free trainer app for PC games on Windows 10 and 11. Cheats with hotkeys for the games you own, and multiplayer that stays in sync in supported games.">
 <meta name="theme-color" content="#0B0F14">
@@ -30,7 +30,7 @@
   <div class="wrap header-row">
     <a class="brand" href="./" aria-current="page"><svg class="brand-mark" viewBox="0 5 32 22" aria-hidden="true" focusable="false"><g fill="none" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M17.63 10.57L21.20 7.00L30.20 16.00L21.20 25.00L12.20 16.00L14.37 13.83" stroke="#1A8BDD"/><path d="M14.37 21.43L10.80 25.00L1.80 16.00L10.80 7.00L19.80 16.00L17.63 18.17" stroke="#4DB0FF"/></g></svg><span class="brand-name">Paradox</span></a>
     <nav class="site-nav" aria-label="Main">
-      <a href="games.html">Games</a>
+      <a href="#games">Games</a>
       <a class="nav-optional" href="changelog.html">Changelog</a>
       <a href="./#faq">FAQ</a>
       <a class="btn primary sm nav-cta" href="download.html">Download</a>
@@ -46,7 +46,7 @@
           <p class="lead">Paradox finds the games on your PC and gives each one a menu of cheats with hotkeys. Free, with no account. In a few games, multiplayer stays in sync for everyone running it.</p>
           <div class="btn-row">
             <a class="btn primary lg" href="download.html"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 2.5v8"/><path d="M4.5 7 8 10.5 11.5 7"/><path d="M3 13.5h10"/></svg>Download for Windows</a>
-            <a class="btn lg" href="games.html">See supported games</a>
+            <a class="btn lg" href="#games">See supported games</a>
           </div>
           <p class="hero-meta" data-release-line>For Windows 10 and 11</p>
         </div>
@@ -152,7 +152,7 @@
             <li><b>Other games are single player.</b> Without sync support, turn cheats off before you play online.</li>
             <li><b>No anti-cheat games.</b> Paradox does not work with games that use anti-cheat.</li>
           </ul>
-          <a class="btn" href="games.html">Multiplayer policy per game</a>
+          <a class="btn" href="#games">Multiplayer for each game</a>
         </div>
         <figure class="mp-art"><svg class="sync-art" viewBox="0 0 520 420" role="img" aria-labelledby="sync-t sync-d">
   <title id="sync-t">One edit, applied on every PC</title>
@@ -215,15 +215,19 @@
       <div class="section-head">
         <div>
           <h2 id="games-title">Supported games</h2>
-          <p class="lead">Each trainer is built and tested against the game before it is listed.</p>
+          <p class="lead">The games Paradox has a trainer for, and whether each one works in multiplayer.</p>
         </div>
-        <a class="btn" href="games.html">All games</a>
       </div>
-      <ul class="games-mini" data-games-mini>
-        <li><a class="mini-link" href="games.html#supremeruler2030"><div class="game-cover" aria-hidden="true"><img class="cover-img" src="assets/img/cover-supremeruler2030.svg" width="240" height="320" alt="" loading="lazy" data-steam-app="2093410"></div><div class="info"><b>Supreme Ruler 2030</b><span>Trainer v1.1.0, synced multiplayer</span><span class="badge good">Ready</span></div></a></li>
-        <li><a class="mini-link" href="games.html#dirttown"><div class="game-cover" aria-hidden="true"><img class="cover-img" src="assets/img/cover-dirttown.svg" width="240" height="320" alt="" loading="lazy" data-steam-app="5275590"></div><div class="info"><b>Dirt Town</b><span>Trainer v0.2.0, single player</span><span class="badge good">Ready</span></div></a></li>
-        <li class="more"><span>More games are on the way</span></li>
-      </ul>
+      <table class="games-table">
+        <thead>
+          <tr><th scope="col">Game</th><th scope="col">Trainer</th><th scope="col">Multiplayer</th></tr>
+        </thead>
+        <tbody data-games-list>
+          <tr><th scope="row">Supreme Ruler 2030</th><td><span class="badge good">Ready</span></td><td>Yes, synced for everyone running Paradox</td></tr>
+          <tr><th scope="row">Dirt Town</th><td><span class="badge good">Ready</span></td><td>No, single player only</td></tr>
+        </tbody>
+      </table>
+      <p class="games-more">More games are on the way</p>
     </div>
   </section>
 
@@ -261,12 +265,12 @@
               <li><b>No anti-cheat games.</b> Paradox does not work with games that use anti-cheat.</li>
               <li><b>Other games are single player only.</b> Without sync support, turn cheats off before you play online.</li>
             </ul>
-            <p>Today, Supreme Ruler 2030 supports synced multiplayer over Steam. The <a href="games.html">Games page</a> shows the multiplayer policy of every game.</p>
+            <p>Today, Supreme Ruler 2030 supports synced multiplayer over Steam. The <a href="#games">list of supported games</a> says which games work in multiplayer.</p>
           </div>
         </details>
         <details>
           <summary>Which games show up in my library?</summary>
-          <div class="answer"><p>Only games installed on your PC that Paradox has a trainer for. It looks in Steam, Epic Games and GOG, and you can add a game installed anywhere else yourself. If none of your games has a trainer yet, the library says so and links to the <a href="games.html">Games page</a>. It never fills up with games you do not own.</p></div>
+          <div class="answer"><p>Only games installed on your PC that Paradox has a trainer for. It looks in Steam, Epic Games and GOG, and you can add a game installed anywhere else yourself. If none of your games has a trainer yet, the library says so and links to the <a href="#games">list of supported games</a>. It never fills up with games you do not own.</p></div>
         </details>
         <details>
           <summary>Can Paradox keep running in the background?</summary>
@@ -278,7 +282,7 @@
         </details>
         <details>
           <summary>Which games will be supported?</summary>
-          <div class="answer"><p>Single-player games, and multiplayer games where Paradox can keep every player in sync, as long as they have no anti-cheat. New games appear on the <a href="games.html">Games page</a> when their trainers are ready.</p></div>
+          <div class="answer"><p>Single-player games, and multiplayer games where Paradox can keep every player in sync, as long as they have no anti-cheat. New games appear in the <a href="#games">list of supported games</a> when their trainers are ready.</p></div>
         </details>
       </div>
     </div>
@@ -290,7 +294,7 @@
       <div class="footer-brand"><svg class="brand-mark" viewBox="0 5 32 22" aria-hidden="true" focusable="false"><g fill="none" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M17.63 10.57L21.20 7.00L30.20 16.00L21.20 25.00L12.20 16.00L14.37 13.83" stroke="#1A8BDD"/><path d="M14.37 21.43L10.80 25.00L1.80 16.00L10.80 7.00L19.80 16.00L17.63 18.17" stroke="#4DB0FF"/></g></svg><b>Paradox</b><span>by thefarawaydev</span></div>
       <ul class="footer-links">
         <li><a href="download.html">Download</a></li>
-        <li><a href="games.html">Games</a></li>
+        <li><a href="#games">Games</a></li>
         <li><a href="changelog.html">Changelog</a></li>
         <li><a href="./#faq">FAQ</a></li>
         <li><a href="credits.html">Credits</a></li>

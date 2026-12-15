@@ -296,7 +296,7 @@
     append(panel, stateBlock('clock', 'First release coming soon', [
       'Paradox has no published release yet. The first one will appear here as soon as it is out.'
     ], [
-      h('a', { class: 'btn', href: 'games.html' }, 'See supported games')
+      h('a', { class: 'btn', href: 'index.html#games' }, 'See supported games')
     ]));
   }
   function renderError(panel, err) {
@@ -364,199 +364,10 @@
     planned: { label: 'Planned', cls: '', order: 3 }
   };
   var MULTI = {
-    plugin: { label: 'Synced, all players need Paradox', short: 'Synced multiplayer', order: 0,
-      tip: 'Each edit is applied on every PC. Every player in the session runs Paradox with the same trainer version.' },
-    local: { label: 'Single player / local only', short: 'Local only', order: 1,
-      tip: 'Cheats change this PC only and are not synced to other players.' },
-    blocked: { label: 'Single player only', short: 'Single player', order: 2,
-      tip: 'For single player. Turn cheats off before you play online.' }
+    plugin: { answer: 'Yes, synced for everyone running Paradox', order: 0 },
+    local: { answer: 'No, cheats stay on this PC', order: 1 },
+    blocked: { answer: 'No, single player only', order: 2 }
   };
-  /* Hand-made cover art; every other game gets a cover drawn from its id. Both are the first
-     picture and the fallback: a game with a Steam app id shows its real cover once that loads. */
-  var COVERS = { supremeruler2030: 'assets/img/cover-supremeruler2030.svg', dirttown: 'assets/img/cover-dirttown.svg' };
-
-  /* ---------- real cover art from Steam ----------
-     The portrait library cover (600 x 900) for a Steam app id. It is preloaded off screen and
-     put on the page only after it has loaded, so a blocked or missing picture never shows as a
-     broken image: the local drawing just stays. One request per app id per page. */
-  var STEAM_COVER = 'https://cdn.cloudflare.steamstatic.com/steam/apps/{id}/library_600x900.jpg';
-  var steamArt = {};
-  function steamCover(appId, done) {
-    var id = String(appId === null || appId === undefined ? '' : appId);
-    if (!/^[1-9]\d{0,9}$/.test(id)) return;
-    var entry = steamArt[id];
-    if (!entry) {
-      entry = steamArt[id] = { state: 'loading', url: STEAM_COVER.replace('{id}', id), waiting: [] };
-      var probe = new Image();
-      probe.referrerPolicy = 'no-referrer';
-      probe.onload = function () {
-        entry.state = probe.naturalWidth > 0 ? 'ok' : 'failed';
-        var waiting = entry.waiting; entry.waiting = [];
-        if (entry.state === 'ok') waiting.forEach(function (fn) { fn(entry.url); });
-      };
-      probe.onerror = function () { entry.state = 'failed'; entry.waiting = []; };
-      probe.src = entry.url;
-    }
-    if (entry.state === 'ok') done(entry.url);
-    else if (entry.state === 'loading') entry.waiting.push(done);
-  }
-  /* Swaps a cover picture (an <img>, or the wrapper around a drawn cover) for the real one. */
-  function upgradeCover(el, appId) {
-    steamCover(appId, function (url) {
-      var img = el;
-      if (el.tagName !== 'IMG') {
-        img = el.querySelector('img');
-        if (!img) { img = h('img', { class: 'cover-img', alt: '', decoding: 'async' }); clear(el); el.appendChild(img); }
-      }
-      img.referrerPolicy = 'no-referrer';
-      img.removeAttribute('loading');
-      img.width = 600; img.height = 900;
-      img.src = url;
-      img.classList.add('is-art');
-      var box = img.parentNode;
-      if (box && box.classList && box.classList.contains('game-cover')) box.classList.add('has-art');
-    });
-  }
-  /* Cheat groups, taken from the pages of each trainer. A catalog entry can also carry its own
-     "cheat_groups" ({ "Group": ["Cheat", ...] }); anything not in a group is listed under "Other". */
-  var GROUPS = {
-    supremeruler2030: [
-      ['Countries', ['Edit treasury', 'Add money', 'Infinite money', 'Freeze approval', 'Edit stockpiles', 'Annex, liberate or puppet']],
-      ['Government', ['Appoint leader and cabinet', 'Change government type', 'Hold elections now']],
-      ['Diplomacy', ['Lock relations', 'Sign or end treaties', 'War, peace and ceasefire']],
-      ['Military', ['Batch unit edits', 'Spawn units', 'Invincible units', 'No resupply needed', 'Fast movement', 'One-day construction', 'Instant reinforcement']],
-      ['Technology', ['Grant technologies', 'Unlock unit designs']],
-      ['Map', ['Map hex brush', 'Reveal the map']],
-      ['Game-wide and tools', ['Freeze time', 'Multiplayer sync', 'Memory scanner']]
-    ]
-  };
-
-  /* ---------- cover art: a small scene drawn from the game id (same id, same picture) ---------- */
-  function hashStr(s) {
-    var x = 2166136261;
-    for (var i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 16777619); }
-    return x >>> 0;
-  }
-  function rng(seed) {
-    var a = seed || 1;
-    return function () {
-      a = (a + 0x6D2B79F5) | 0;
-      var t = Math.imul(a ^ (a >>> 15), 1 | a);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
-  function sv(tag, attrs, kids) {
-    var el = document.createElementNS(SVGNS, tag);
-    Object.keys(attrs || {}).forEach(function (k) { el.setAttribute(k, String(attrs[k])); });
-    (kids || []).forEach(function (c) { if (c) el.appendChild(c); });
-    return el;
-  }
-  var C = { navy: '#0A0E13', lift: '#0B0F14', accent: '#4DB0FF', hover: '#DCEEFF', text: '#F2F5F8', muted: '#A3AFBB', border: '#2A3440' };
-  function f1(n) { return Math.round(n * 10) / 10; }
-  function hexPath(cx, cy, r) {
-    var d = '';
-    for (var i = 0; i < 6; i++) {
-      var a = Math.PI / 3 * i + Math.PI / 6;
-      d += (i ? 'L' : 'M') + f1(cx + r * Math.cos(a)) + ' ' + f1(cy + r * Math.sin(a));
-    }
-    return d + 'Z';
-  }
-  var MOTIFS = {
-    ridges: function (r, g) {
-      var sunX = 60 + r() * 120, sunY = 70 + r() * 40;
-      g.appendChild(sv('circle', { cx: f1(sunX), cy: f1(sunY), r: 22, fill: 'none', stroke: C.accent, 'stroke-opacity': 0.7, 'stroke-width': 1.5 }));
-      for (var l = 0; l < 5; l++) {
-        var base = 150 + l * 20, d = 'M0 ' + base, x = 0;
-        while (x < 240) { x += 20 + r() * 30; d += ' L' + f1(Math.min(x, 240)) + ' ' + f1(base - r() * (46 - l * 6)); }
-        d += ' L240 240 L0 240Z';
-        var accent = l === 2;
-        g.appendChild(sv('path', { d: d, fill: l === 4 ? C.navy : C.lift, 'fill-opacity': 0.55 + l * 0.1, stroke: accent ? C.accent : C.muted, 'stroke-opacity': accent ? 0.9 : 0.4, 'stroke-width': accent ? 1.5 : 1, 'stroke-linejoin': 'round' }));
-      }
-    },
-    orbits: function (r, g) {
-      var cx = 120, cy = 128, n = 3 + Math.floor(r() * 2);
-      for (var i = 0; i < n; i++) {
-        var rad = 30 + i * 22;
-        g.appendChild(sv('circle', { cx: cx, cy: cy, r: rad, fill: 'none', stroke: C.muted, 'stroke-opacity': 0.4, 'stroke-dasharray': i % 2 ? '2 5' : 'none' }));
-        var a = r() * Math.PI * 2;
-        g.appendChild(sv('circle', { cx: f1(cx + rad * Math.cos(a)), cy: f1(cy + rad * Math.sin(a)), r: i === n - 1 ? 4 : 2.5, fill: i === n - 1 ? C.accent : C.text, 'fill-opacity': i === n - 1 ? 1 : 0.6 }));
-      }
-      g.appendChild(sv('circle', { cx: cx, cy: cy, r: 16, fill: C.lift, stroke: C.accent, 'stroke-opacity': 0.8, 'stroke-width': 1.5 }));
-    },
-    hexes: function (r, g) {
-      var size = 17, w = size * Math.sqrt(3), lit = Math.floor(r() * 12);
-      var k = 0;
-      for (var row = 0; row < 5; row++) {
-        for (var col = 0; col < 5; col++) {
-          var cx = 32 + col * w + (row % 2 ? w / 2 : 0), cy = 64 + row * size * 1.5;
-          var keep = r() > 0.28;
-          if (!keep) continue;
-          var on = k++ === lit;
-          g.appendChild(sv('path', { d: hexPath(cx, cy, size - 2), fill: on ? C.accent : C.lift, 'fill-opacity': on ? 0.9 : 0.6, stroke: on ? C.hover : C.accent, 'stroke-opacity': on ? 1 : 0.45 }));
-        }
-      }
-    },
-    radar: function (r, g) {
-      var cx = 120, cy = 210;
-      for (var i = 1; i <= 4; i++) {
-        g.appendChild(sv('path', { d: 'M' + (cx - i * 36) + ' ' + cy + 'A' + i * 36 + ' ' + i * 36 + ' 0 0 1 ' + (cx + i * 36) + ' ' + cy, fill: 'none', stroke: C.muted, 'stroke-opacity': 0.4 }));
-      }
-      var a = Math.PI * (1.15 + r() * 0.7);
-      g.appendChild(sv('path', { d: 'M' + cx + ' ' + cy + 'L' + f1(cx + 150 * Math.cos(a)) + ' ' + f1(cy + 150 * Math.sin(a)), stroke: C.accent, 'stroke-width': 1.5 }));
-      for (var b = 0; b < 4; b++) {
-        var ba = Math.PI * (1.08 + r() * 0.84), bd = 30 + r() * 110;
-        g.appendChild(sv('circle', { cx: f1(cx + bd * Math.cos(ba)), cy: f1(cy + bd * Math.sin(ba)), r: b ? 2.5 : 4, fill: b ? C.text : C.accent, 'fill-opacity': b ? 0.6 : 1 }));
-      }
-    },
-    bars: function (r, g) {
-      var n = 9, lit = Math.floor(r() * n);
-      for (var i = 0; i < n; i++) {
-        var bh = 40 + r() * 120, x = 30 + i * 21;
-        g.appendChild(sv('rect', { x: x, y: f1(220 - bh), width: 13, height: f1(bh), rx: 2, fill: i === lit ? C.accent : C.lift, 'fill-opacity': i === lit ? 0.9 : 0.8, stroke: i === lit ? C.hover : C.border }));
-      }
-      g.appendChild(sv('path', { d: 'M24 220H216', stroke: C.muted, 'stroke-opacity': 0.4 }));
-    },
-    waves: function (r, g) {
-      for (var l = 0; l < 4; l++) {
-        var amp = 10 + r() * 18, per = 50 + r() * 40, ph = r() * 6, y0 = 90 + l * 34, d = '';
-        for (var x = 0; x <= 240; x += 6) d += (x ? ' L' : 'M') + x + ' ' + f1(y0 + amp * Math.sin(x / per * Math.PI * 2 + ph));
-        var on = l === 1;
-        g.appendChild(sv('path', { d: d, fill: 'none', stroke: on ? C.accent : C.muted, 'stroke-opacity': on ? 0.95 : 0.4, 'stroke-width': on ? 1.8 : 1 }));
-      }
-    }
-  };
-  var MOTIF_NAMES = ['ridges', 'orbits', 'hexes', 'radar', 'bars', 'waves'];
-  function coverArt(game) {
-    if (COVERS[game.id]) return h('img', { class: 'cover-img', src: COVERS[game.id], alt: '', width: 240, height: 320, loading: 'lazy', decoding: 'async' });
-    var seed = hashStr(game.id), r = rng(seed);
-    var m = seed ^ (seed >>> 16); m = Math.imul(m, 0x7feb352d) >>> 0; m ^= m >>> 15; m = Math.imul(m, 0x846ca68b) >>> 0; m ^= m >>> 16;
-    var motif = MOTIF_NAMES[(m >>> 0) % MOTIF_NAMES.length];
-    var g = sv('g');
-    MOTIFS[motif](r, g);
-    var svg = sv('svg', { class: 'cover-svg', viewBox: '0 0 240 320', 'aria-hidden': 'true', focusable: 'false', preserveAspectRatio: 'xMidYMid slice' }, [
-      sv('rect', { width: 240, height: 320, fill: C.navy }),
-      g,
-      sv('path', { d: 'M24 262H216M24 256v12M72 259v6M120 256v12M168 259v6M216 256v12', stroke: C.muted, 'stroke-opacity': 0.35 }),
-      sv('path', { d: 'M24 290H' + (90 + Math.floor(r() * 90)), stroke: C.accent, 'stroke-opacity': 0.6, 'stroke-width': 2, 'stroke-linecap': 'round' }),
-      sv('path', { d: 'M24 300H' + (60 + Math.floor(r() * 60)), stroke: C.muted, 'stroke-opacity': 0.35, 'stroke-width': 2, 'stroke-linecap': 'round' })
-    ]);
-    return svg;
-  }
-  function cover(game, cls) {
-    var box = h('div', { class: 'game-cover' + (cls ? ' ' + cls : ''), 'aria-hidden': 'true' }, coverArt(game));
-    if (game.stores && game.stores.steam) upgradeCover(box, game.stores.steam);
-    return box;
-  }
-
-  function storesList(stores) {
-    var out = [];
-    if (stores && stores.steam) out.push('Steam');
-    if (stores && stores.epic) out.push('Epic Games');
-    if (stores && stores.gog) out.push('GOG');
-    return out;
-  }
-  function storesText(stores) { return storesList(stores).join(', ') || 'Not listed'; }
   function normalize(catalog) {
     var games = catalog && Array.isArray(catalog.games) ? catalog.games : [];
     return games.filter(function (g) { return g && typeof g === 'object' && g.name && !g.hidden; }).map(function (g) {
@@ -598,264 +409,21 @@
     });
     return getCatalog.p;
   }
-  function cheatsText(g) {
-    if (g.cheats === null) return 'Not listed';
-    return g.cheats + (g.cheats === 1 ? ' cheat' : ' cheats');
-  }
-  function groupCheats(g) {
-    var src = null;
-    if (g.cheatGroups) src = Object.keys(g.cheatGroups).map(function (k) { return [k, Array.isArray(g.cheatGroups[k]) ? g.cheatGroups[k].map(String) : []]; });
-    else if (GROUPS[g.id]) src = GROUPS[g.id];
-    if (!src) return g.cheatNames.length ? [['', g.cheatNames]] : [];
-    var left = g.cheatNames.slice(), out = [];
-    src.forEach(function (grp) {
-      var items = grp[1].filter(function (n) { var i = left.indexOf(n); if (i === -1) return false; left.splice(i, 1); return true; });
-      if (items.length) out.push([grp[0], items]);
-    });
-    if (left.length) out.push(['Other', left]);
-    return out;
-  }
-  function policyText(g) {
-    if (g.multiplayer === 'plugin') {
-      return ['Multiplayer is synced. An edit from any player is applied on every PC at the same moment, and every player sees it in the session log.',
-        'Every player in the session runs Paradox' + (g.version ? ' with trainer ' + g.version : ' with the same trainer version') + '. Players on a different version are not synced' + (g.id === 'supremeruler2030' ? ': 1.1.0 does not sync with 1.0.0.' : '.')];
-    }
-    if (g.multiplayer === 'local') {
-      return ['Cheats change only this PC. They are not sent to other players, so use them in single player, or in co-op when everyone has agreed to it.'];
-    }
-    return ['Single player only. Turn every cheat off before you host or join an online session.'];
-  }
-  function howTo(g) {
-    if (g.status === 'legacy') {
-      return [
-        ['Get the trainer', 'Download it from the Downloads page.'],
-        ['Run its launcher', 'This trainer still ships as its own launcher. Start it, then start the game.']
-      ];
-    }
-    if (g.status === 'planned') {
-      return [['Not released yet', 'This trainer is being built. It will appear in the Paradox library when it is ready.']];
-    }
-    if (g.inGame) {
-      var steps = [
-        ['Get Paradox', 'Download Paradox from the Downloads page and install it.'],
-        ['Play with trainer', 'Open ' + g.name + ' in your Paradox library and choose Play with trainer. Paradox starts the game and loads the trainer into it.'],
-        ['Open the menu', 'In the game, press ' + g.menuKey + ' to show or hide the trainer menu.']
-      ];
-      if (g.multiplayer === 'plugin') steps.push(['Playing together', 'Every player starts the game from Paradox with the same Paradox version. Open Multiplayer sync in the menu and check that every player shows as Ready.']);
-      return steps;
-    }
-    return [
-      ['Get Paradox', 'Download Paradox from the Downloads page and install it.'],
-      ['Start your game', 'Launch ' + g.name + ' the way you always do' + (storesList(g.stores).length ? ', from ' + storesList(g.stores).join(' or ') : '') + '.'],
-      ['Pick your cheats', 'Paradox finds the game, checks your game version and shows the menu. Bind cheats to hotkeys, and turn a cheat off to put the game back.']
-    ];
-  }
-
-  function factsList(g, cls) {
-    var mp = MULTI[g.multiplayer];
-    return h('dl', { class: cls },
-      h('div', null, h('dt', { text: 'Trainer' }), h('dd', { text: g.version ? 'v' + g.version : 'Not released' })),
-      h('div', null, h('dt', { text: 'Cheats' }), h('dd', { text: g.cheats === null ? 'Not listed' : String(g.cheats) })),
-      h('div', null, h('dt', { text: 'Multiplayer' }), h('dd', { title: mp.tip, text: mp.short })));
-  }
-  function gameCard(g) {
-    var st = STATUS[g.status];
-    return h('li', { class: 'game', id: 'card-' + g.id, 'data-status': g.status, 'data-mp': g.multiplayer,
-      'data-search': (g.name + ' ' + g.summary + ' ' + g.cheatNames.join(' ')).toLowerCase() },
-      h('a', { class: 'game-link', href: '#' + g.id },
-        cover(g),
-        h('div', { class: 'game-body' },
-          h('div', { class: 'game-title' }, h('h2', { text: g.name })),
-          h('div', { class: 'game-tags' }, h('span', { class: 'badge ' + st.cls }, st.label), h('span', { class: 'mp mp-' + g.multiplayer, text: MULTI[g.multiplayer].short })),
-          g.author ? h('p', { class: 'game-by', text: 'Trainer by ' + g.author }) : null,
-          g.summary ? h('p', { class: 'game-summary', text: g.summary }) : null,
-          factsList(g, 'game-facts'),
-          h('span', { class: 'game-more' }, 'Cheats and details'))));
-  }
-  function comingNext() {
-    return h('li', { class: 'game coming' },
-      h('div', { class: 'coming-art', 'aria-hidden': 'true' }),
-      h('div', { class: 'game-body' },
-        h('h2', { text: 'More games are being added' }),
-        h('p', { class: 'game-summary', text: 'New trainers appear here when they are tested against the game. The Paradox app also finds the games installed on your PC and shows which ones have a trainer.' })));
-  }
-
-  function detailView(g, all) {
-    var st = STATUS[g.status], mp = MULTI[g.multiplayer];
-    var groups = groupCheats(g);
-    var stores = storesList(g.stores);
-    var kv = h('dl', { class: 'kv detail-kv' },
-      h('dt', { text: 'Trainer version' }), h('dd', { text: g.version ? 'v' + g.version : 'Not released' }),
-      g.updated ? [h('dt', { text: 'Updated' }), h('dd', { text: fmtDate(g.updated) })] : null,
-      g.author ? [h('dt', { text: 'Author' }), h('dd', { text: g.author })] : null,
-      h('dt', { text: 'Cheats' }), h('dd', { text: cheatsText(g) }),
-      h('dt', { text: 'Stores' }), h('dd', { text: stores.join(', ') || 'Not listed' }));
-    var idx = all.indexOf(g);
-    var prev = all[(idx - 1 + all.length) % all.length], next = all[(idx + 1) % all.length];
-    return h('article', { class: 'detail', 'aria-labelledby': 'detail-title' },
-      h('div', { class: 'detail-nav' },
-        h('a', { class: 'btn sm', href: '#all' }, 'All games'),
-        all.length > 1 ? h('span', { class: 'detail-step' },
-          h('a', { href: '#' + prev.id, 'aria-label': 'Previous game: ' + prev.name, text: 'Previous' }),
-          h('a', { href: '#' + next.id, 'aria-label': 'Next game: ' + next.name, text: 'Next' })) : null),
-      h('div', { class: 'detail-head' },
-        cover(g, 'lg'),
-        h('div', { class: 'detail-intro' },
-          h('h2', { id: 'detail-title', tabindex: '-1', text: g.name }),
-          h('div', { class: 'game-tags' }, h('span', { class: 'badge ' + st.cls }, st.label), h('span', { class: 'mp mp-' + g.multiplayer, text: mp.label })),
-          g.author ? h('p', { class: 'game-by', text: 'Trainer by ' + g.author }) : null,
-          g.summary ? h('p', { class: 'detail-summary', text: g.summary }) : null,
-          kv)),
-      h('div', { class: 'detail-grid' },
-        h('section', { class: 'detail-cheats', 'aria-labelledby': 'detail-cheats-t' },
-          h('h3', { id: 'detail-cheats-t', text: groups.length ? 'Cheats' : 'Cheats are not listed yet' }),
-          groups.map(function (grp) {
-            return h('div', { class: 'cheat-group' },
-              grp[0] ? h('h4', null, h('span', { text: grp[0] }), h('span', { class: 'n', text: String(grp[1].length) })) : null,
-              h('ul', { class: 'chips' }, grp[1].map(function (n) { return h('li', { text: n }); })));
-          })),
-        h('div', { class: 'detail-side' },
-          h('section', { class: 'panel', 'aria-labelledby': 'detail-mp-t' },
-            h('h3', { id: 'detail-mp-t', text: 'Multiplayer' }),
-            policyText(g).map(function (p) { return h('p', { text: p }); }),
-            h('p', { text: 'Games with anti-cheat are never supported, online or not.' })),
-          h('section', { class: 'panel', 'aria-labelledby': 'detail-how-t' },
-            h('h3', { id: 'detail-how-t', text: 'How to use' }),
-            h('ol', { class: 'howto' }, howTo(g).map(function (s) { return h('li', null, h('b', { text: s[0] }), ' ', withKeys(s[1])); })),
-            g.status !== 'planned' ? h('div', { class: 'btn-row' }, h('a', { class: 'btn primary', href: 'download.html' }, icon('download'), 'Download Paradox')) : null))));
-  }
-  /* Turns "Insert" and file names in a how-to step into keycaps and code. */
-  function withKeys(text) {
-    var out = [], re = /\b(Insert)\b/g, last = 0, m;
-    while ((m = re.exec(text))) {
-      if (m.index > last) out.push(text.slice(last, m.index));
-      out.push(m[1] === 'Insert' ? h('kbd', { text: 'Insert' }) : h('code', { text: m[1] }));
-      last = m.index + m[1].length;
-    }
-    out.push(text.slice(last));
-    return out;
-  }
-
-  function chipGroup(label, key, options, onChange) {
-    var wrap = h('div', { class: 'filter', role: 'group', 'aria-label': label });
-    append(wrap, h('span', { class: 'filter-label', 'aria-hidden': 'true', text: label }));
-    var buttons = options.map(function (o) {
-      var b = h('button', { type: 'button', class: 'fchip', 'aria-pressed': o.value === '' ? 'true' : 'false', 'data-value': o.value },
-        h('span', { text: o.label }), h('span', { class: 'n', text: String(o.count) }));
-      b.addEventListener('click', function () {
-        buttons.forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
-        onChange(key, o.value);
-      });
-      return b;
-    });
-    append(wrap, buttons);
-    return wrap;
-  }
-  function initGames(root) {
-    var list = root.querySelector('[data-games-list]');
-    var status = root.querySelector('[data-games-status]');
-    var search = root.querySelector('[data-games-search]');
-    var count = root.querySelector('[data-games-count]');
-    var toolbar = root.querySelector('[data-games-toolbar]');
-    var filters = root.querySelector('[data-games-filters]');
-    var detail = root.querySelector('[data-games-detail]');
-    var browse = root.querySelector('[data-games-browse]');
-    var featured = document.querySelector('[data-featured]');
-    clear(status);
-    append(status, h('div', { class: 'loading', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), 'Loading the game list...'));
-    getCatalog().then(function (res) {
-      var games = normalize(res.data);
-      clear(status);
-      if (res.sample) {
-        append(status, h('div', { class: 'note' }, icon('info'),
-          h('span', null, h('b', null, 'Preview data. '), 'The live game catalog is not published yet, so this list comes from a sample file.')));
-      }
-      if (!games.length) {
-        append(status, h('div', { class: 'panel' }, stateBlock('clock', 'No games listed yet', ['The catalog is empty right now. Check back soon.'])));
-        return;
-      }
-      clear(list);
-      games.forEach(function (g) { list.appendChild(gameCard(g)); });
-      list.appendChild(comingNext());
-      toolbar.hidden = false;
-
-      var state = { status: '', mp: '' };
-      function countBy(field, value) { return games.filter(function (g) { return g[field] === value; }).length; }
-      var stOpts = [{ value: '', label: 'All', count: games.length }].concat(Object.keys(STATUS).filter(function (k) { return countBy('status', k); })
-        .map(function (k) { return { value: k, label: STATUS[k].label, count: countBy('status', k) }; }));
-      var mpOpts = [{ value: '', label: 'All', count: games.length }].concat(Object.keys(MULTI).filter(function (k) { return countBy('multiplayer', k); })
-        .map(function (k) { return { value: k, label: MULTI[k].short, count: countBy('multiplayer', k) }; }));
-      clear(filters);
-      append(filters, [chipGroup('Status', 'status', stOpts, set), chipGroup('Multiplayer', 'mp', mpOpts, set)]);
-      function set(key, value) { state[key] = value; apply(); }
-
-      var updated = res.data && res.data.updated ? '. Catalog updated ' + fmtDate(res.data.updated) : '';
-      function apply() {
-        var q = search.value.trim().toLowerCase(), shown = 0;
-        Array.prototype.forEach.call(list.children, function (li) {
-          if (li.classList.contains('coming')) return;
-          var hit = (!q || li.getAttribute('data-search').indexOf(q) !== -1) &&
-            (!state.status || li.getAttribute('data-status') === state.status) &&
-            (!state.mp || li.getAttribute('data-mp') === state.mp);
-          li.hidden = !hit; if (hit) shown++;
-        });
-        count.textContent = shown === games.length ? games.length + (games.length === 1 ? ' game' : ' games') + updated
-          : shown + ' of ' + games.length + ' games' + (shown ? '' : '. Clear the search or filters to see all');
-      }
-      search.addEventListener('input', apply);
-      apply();
-
-      var lastCard = null;
-      function route(initial) {
-        var id = decodeURIComponent(location.hash.slice(1));
-        var g = games.filter(function (x) { return x.id === id; })[0];
-        if (g) {
-          clear(detail);
-          append(detail, detailView(g, games));
-          detail.hidden = false; browse.hidden = true;
-          if (featured) featured.hidden = true;
-          document.title = g.name + ' - Supported games - Paradox';
-          lastCard = g.id;
-          window.scrollTo(0, 0);
-          var t = document.getElementById('detail-title');
-          if (t) t.focus({ preventScroll: true });
-          reveal(detail, true);
-        } else {
-          detail.hidden = true; clear(detail); browse.hidden = false;
-          if (featured) featured.hidden = false;
-          document.title = 'Supported games - Paradox';
-          if (!initial && lastCard) {
-            var card = document.getElementById('card-' + lastCard);
-            var link = card && card.querySelector('a');
-            if (link) { card.scrollIntoView({ block: 'center' }); link.focus({ preventScroll: true }); }
-          }
-          lastCard = null;
-        }
-      }
-      window.addEventListener('hashchange', function () { route(false); });
-      route(true);
-      reveal(browse, true);
-    }).catch(function (err) {
-      clear(status);
-      append(status, h('div', { class: 'panel' }, stateBlock('alert', 'Could not load the game list',
-        [err && err.kind === 'missing' ? 'The game catalog is not published yet. Check back soon.' : 'The game catalog could not be read. Reload the page to try again.'])));
-    });
-  }
-  function initGamesMini(el) {
+  /* The list on the home page: each game's name, whether its trainer is ready, and whether it
+     works in multiplayer. No pictures. */
+  function initGamesList(body) {
     getCatalog().then(function (res) {
       if (res.sample) return; /* keep the static list rather than show sample data */
       var games = normalize(res.data);
       if (!games.length) return;
-      clear(el);
-      games.slice(0, 5).forEach(function (g) {
+      clear(body);
+      games.forEach(function (g) {
         var st = STATUS[g.status];
-        el.appendChild(h('li', null, h('a', { class: 'mini-link', href: 'games.html#' + g.id }, cover(g), h('div', { class: 'info' },
-          h('b', { text: g.name }),
-          h('span', { text: (g.version ? 'Trainer v' + g.version + ', ' : '') + MULTI[g.multiplayer].short.toLowerCase() }),
-          h('span', { class: 'badge ' + st.cls }, st.label)))));
+        body.appendChild(h('tr', null,
+          h('th', { scope: 'row', text: g.name }),
+          h('td', null, h('span', { class: 'badge ' + st.cls }, st.label)),
+          h('td', { text: MULTI[g.multiplayer].answer })));
       });
-      el.appendChild(h('li', { class: 'more' }, h('span', null, 'More games are on the way')));
-      reveal(el, true);
     }).catch(function () { /* keep the static list */ });
   }
 
@@ -907,18 +475,12 @@
     initHeader();
     var shots = document.querySelectorAll('.shot > a');
     if (shots.length) initViewer(shots);
-    /* covers written into the page: the featured game and the home page list */
-    Array.prototype.forEach.call(document.querySelectorAll('img[data-steam-app]'), function (img) {
-      upgradeCover(img, img.getAttribute('data-steam-app'));
-    });
     var line = document.querySelector('[data-release-line]');
     if (line) initReleaseLine(line);
     var panel = document.querySelector('[data-release-panel]');
     if (panel) loadDownloads(panel);
-    var games = document.querySelector('[data-games]');
-    if (games) initGames(games);
-    var mini = document.querySelector('[data-games-mini]');
-    if (mini) initGamesMini(mini);
+    var list = document.querySelector('[data-games-list]');
+    if (list) initGamesList(list);
     var authors = document.querySelector('[data-credits-authors]');
     if (authors) initCreditsAuthors(authors);
     /* last, when the page has its final static layout */
