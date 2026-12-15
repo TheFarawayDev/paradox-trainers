@@ -254,21 +254,22 @@
         "gog": null
       },
       "trainer": {
-        "version": "0.2.0",
+        "version": "0.2.1",
         "updated": "2026-12-15",
         "author": "thefarawaydev",
-        "cheats": 5,
+        "cheats": 6,
         "categories": 3,
         "multiplayer": "blocked"
       },
       "path": "games/empire-at-war/trainer.json",
       "status": "ready",
       "hidden": false,
-      "summary": "Edit, add and freeze your credits, build everything in seconds and set your technology level in single player, for the base game and Forces of Corruption.",
+      "summary": "Edit, add and freeze your credits, build everything for free in seconds and set your technology level in single player, for the base game and Forces of Corruption.",
       "cheat_names": [
         "Credits",
         "Add 10,000 credits",
         "Freeze credits",
+        "Free building",
         "Instant construction",
         "Technology level"
       ]
