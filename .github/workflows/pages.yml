@@ -38,7 +38,15 @@ jobs:
           rm -rf _site
           mkdir -p _site
           cp -R site/. _site/
-          # The games page reads catalog.json and falls back to catalog.sample.json when it is missing.
+          # Each deploy gives the stylesheet and the script a new address, so a browser never shows
+          # a new page with the stylesheet it kept from before (Pages lets browsers keep files for
+          # ten minutes).
+          v="${GITHUB_SHA::8}"
+          for f in _site/*.html; do
+            sed -i -e "s|assets/css/site.css\"|assets/css/site.css?v=$v\"|" -e "s|assets/js/site.js\"|assets/js/site.js?v=$v\"|" "$f"
+          done
+          grep -c "site.css?v=$v" _site/index.html
+          # The site reads catalog.json and falls back to catalog.sample.json when it is missing.
           if [ -f games/catalog.json ]; then
             if python3 -c 'import json, sys; json.load(open(sys.argv[1], encoding="utf-8"))' games/catalog.json; then
               cp games/catalog.json _site/catalog.json
@@ -47,7 +55,7 @@ jobs:
               echo "::warning file=games/catalog.json::games/catalog.json is not valid JSON; the site keeps using catalog.sample.json"
             fi
           else
-            echo "games/catalog.json does not exist yet; the games page uses catalog.sample.json"
+            echo "games/catalog.json does not exist yet; the site uses catalog.sample.json"
           fi
           find _site -type f | sort
 
