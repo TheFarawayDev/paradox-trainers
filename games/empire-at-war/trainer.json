@@ -1,10 +1,10 @@
 {
   "format": 1,
-  "x_note": "Made by static analysis of the two game exes of Steam build 15987880 (the base game and Forces of Corruption): every site was read in the disassembly of the files on disk, and nothing in this file has been tried in the running game yet. Both games run under the same process name and use the same player code, so this one file serves both: every signature matches exactly once in each exe, and 'builds' lists both. The credits (f32 at +0x70) and the technology level (i32 at +0x84) are fields of the local player's object. The game keeps its players in a static list and picks the local one by an index stored in it; when a game ends the list is emptied but its array keeps the old pointers, so a plain pointer path could lead into freed memory. The signature 'players' is therefore a capture signature inside the game's own local-player function, behind its empty-list check: the values exist only while the game itself is asking for the local player, and every write happens right after such a call. The evidence is in sigs.ini. The same player object is expected to hold the credits in galactic conquest, in the battles fought from it and in skirmish (the display and the script commands read this one field); that was not checked in the running game. Only the local player's object is written and no game code is patched, so computer players are not affected. Instant construction (0.2.0) is a patch with a code cave: the game's build-time function looks up the player who owns the factory, and the cave compares that player with the local player's object (the cave's slot, which the engine keeps filled from the value local_player) and takes the game's own fast path only for the local player, so computer players build at their normal speed. Free building (0.2.0) is a code cave at the entry of the build cost getter, which both games share: it returns 0 when the factory's owner is the local player. Looked for and left out: no population limit and fast hero respawn (not traced yet), invulnerable units (the game sets it per unit through a function call, there is no switch per player), revealing the map (the game does it through function calls that also rebuild the fog, not through a value) and the credit limit at +0x74 (the game computes it again by itself).",
+  "x_note": "Made by static analysis of the two game exes of Steam build 15987880 (the base game and Forces of Corruption): every site was read in the disassembly of the files on disk, and nothing in this file has been tried in the running game yet. Both games run under the same process name and use the same player code, so this one file serves both: every signature matches exactly once in each exe, and 'builds' lists both. The credits (f32 at +0x70) and the technology level (i32 at +0x84) are fields of the local player's object. The game keeps its players in a static list and picks the local one by an index stored in it; when a game ends the list is emptied but its array keeps the old pointers, so a plain pointer path could lead into freed memory. The signature 'players' is therefore a capture signature inside the game's own local-player function, behind its empty-list check: the values exist only while the game itself is asking for the local player, and every write happens right after such a call. The evidence is in sigs.ini. The same player object is expected to hold the credits in galactic conquest, in the battles fought from it and in skirmish (the display and the script commands read this one field); that was not checked in the running game. Only the local player's object is written and no game code is patched, so computer players are not affected. Instant construction (0.2.0) is a patch with a code cave: the game's build-time function looks up the player who owns the factory, and the cave compares that player with the local player's object (the cave's slot, which the engine keeps filled from the value local_player) and takes the game's own fast path only for the local player, so computer players build at their normal speed. Free building (0.2.0) is a code cave at the entry of the build cost getter, which both games share: it returns 0 when the factory's owner is the local player. No population limit and fast hero respawn (0.3.0) are code caves too: one at the return of the galactic population capacity function, one at the delay check of the respawn scheduler; both compare the player with the local player and leave every other player alone. Looked for and left out: invulnerable units (the game sets it per unit through a function call, there is no switch per player), revealing the map (the game does it through function calls that also rebuild the fog, not through a value) and the credit limit at +0x74 (the game computes it again by itself).",
   "x_catalog": {
     "status": "ready",
     "hidden": false,
-    "summary": "Edit, add and freeze your credits, build everything for free in seconds and set your technology level in single player, for the base game and Forces of Corruption."
+    "summary": "Edit, add and freeze your credits, build everything for free in seconds, lift your population limit, bring heroes back fast and set your technology level in single player, for the base game and Forces of Corruption."
   },
   "game": {
     "id": "empire-at-war",
@@ -18,7 +18,7 @@
     ]
   },
   "trainer": {
-    "version": "0.2.1",
+    "version": "0.3.0",
     "author": "thefarawaydev",
     "updated": "2026-12-15",
     "multiplayer": "blocked",
@@ -62,6 +62,16 @@
       "value": "local_player", "site": "build_time_owner", "original": "80 B8 ?? ?? 00 00 00",
       "cave": "80 B8 @2 @3 00 00 00 75 10 48 3B 05 slot 75 05 48 85 E4 EB 02 39 C0 E9 site+7", "hotkey": "F8",
       "description": "Units, ships, heroes and buildings you order are ready in a few seconds. Computer players build at their normal speed.",
+      "warning": "Single player only. In a multiplayer game your game stops matching the other players'." },
+    { "id": "no_pop_cap", "name": "No population limit", "category": "units", "control": "toggle", "action": "patch",
+      "value": "local_player", "site": "pop_capacity_return", "original": "8B C7 48 8B 7C 24 28",
+      "cave": "8B C7 4C 3B 35 slot 75 05 B8 A0 86 01 00 48 8B 7C 24 28 E9 site+7", "hotkey": "Ctrl+F1",
+      "description": "In galactic conquest you can build past your population limit. Computer players keep theirs.",
+      "warning": "Single player only. In a multiplayer game your game stops matching the other players'." },
+    { "id": "fast_respawn", "name": "Fast hero respawn", "category": "units", "control": "toggle", "action": "patch",
+      "value": "local_player", "site": "hero_respawn_delay", "original": "0F 2F F7 72 08",
+      "cave": "48 8B 05 slot 48 85 C0 74 16 8B 40 4C 3B 45 58 75 0E B8 00 00 80 3F 66 0F 6E F8 E9 site+13 0F 2F F7 0F 82 site+13 E9 site+5", "hotkey": "Ctrl+F2",
+      "description": "Your heroes that come back after they fall return after about a second. Computer players wait as usual.",
       "warning": "Single player only. In a multiplayer game your game stops matching the other players'." },
     { "id": "tech_level", "name": "Technology level", "category": "game", "control": "number", "action": "set",
       "value": "tech_level", "min": 0, "max": 5, "step": 1,
