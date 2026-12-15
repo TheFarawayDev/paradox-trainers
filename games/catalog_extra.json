@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "x_note": "Catalog entries for games that have no games/<id>/trainer.json. tools/catalog/build_catalog.py merges them into games/catalog.json. Supreme Ruler 2030 is an in-game trainer (see docs/platform/PLAN.md): the app starts the game and loads games/supremeruler2030/Paradox.dll, which .\\build.ps1 -Trainers builds from supremeruler2030/ and puts next to the app.",
+  "x_note": "Catalog entries for games that have no games/<id>/trainer.json. tools/catalog/build_catalog.py merges them into games/catalog.json. Supreme Ruler 2030 is an in-game trainer (see docs/platform/PLAN.md): the app starts the game and loads games/supremeruler2030/Paradox.dll, which .\\build.ps1 -Trainers builds from supremeruler2030/ and puts next to the app. Entries with status planned are games whose trainer is not made yet: they have no files, and their cheat_names are the features planned for them.",
   "games": [
     {
       "id": "supremeruler2030",
@@ -53,6 +53,88 @@
         "Freeze time",
         "Multiplayer sync",
         "Memory scanner"
+      ]
+    },
+    {
+      "id": "phasmophobia",
+      "name": "Phasmophobia",
+      "process": "Phasmophobia.exe",
+      "stores": {
+        "steam": 739630,
+        "epic": null,
+        "gog": null
+      },
+      "trainer": {
+        "version": "0.0.0",
+        "updated": "2026-12-15",
+        "author": "thefarawaydev",
+        "categories": 0,
+        "multiplayer": "blocked"
+      },
+      "path": null,
+      "status": "planned",
+      "hidden": false,
+      "summary": "Planned: cheats for single player games only, such as stamina and sanity.",
+      "cheat_names": [
+        "Unlimited stamina",
+        "Edit and freeze sanity",
+        "Faster walking"
+      ]
+    },
+    {
+      "id": "farming-simulator-25",
+      "name": "Farming Simulator 25",
+      "process": "FarmingSimulator2025Game.exe",
+      "stores": {
+        "steam": 2300320,
+        "epic": null,
+        "gog": null
+      },
+      "trainer": {
+        "version": "0.0.0",
+        "updated": "2026-12-15",
+        "author": "thefarawaydev",
+        "categories": 0,
+        "multiplayer": "blocked"
+      },
+      "path": null,
+      "status": "planned",
+      "hidden": false,
+      "summary": "Planned: money you can edit, fuel and vehicle wear, for single player.",
+      "cheat_names": [
+        "Edit money",
+        "Add money",
+        "Freeze money",
+        "Unlimited fuel",
+        "No vehicle wear"
+      ]
+    },
+    {
+      "id": "farming-simulator-22",
+      "name": "Farming Simulator 22",
+      "process": "FarmingSimulator2022Game.exe",
+      "stores": {
+        "steam": 1248130,
+        "epic": null,
+        "gog": null
+      },
+      "trainer": {
+        "version": "0.0.0",
+        "updated": "2026-12-15",
+        "author": "thefarawaydev",
+        "categories": 0,
+        "multiplayer": "blocked"
+      },
+      "path": null,
+      "status": "planned",
+      "hidden": false,
+      "summary": "Planned: money you can edit, fuel and vehicle wear, for single player.",
+      "cheat_names": [
+        "Edit money",
+        "Add money",
+        "Freeze money",
+        "Unlimited fuel",
+        "No vehicle wear"
       ]
     }
   ]

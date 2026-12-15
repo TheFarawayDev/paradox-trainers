@@ -167,13 +167,13 @@ std::vector<HelpTopic> BuildTopics()
                   "Numbers you typed and buttons are not part of a preset: they act once and the game changes the value again."},
                  {"presets", "save cheats", "remember cheats", "keep cheats"},
                  {"cheat_kinds", "undo"}});
-    t.push_back({"favourites", "Favourite games and pinned cheats",
+    t.push_back({"favourites", "Favorite games and pinned cheats",
                  "Keep the games and cheats you use most at the top.",
-                 {"Click the star on a game's card or next to its name to make it a favourite. Favourites come first in your library. "
+                 {"Click the star on a game's card or next to its name to make it a favorite. Favorites come first in your library. "
                   "Click the star again to take it off.",
                   "On a trainer's page, point at a cheat and click its pin. Pinned cheats also show in a Pinned card at the top of the "
                   "page, with the same controls and keys. Each one stays in its category too.",
-                  "Favourites and pins are saved on this PC with your other settings."},
+                  "Favorites and pins are saved on this PC with your other settings."},
                  {"favourite", "pin", "pin cheat", "favourite game", "top"},
                  {"hotkeys", "presets", "settings"}});
     t.push_back({"playtime", "Play time",

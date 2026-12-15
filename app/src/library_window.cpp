@@ -391,8 +391,8 @@ void LibraryWindow::syncChrome()
             HeroChrome::Action fav;
             fav.id = "favourite";
             fav.active = settings_.favourite(id);
-            fav.label = fav.active ? "Remove from favourites" : "Add to favourites";
-            if (!fav.active) fav.tip = "Favourites come first in your library.";
+            fav.label = fav.active ? "Remove from favorites" : "Add to favorites";
+            if (!fav.active) fav.tip = "Favorites come first in your library.";
             c.actions.push_back(fav);
         }
         if (g->manual && g->source == InstallSource::Manual) {
@@ -1291,7 +1291,7 @@ void LibraryWindow::drawCard(const LibraryGame& g, size_t index, ImVec2 p, float
         ImGui::PushID(static_cast<int>(index));
         ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * (fav ? 1.0f : std::max(ht, 0.01f)));
         if (w::IconToggle("##favourite", w::Icon::Star, w::Icon::StarFilled, fav,
-                          fav ? "Remove from favourites" : "Add to favourites. Favourites come first in your library.", box, fav || ht > 0.0f, true))
+                          fav ? "Remove from favorites" : "Add to favorites. Favorites come first in your library.", box, fav || ht > 0.0f, true))
             favouriteFlip_ = g.entry.id;
         ImGui::PopStyleVar();
         ImGui::PopID();
@@ -1692,7 +1692,7 @@ void LibraryWindow::drawInfoPage(const LibraryGame& g, float width)
         const bool fav = settings_.favourite(g.entry.id);
         ImGui::SetCursorScreenPos(ImVec2(textX + std::min(w::TextW(tf, g.entry.name.c_str()), titleMax) + w::Px(12), std::round(top + (titleH - iconD) * 0.5f)));
         if (w::IconButton("##info_favourite", fav ? w::Icon::StarFilled : w::Icon::Star,
-                          fav ? "Remove from favourites" : "Add to favourites. Favourites come first in your library.", iconD, fav))
+                          fav ? "Remove from favorites" : "Add to favorites. Favorites come first in your library.", iconD, fav))
             favouriteFlip_ = g.entry.id;
     }
 

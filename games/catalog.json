@@ -35,6 +35,64 @@
       ]
     },
     {
+      "id": "farming-simulator-22",
+      "name": "Farming Simulator 22",
+      "process": "FarmingSimulator2022Game.exe",
+      "stores": {
+        "steam": 1248130,
+        "epic": null,
+        "gog": null
+      },
+      "trainer": {
+        "version": "0.0.0",
+        "updated": "2026-12-15",
+        "author": "thefarawaydev",
+        "cheats": 5,
+        "categories": 0,
+        "multiplayer": "blocked"
+      },
+      "path": null,
+      "status": "planned",
+      "hidden": false,
+      "summary": "Planned: money you can edit, fuel and vehicle wear, for single player.",
+      "cheat_names": [
+        "Edit money",
+        "Add money",
+        "Freeze money",
+        "Unlimited fuel",
+        "No vehicle wear"
+      ]
+    },
+    {
+      "id": "farming-simulator-25",
+      "name": "Farming Simulator 25",
+      "process": "FarmingSimulator2025Game.exe",
+      "stores": {
+        "steam": 2300320,
+        "epic": null,
+        "gog": null
+      },
+      "trainer": {
+        "version": "0.0.0",
+        "updated": "2026-12-15",
+        "author": "thefarawaydev",
+        "cheats": 5,
+        "categories": 0,
+        "multiplayer": "blocked"
+      },
+      "path": null,
+      "status": "planned",
+      "hidden": false,
+      "summary": "Planned: money you can edit, fuel and vehicle wear, for single player.",
+      "cheat_names": [
+        "Edit money",
+        "Add money",
+        "Freeze money",
+        "Unlimited fuel",
+        "No vehicle wear"
+      ]
+    },
+    {
       "id": "test-target",
       "name": "Paradox Test Target",
       "process": "target.exe",
@@ -76,6 +134,33 @@
         "Score 1,000,000",
         "Morale -100",
         "Turn"
+      ]
+    },
+    {
+      "id": "phasmophobia",
+      "name": "Phasmophobia",
+      "process": "Phasmophobia.exe",
+      "stores": {
+        "steam": 739630,
+        "epic": null,
+        "gog": null
+      },
+      "trainer": {
+        "version": "0.0.0",
+        "updated": "2026-12-15",
+        "author": "thefarawaydev",
+        "cheats": 3,
+        "categories": 0,
+        "multiplayer": "blocked"
+      },
+      "path": null,
+      "status": "planned",
+      "hidden": false,
+      "summary": "Planned: cheats for single player games only, such as stamina and sanity.",
+      "cheat_names": [
+        "Unlimited stamina",
+        "Edit and freeze sanity",
+        "Faster walking"
       ]
     },
     {
