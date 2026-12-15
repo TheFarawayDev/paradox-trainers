@@ -187,8 +187,8 @@ class RepositoryTests(unittest.TestCase):
         games = {g["id"]: g for g in bc.build(REPO)["games"]}
         self.assertTrue(games["test-target"]["hidden"])
         sr = games["supremeruler2030"]
-        self.assertEqual(sr["status"], "legacy")   # the in-app launcher for it is switched off for now
-        self.assertNotIn("plugin", sr)
+        self.assertEqual(sr["status"], "ready")   # an in-game trainer the app loads itself
+        self.assertEqual(sr["plugin"], {"file": "games/supremeruler2030/Paradox.dll", "menu_key": "Insert"})
         self.assertIsNone(sr["path"])
         self.assertEqual(sr["stores"]["steam"], 2093410)
         self.assertEqual(sr["process"], "SupremeRuler2030.exe")

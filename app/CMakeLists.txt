@@ -24,11 +24,12 @@ add_library(paradox_app_core STATIC
     src/core/running.cpp src/core/running.h
     src/core/plugin.cpp src/core/plugin.h
     src/core/covers.cpp src/core/covers.h
+    src/core/update.cpp src/core/update.h
     src/core/helper.cpp src/core/helper.h)
 target_include_directories(paradox_app_core PUBLIC "${PARADOX_APP_DIR}")
 target_compile_definitions(paradox_app_core PRIVATE ${PARADOX_DEFINES})
 target_compile_options(paradox_app_core PRIVATE ${PARADOX_CXX_FLAGS} /WX)
-target_link_libraries(paradox_app_core PUBLIC paradox_engine shell32 ole32 advapi32)
+target_link_libraries(paradox_app_core PUBLIC paradox_engine shell32 ole32 advapi32 bcrypt)
 
 add_executable(Paradox WIN32
     src/main.cpp

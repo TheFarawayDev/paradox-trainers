@@ -61,7 +61,10 @@ const char* usageText()
            "                [--hotkeys] [--page library|updates|help|settings|credits|game:<id>] [--search <text>]\n"
            "                [--processes <a.exe,b.exe>] [--ask <question>] [--splash <seconds>]\n"
            "                [--plugin-state waiting|loaded|failed]\n"
-           "Window: [--no-splash] skips the startup animation once. [--minimized] starts minimized.\n";
+           "                [--update-state checking|current|available|downloading|ready|failed]\n"
+           "Window: [--no-splash] skips the startup animation once. [--minimized] starts minimized.\n"
+           "        [--no-update] does not look for updates in this run.\n"
+           "No window: --check-update asks for the newest version, prints the answer and exits.\n";
 }
 
 AppArgs parseArgs(const std::vector<std::wstring>& args)
@@ -131,6 +134,18 @@ AppArgs parseArgs(const std::vector<std::wstring>& args)
                 a.pluginState = narrow(v);
                 if (a.pluginState != "waiting" && a.pluginState != "loaded" && a.pluginState != "failed") fail("--plugin-state knows: waiting, loaded, failed");
             }
+        } else if (arg == L"--update-state") {
+            if (next(v)) {
+                a.updateState = narrow(v);
+                static const char* const kStates[] = {"checking", "current", "available", "downloading", "ready", "failed"};
+                bool known = false;
+                for (const char* s : kStates) known = known || a.updateState == s;
+                if (!known) fail("--update-state knows: checking, current, available, downloading, ready, failed");
+            }
+        } else if (arg == L"--no-update") {
+            a.noUpdate = true;
+        } else if (arg == L"--check-update") {
+            a.checkUpdate = true;
         } else if (arg == L"--splash") {
             if (next(v)) {
                 double t = 0;

@@ -299,8 +299,9 @@ TEST(catalog_repository_file)
     CHECK(fs::exists(c.cheatFile(*tt)));
     const CatalogEntry* sr = c.find("supremeruler2030");
     REQUIRE(sr);
-    CHECK(sr->status == TrainerStatus::Legacy);   // the in-app launcher for it is switched off for now
-    CHECK(sr->plugin.empty());
+    CHECK(sr->status == TrainerStatus::Ready);    // an in-game trainer the app loads itself
+    CHECK_EQ(sr->plugin, std::string("games/supremeruler2030/Paradox.dll"));
+    CHECK_EQ(sr->pluginKey, std::string("Insert"));
     CHECK(!sr->hidden);
     CHECK_EQ(sr->multiplayer, std::string("plugin"));
     // The demo cheat file with its x_catalog block still passes the engine's validation.

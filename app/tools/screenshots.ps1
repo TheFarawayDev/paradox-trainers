@@ -255,7 +255,10 @@ try {
         $RealLib = $RealCopy
         Write-Host '  + real cover art from .work\art' -ForegroundColor Green
     }
-    $RealArgs = @('--catalog', "`"$(Join-Path $Root 'games\catalog.json')`"", '--steam-root', "`"$(Join-Path $RealLib 'steam')`"")
+    # The catalog next to the app, so an in-game trainer built with build.ps1 -Trainers is found
+    # beside it (from the repository's own games\ folder it would show as missing).
+    $RealCatalog = Join-Path (Split-Path $Exe) 'games\catalog.json'
+    $RealArgs = @('--catalog', "`"$RealCatalog`"", '--steam-root', "`"$(Join-Path $RealLib 'steam')`"")
     $RealSettings = Join-Path $OutDir 'real-settings'
     Shot 'library-real-1280x800' (@('--size', '1280x800', '--delay', '0') + $RealArgs) $RealSettings
     Shot 'library-real-800x560' (@('--size', '800x560', '--delay', '0') + $RealArgs) $RealSettings

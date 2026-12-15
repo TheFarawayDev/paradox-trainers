@@ -115,6 +115,8 @@ std::vector<TrainerBuild> readTrainerBuilds(const std::filesystem::path& cheatFi
 //   startup_animation = 1    play the short animation when Paradox opens (default on)
 //   background_animation = 1 the slow lights behind the window move (default on)
 //   download_covers = 1      fetch a missing game cover from Steam's image server (default on)
+//   auto_update = 1          look for a newer Paradox at startup, download it and install it at
+//                            the next start (default on)
 //   tips_seen = a, b         games whose quick-start guide was dismissed
 struct AppSettings {
     bool dev = false;
@@ -122,6 +124,7 @@ struct AppSettings {
     bool startupAnimation = true;
     bool backgroundAnimation = true;
     bool downloadCovers = true;
+    bool autoUpdate = true;
     // Window: hide to the notification area on minimize / on close (Paradox keeps running, cheats
     // and hotkeys keep working), start with Windows (the Run key), start minimized.
     bool minimizeToTray = false;

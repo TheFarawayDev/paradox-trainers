@@ -166,7 +166,7 @@ std::vector<HelpTopic> BuildTopics()
                   "Not attached: start the game first. Cheats wake up when Paradox attaches.",
                   "Signature not found: the game was updated and this cheat's code moved. The rest of the trainer still works; the "
                   "cheat comes back when the trainer is updated.",
-                  "Online session: in games marked single player, cheats switch off while the game is online.",
+                  "Online session: Paradox saw an online session in a game marked single player, so its cheats are off.",
                   "Plugin required: this cheat needs a game plugin that ships in a later version of Paradox."},
                  {"grey", "grey broken", "cheat broken", "click"},
                  {"update", "not_attaching", "multiplayer"}});
@@ -184,7 +184,8 @@ std::vector<HelpTopic> BuildTopics()
                   "version\" means yours is not one of them yet.",
                   "Paradox finds each cheat's code by its shape, not by a fixed address, so most cheats keep working after an update. A "
                   "cheat whose code is not found is greyed out instead of guessing.",
-                  "Trainer updates come with app updates. Until then, use the cheats that still work."},
+                  "Trainer updates come with app updates, and Paradox updates itself: it looks for a newer version when it starts and "
+                  "installs it the next time it starts. The Updates page shows where that stands. Until then, use the cheats that still work."},
                  {"update", "update broken", "not verified", "new version"},
                  {"greyed", "saves"}});
     t.push_back({"safety", "Is it safe to use",
@@ -208,7 +209,8 @@ std::vector<HelpTopic> BuildTopics()
                  "Only some games support cheats in multiplayer, and then everyone needs Paradox.",
                  {"Games marked \"Synced, all players need Paradox\" support multiplayer when every player runs Paradox with the same "
                   "trainer version. If someone is missing it, or has another version, the game goes out of sync.",
-                  "Games marked \"Single player only\" switch every cheat off while the game is online.",
+                  "Games marked \"Single player\" are for single player only. Turn every cheat off before you play online; Paradox does "
+                  "not do that for you yet.",
                   "Paradox never supports games with anti-cheat, online or offline."},
                  {"multiplayer", "multiplayer broken", "with friend"},
                  {"anticheat", "safety"}});
@@ -548,7 +550,7 @@ std::string topicLive(const std::string& id, const HelpContext& c)
     }
     if (id == "multiplayer") {
         if (c.multiplayer == "plugin") return pre + "synced multiplayer, everyone needs Paradox with the same trainer version.";
-        if (c.multiplayer == "blocked") return pre + "single player only; cheats switch off online.";
+        if (c.multiplayer == "blocked") return pre + "single player only; turn cheats off before you play online.";
         if (c.multiplayer == "local") return pre + "single player and local play only.";
         return {};
     }

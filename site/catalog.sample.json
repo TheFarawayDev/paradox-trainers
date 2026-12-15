@@ -1,13 +1,87 @@
 {
   "format": 1,
-  "updated": "2026-12-13",
-  "x_note": "Sample catalog for local preview of games.html. The Pages workflow publishes games/catalog.json as catalog.json, and the page reads this file only when catalog.json is missing.",
+  "updated": "2026-12-14",
+  "x_note": "Copy of the catalog for local preview of games.html. The Pages workflow publishes games/catalog.json as catalog.json, and the page reads this file only when catalog.json is missing.",
   "games": [
+    {
+      "id": "dirttown",
+      "name": "Dirt Town",
+      "process": "dirttown.exe",
+      "stores": {
+        "steam": 5275590,
+        "epic": null,
+        "gog": null
+      },
+      "trainer": {
+        "version": "0.1.0",
+        "updated": "2026-12-14",
+        "author": "thefarawaydev",
+        "cheats": 5,
+        "categories": 3,
+        "multiplayer": "blocked"
+      },
+      "path": "games/dirttown/trainer.json",
+      "status": "beta",
+      "hidden": false,
+      "summary": "Free shop purchases, paint jobs and recovery for single player.",
+      "cheat_names": [
+        "Buy with any balance",
+        "Free shop purchases",
+        "Free deliveries beside the station",
+        "Free paint jobs",
+        "Free recovery"
+      ]
+    },
+    {
+      "id": "test-target",
+      "name": "Paradox Test Target",
+      "process": "target.exe",
+      "stores": {
+        "steam": null,
+        "epic": null,
+        "gog": null
+      },
+      "trainer": {
+        "version": "0.1.0",
+        "updated": "2026-12-13",
+        "author": "thefarawaydev",
+        "cheats": 17,
+        "categories": 3,
+        "multiplayer": "blocked"
+      },
+      "path": "games/test-target/trainer.json",
+      "status": "ready",
+      "hidden": true,
+      "summary": "Demo trainer for the Paradox RE test target, to try the app without a game.",
+      "cheat_names": [
+        "Treasury",
+        "Freeze treasury",
+        "Add 1,000,000",
+        "Gold",
+        "Gold stays at 9,999",
+        "Gold does not grow",
+        "Population",
+        "Approval multiplier",
+        "Tech level",
+        "God flag",
+        "Flag bit 7",
+        "Health",
+        "Ammo",
+        "Score multiplier",
+        "Score 1,000,000",
+        "Morale -100",
+        "Turn"
+      ]
+    },
     {
       "id": "supremeruler2030",
       "name": "Supreme Ruler 2030",
       "process": "SupremeRuler2030.exe",
-      "stores": { "steam": 2093410, "epic": null, "gog": null },
+      "stores": {
+        "steam": 2093410,
+        "epic": null,
+        "gog": null
+      },
       "trainer": {
         "version": "1.1.0",
         "updated": "2026-12-12",
@@ -16,10 +90,10 @@
         "categories": 5,
         "multiplayer": "plugin"
       },
-      "path": "supremeruler2030",
-      "status": "legacy",
+      "path": null,
+      "status": "ready",
       "hidden": false,
-      "summary": "In-game trainer for the grand strategy game, with editors for countries, government, diplomacy, military, technology and the map. In multiplayer every edit is applied on every PC at the same moment.",
+      "summary": "In-game trainer for countries, diplomacy, units, technology and the map, with multiplayer sync.",
       "cheat_names": [
         "Edit treasury",
         "Add money",
@@ -47,26 +121,11 @@
         "Freeze time",
         "Multiplayer sync",
         "Memory scanner"
-      ]
-    },
-    {
-      "id": "test-target",
-      "name": "Paradox Test Target",
-      "process": "target.exe",
-      "stores": { "steam": null, "epic": null, "gog": null },
-      "trainer": {
-        "version": "0.1.0",
-        "updated": "2026-12-13",
-        "author": "thefarawaydev",
-        "cheats": 17,
-        "categories": 3,
-        "multiplayer": "blocked"
-      },
-      "path": "games/test-target",
-      "status": "beta",
-      "hidden": true,
-      "summary": "Developer test program used by the engine tests. Hidden from the public list.",
-      "cheat_names": ["Treasury", "Freeze treasury", "Gold"]
+      ],
+      "plugin": {
+        "file": "games/supremeruler2030/Paradox.dll",
+        "menu_key": "Insert"
+      }
     }
   ]
 }

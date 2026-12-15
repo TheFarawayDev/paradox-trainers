@@ -132,7 +132,7 @@ TEST(app_menu_skips_empty_categories_and_marks_plugins)
     CHECK_EQ(m.cards[0].rows[0].defaultControl, 0.0);
     CHECK(m.cards[0].rows[1].plugin);
     CHECK(m.cards[0].rows[1].valueName.empty());
-    CHECK_EQ(std::string(multiplayerLabel(r.file.trainer.multiplayer)), std::string("Synced by plugin"));
+    CHECK_EQ(std::string(multiplayerLabel(r.file.trainer.multiplayer)), std::string("Synced"));
 }
 
 // ------------------------------------------------------------------ numbers

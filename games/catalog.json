@@ -1,7 +1,36 @@
 {
   "format": 1,
-  "updated": "2026-12-13",
+  "updated": "2026-12-14",
   "games": [
+    {
+      "id": "dirttown",
+      "name": "Dirt Town",
+      "process": "dirttown.exe",
+      "stores": {
+        "steam": 5275590,
+        "epic": null,
+        "gog": null
+      },
+      "trainer": {
+        "version": "0.1.0",
+        "updated": "2026-12-14",
+        "author": "thefarawaydev",
+        "cheats": 5,
+        "categories": 3,
+        "multiplayer": "blocked"
+      },
+      "path": "games/dirttown/trainer.json",
+      "status": "beta",
+      "hidden": false,
+      "summary": "Free shop purchases, paint jobs and recovery for single player.",
+      "cheat_names": [
+        "Buy with any balance",
+        "Free shop purchases",
+        "Free deliveries beside the station",
+        "Free paint jobs",
+        "Free recovery"
+      ]
+    },
     {
       "id": "test-target",
       "name": "Paradox Test Target",
@@ -61,7 +90,7 @@
         "multiplayer": "plugin"
       },
       "path": null,
-      "status": "legacy",
+      "status": "ready",
       "hidden": false,
       "summary": "In-game trainer for countries, diplomacy, units, technology and the map, with multiplayer sync.",
       "cheat_names": [
@@ -91,7 +120,11 @@
         "Freeze time",
         "Multiplayer sync",
         "Memory scanner"
-      ]
+      ],
+      "plugin": {
+        "file": "games/supremeruler2030/Paradox.dll",
+        "menu_key": "Insert"
+      }
     }
   ]
 }

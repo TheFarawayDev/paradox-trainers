@@ -6,6 +6,7 @@
 // Platform work (textures, starting games, file dialogs) goes through LibraryPlatform, so the
 // render harness can run it offscreen and never starts anything.
 #pragma once
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -21,6 +22,7 @@
 #include "core/covers.h"
 #include "core/plugin.h"
 #include "core/running.h"
+#include "core/update.h"
 #include "imgui.h"
 #include "trainer_window.h"
 
@@ -48,6 +50,11 @@ struct LibraryPlatform {
     std::function<bool(uint32_t pid, const std::filesystem::path& dll)> pluginLoaded;
     // Fetches a file over https (game covers only). Unset in the render harness, which stays offline.
     CoverFetcher::Download download;
+    // Updates of the app: the https GET for the release list and the installer, and handing over
+    // to a downloaded installer ("" or why it could not be started; Paradox then closes). Unset in
+    // the render harness.
+    UpdateOps updateOps;
+    std::function<std::string(const std::filesystem::path& installer)> applyUpdate;
 };
 
 struct LibraryOptions {
@@ -57,6 +64,11 @@ struct LibraryOptions {
     bool devArg = false;                   // --dev
     bool harness = false;                  // render harness: launching only reports
     std::string pluginState;               // render harness: draw an in-game trainer as waiting, loaded or failed
+    std::string updateState;               // render harness: the Updates page's state
+    // Updates: whether this copy was put here by the installer (only then can it replace
+    // itself), and whether to leave the update check out of this run.
+    bool installed = false;
+    bool noUpdate = false;
     // Running games: the process list provider and how often to ask it (0 = once). The window
     // passes listProcesses every 2 s; the harness a fixed list (--processes), never the machine's.
     ProcessWatcher::Provider processes;
@@ -100,6 +112,8 @@ public:
 
     // "Add game": main.cpp shows the exe picker after the frame and calls addGame.
     bool takeAddGameRequest();
+    // Set once Paradox has handed over to an update's installer: main.cpp closes the window.
+    bool takeQuitRequest();
     void addGame(const std::filesystem::path& exe);
 
     // Render harness.
@@ -116,6 +130,10 @@ private:
     void drawGamePage(float w, float h);
     void drawInfoPage(const LibraryGame& g, float width);
     void drawUpdates(float w, float h);
+    void drawUpdateCard(float width);
+    void checkForUpdates(bool download);
+    void installUpdate();
+    void pollUpdate();
     void drawSettings(float w, float h);
     void drawCredits(float w, float h);
     void drawHelp(float w, float h);
@@ -195,6 +213,14 @@ private:
     std::vector<RunningGame> running_;
     float pageRight_ = 0.0f;   // screen x of the game page's content right edge
     bool hideBrand_ = false;
+    // Updates of the app.
+    Updater updater_;
+    AppVersion version_;                   // this copy's
+    AppVersion failedUpdate_;              // a version whose install was tried at startup and did not take
+    bool updateToldReady_ = false;
+    std::chrono::steady_clock::time_point lastUpdateCheck_{};
+    bool quitRequested_ = false;
+    std::string updateError_;              // the installer could not be started
     // In-game trainers.
     PluginLoader plugin_;
     CoverFetcher covers_;

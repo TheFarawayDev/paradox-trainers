@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 320" role="img" aria-label="Cover art: a digger arm over layers of earth">
+  <rect width="240" height="320" fill="#0A0E13"/>
+  <!-- sky dust -->
+  <g fill="#A3AFBB" opacity="0.5">
+    <circle cx="34" cy="40" r="1"/><circle cx="198" cy="34" r="1"/><circle cx="172" cy="78" r="0.8"/>
+    <circle cx="58" cy="96" r="0.8"/><circle cx="212" cy="122" r="1"/>
+  </g>
+  <!-- digger arm -->
+  <g fill="none" stroke="#4DB0FF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M44 168L112 84L176 128" stroke-opacity="0.85"/>
+  </g>
+  <g fill="#0B0F14" stroke="#DCEEFF" stroke-width="1.5">
+    <circle cx="44" cy="168" r="7"/><circle cx="112" cy="84" r="7"/><circle cx="176" cy="128" r="6"/>
+  </g>
+  <!-- bucket -->
+  <path d="M176 128l22 14-6 30-30 4-8-22z" fill="#4DB0FF" fill-opacity="0.85" stroke="#DCEEFF" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M162 176l-4 10M174 175l-2 10M186 173l0 10" stroke="#DCEEFF" stroke-width="1.5" stroke-linecap="round"/>
+  <!-- earth layers -->
+  <g fill="none" stroke="#4DB0FF" stroke-width="1">
+    <path d="M0 204c40-10 70 8 110 0s80-16 130-4" stroke-opacity="0.7" stroke-width="1.5"/>
+    <path d="M0 224c44-8 76 8 116 2s78-14 124-4" stroke-opacity="0.4"/>
+    <path d="M0 244c48-6 80 8 120 4s76-12 120-4" stroke-opacity="0.28"/>
+  </g>
+  <!-- loose earth -->
+  <g fill="#4DB0FF" fill-opacity="0.35">
+    <circle cx="150" cy="196" r="3"/><circle cx="166" cy="200" r="2"/><circle cx="138" cy="200" r="2"/>
+  </g>
+  <!-- ground ruler -->
+  <g stroke="#A3AFBB" stroke-opacity="0.35">
+    <path d="M24 262H216"/>
+    <path d="M24 256v12M72 259v6M120 256v12M168 259v6M216 256v12"/>
+  </g>
+  <path d="M24 290H160" stroke="#4DB0FF" stroke-opacity="0.6" stroke-width="2" stroke-linecap="round"/>
+  <path d="M24 300H112" stroke="#A3AFBB" stroke-opacity="0.35" stroke-width="2" stroke-linecap="round"/>
+</svg>

@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "x_note": "Catalog entries for games that have no games/<id>/trainer.json. tools/catalog/build_catalog.py merges them into games/catalog.json. Supreme Ruler 2030 still ships as its own Paradox.dll + ParadoxLauncher (supremeruler2030/). The app can also load it itself (an in-game trainer, see docs/platform/PLAN.md): that is switched off here until it has been tried in the game. To switch it on, set status to ready and add \"plugin\": {\"file\": \"games/supremeruler2030/Paradox.dll\", \"menu_key\": \"Insert\"}, then build with .\\build.ps1 -Trainers.",
+  "x_note": "Catalog entries for games that have no games/<id>/trainer.json. tools/catalog/build_catalog.py merges them into games/catalog.json. Supreme Ruler 2030 is an in-game trainer (see docs/platform/PLAN.md): the app starts the game and loads games/supremeruler2030/Paradox.dll, which .\\build.ps1 -Trainers builds from supremeruler2030/ and puts next to the app.",
   "games": [
     {
       "id": "supremeruler2030",
@@ -19,7 +19,11 @@
         "multiplayer": "plugin"
       },
       "path": null,
-      "status": "legacy",
+      "status": "ready",
+      "plugin": {
+        "file": "games/supremeruler2030/Paradox.dll",
+        "menu_key": "Insert"
+      },
       "hidden": false,
       "summary": "In-game trainer for countries, diplomacy, units, technology and the map, with multiplayer sync.",
       "cheat_names": [

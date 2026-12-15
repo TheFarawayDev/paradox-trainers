@@ -32,6 +32,7 @@
 #include "core/args.h"
 #include "core/keys.h"
 #include "core/settings.h"
+#include "core/update.h"
 #include "imgui.h"
 #include "imgui_impl_dx11.h"
 #include "imgui_impl_win32.h"
@@ -175,6 +176,8 @@ bool WindowsAnimationsOn()
     return on != FALSE;
 }
 
+bool IsInstalledCopy();
+
 paradox::app::LibraryOptions LibraryOptionsFrom(const AppArgs& a, const std::filesystem::path& settings, bool harness)
 {
     paradox::app::LibraryOptions lo;
@@ -184,6 +187,9 @@ paradox::app::LibraryOptions LibraryOptionsFrom(const AppArgs& a, const std::fil
     lo.devArg = a.dev;
     lo.harness = harness;
     if (harness) lo.pluginState = a.pluginState;
+    if (harness) lo.updateState = a.updateState;
+    lo.installed = !harness && IsInstalledCopy();
+    lo.noUpdate = a.noUpdate;
     if (harness) {
         // The harness never lists the machine's processes: only the names it is given.
         if (a.processesGiven) {
@@ -491,14 +497,17 @@ std::optional<std::filesystem::path> PickExe(HWND owner)
     return out;
 }
 
-// GET over https, for game covers. Only Steam's image server is allowed; the body is capped.
-bool HttpsGet(const std::string& url, std::string& bytes)
+// GET over https with a capped body. 'progress' (may be empty) gets the bytes so far and the
+// total when the server names it; returning false stops the download.
+bool HttpsFetch(const std::string& url, std::string& bytes, size_t maxBytes, const std::function<bool(uint64_t, uint64_t)>& progress)
 {
     bytes.clear();
-    static const char kPrefix[] = "https://cdn.cloudflare.steamstatic.com/";
-    if (url.rfind(kPrefix, 0) != 0) return false;
-    const std::wstring host = L"cdn.cloudflare.steamstatic.com";
-    const std::wstring path(url.begin() + (sizeof(kPrefix) - 2), url.end());   // from the slash after the host
+    static const char kScheme[] = "https://";
+    if (url.rfind(kScheme, 0) != 0) return false;
+    const size_t slash = url.find('/', sizeof(kScheme) - 1);
+    if (slash == std::string::npos) return false;
+    const std::wstring host(url.begin() + (sizeof(kScheme) - 1), url.begin() + static_cast<std::ptrdiff_t>(slash));
+    const std::wstring path(url.begin() + static_cast<std::ptrdiff_t>(slash), url.end());
     bool ok = false;
     HINTERNET session = WinHttpOpen(L"Paradox", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     HINTERNET connect = session ? WinHttpConnect(session, host.c_str(), INTERNET_DEFAULT_HTTPS_PORT, 0) : nullptr;
@@ -507,11 +516,17 @@ bool HttpsGet(const std::string& url, std::string& bytes)
     if (request) {
         WinHttpSetTimeouts(request, 8000, 8000, 8000, 15000);
         DWORD status = 0, len = sizeof(status);
+        // Redirects stay on https (a release file is served from another host of the same site).
+        DWORD redirects = WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP;
+        WinHttpSetOption(request, WINHTTP_OPTION_REDIRECT_POLICY, &redirects, sizeof(redirects));
         if (WinHttpSendRequest(request, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) && WinHttpReceiveResponse(request, nullptr) &&
             WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &status, &len,
                                 WINHTTP_NO_HEADER_INDEX) &&
             status == 200) {
             ok = true;
+            DWORD total = 0, totalLen = sizeof(total);
+            if (!WinHttpQueryHeaders(request, WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &total, &totalLen, WINHTTP_NO_HEADER_INDEX))
+                total = 0;
             char buf[16384];
             for (;;) {
                 DWORD got = 0;
@@ -521,7 +536,7 @@ bool HttpsGet(const std::string& url, std::string& bytes)
                 }
                 if (got == 0) break;
                 bytes.append(buf, got);
-                if (bytes.size() > paradox::app::kMaxCoverBytes) {
+                if (bytes.size() > maxBytes || (progress && !progress(bytes.size(), total))) {
                     ok = false;
                     break;
                 }
@@ -535,6 +550,52 @@ bool HttpsGet(const std::string& url, std::string& bytes)
     return ok;
 }
 
+// Game covers: only Steam's image server.
+bool HttpsGet(const std::string& url, std::string& bytes)
+{
+    if (url.rfind("https://cdn.cloudflare.steamstatic.com/", 0) != 0) return false;
+    return HttpsFetch(url, bytes, paradox::app::kMaxCoverBytes, {});
+}
+
+// Updates: only the release list and the release files of Paradox itself.
+bool UpdateGet(const std::string& url, std::string& bytes, size_t maxBytes, const std::function<bool(uint64_t, uint64_t)>& progress)
+{
+    if (url != paradox::app::kLatestReleaseUrl && url.rfind(paradox::app::kReleaseDownloadPrefix, 0) != 0) return false;
+    return HttpsFetch(url, bytes, maxBytes, progress);
+}
+
+std::filesystem::path ExeDir()
+{
+    wchar_t buf[MAX_PATH * 4];
+    const DWORD n = GetModuleFileNameW(nullptr, buf, static_cast<DWORD>(std::size(buf)));
+    if (n == 0 || n >= std::size(buf)) return {};
+    return std::filesystem::path(std::wstring(buf, n)).parent_path();
+}
+
+// True when the installer put this copy here (it leaves its list of files next to the app).
+bool IsInstalledCopy()
+{
+    const std::filesystem::path dir = ExeDir();
+    std::error_code ec;
+    return !dir.empty() && std::filesystem::is_regular_file(dir / L"install.manifest", ec);
+}
+
+// Hands over to a downloaded installer: it waits for this Paradox to close, replaces the files
+// in this folder and starts Paradox again. "" or why it could not be started.
+std::string StartUpdateInstaller(const std::filesystem::path& installer, bool minimized)
+{
+    const std::filesystem::path dir = ExeDir();
+    if (dir.empty()) return "the folder of Paradox is unknown";
+    std::wstring cmd = L"\"" + installer.wstring() + L"\" /UPDATE /WAITPID=" + std::to_wstring(GetCurrentProcessId()) + L" \"/D=" + dir.wstring() + L"\"";
+    if (minimized) cmd += L" /MIN";
+    STARTUPINFOW si{sizeof(si)};
+    PROCESS_INFORMATION pi{};
+    if (!CreateProcessW(installer.c_str(), cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) return "Windows error " + std::to_string(GetLastError());
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return {};
+}
+
 std::string ShellOpen(const std::wstring& target, const std::wstring& workDir)
 {
     const auto r = reinterpret_cast<INT_PTR>(ShellExecuteW(g_hwnd, L"open", target.c_str(), nullptr, workDir.empty() ? nullptr : workDir.c_str(), SW_SHOWNORMAL));
@@ -544,6 +605,24 @@ std::string ShellOpen(const std::wstring& target, const std::wstring& workDir)
 
 int RunWindow(const AppArgs& args, const std::filesystem::path& settings)
 {
+    // An update that an earlier run downloaded and checked is installed now, before the window
+    // opens: the installer replaces the files and starts Paradox again. A version is handed over
+    // by itself only once, so an install that fails does not repeat at every start.
+    if (args.cheatFile.empty() && !args.noUpdate && IsInstalledCopy()) {
+        paradox::app::AppSettings s;
+        paradox::app::loadAppSettings(paradox::app::appSettingsPath(settings), s);
+        const paradox::app::AppVersion current = paradox::app::parseVersion(PARADOX_APP_VERSION);
+        const std::filesystem::path dir = paradox::app::updatesDir(settings);
+        if (s.autoUpdate && current.valid) {
+            if (const std::optional<paradox::app::PendingUpdate> p = paradox::app::pendingUpdate(dir, current)) {
+                const paradox::app::AppVersion tried = paradox::app::attemptedUpdate(dir, current);
+                if (!tried.valid || paradox::app::compareVersions(p->version, tried) > 0) {
+                    paradox::app::markAttempted(dir, p->version);
+                    if (StartUpdateInstaller(p->installer, args.minimized || s.startMinimized).empty()) return 0;
+                }
+            }
+        }
+    }
     const HINSTANCE inst = GetModuleHandleW(nullptr);
     WNDCLASSEXW wc{};
     wc.cbSize = sizeof(wc);
@@ -636,6 +715,8 @@ int RunWindow(const AppArgs& args, const std::filesystem::path& settings)
                 return paradox::app::windowsPluginOps({}).loaded(pid, dll) == 1;
             };
             pf.download = HttpsGet;
+            pf.updateOps.get = UpdateGet;
+            pf.applyUpdate = [](const std::filesystem::path& installer) { return StartUpdateInstaller(installer, false); };
             lib.emplace(LibraryOptionsFrom(args, settings, false), app, std::move(pf));
             g_lib = &*lib;
         }
@@ -735,6 +816,7 @@ int RunWindow(const AppArgs& args, const std::filesystem::path& settings)
             if (lib && lib->takeAddGameRequest()) {
                 if (const auto exe = PickExe(g_hwnd)) lib->addGame(*exe);
             }
+            if (lib && lib->takeQuitRequest()) DestroyWindow(g_hwnd);   // an update's installer is waiting for Paradox to close
             const std::wstring t = Widen(lib ? lib->windowTitle() : app.windowTitle());
             if (t != title) {
                 SetWindowTextW(g_hwnd, t.c_str());
@@ -913,6 +995,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
     }
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     const std::filesystem::path settings = paradox::app::settingsRoot(args.settingsDir);
+    if (args.checkUpdate) {
+        // Asks the release list and says what it found; nothing is downloaded or installed.
+        paradox::app::UpdateOps ops;
+        ops.get = UpdateGet;
+        const paradox::app::AppVersion current = paradox::app::parseVersion(PARADOX_APP_VERSION);
+        const paradox::app::UpdateStatus s = paradox::app::runUpdate(current, paradox::app::updatesDir(settings), ops, false);
+        using paradox::app::UpdateStep;
+        const std::string mine = "Paradox " + paradox::app::versionText(current);
+        if (s.step == UpdateStep::UpToDate) Report(mine + " is up to date");
+        else if (s.step == UpdateStep::Available || s.step == UpdateStep::Ready) Report(mine + ": Paradox " + paradox::app::versionText(s.latest) + " is out");
+        else Report(mine + ": the check failed: " + s.message);
+        CoUninitialize();
+        return s.step == UpdateStep::UpToDate ? 0 : s.step == UpdateStep::Failed ? 1 : 3;
+    }
     const int rc = args.screenshot.empty() ? RunWindow(args, settings) : RunScreenshot(args, settings);
     CoUninitialize();
     return rc;

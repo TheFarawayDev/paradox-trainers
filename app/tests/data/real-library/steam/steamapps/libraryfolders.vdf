@@ -1,6 +1,6 @@
 "libraryfolders"
 {
-	// screenshot fixture: one Steam library with Supreme Ruler 2030 (relative to the Steam root)
+	// screenshot fixture: one Steam library with Supreme Ruler 2030 and Dirt Town (relative to the Steam root)
 	"0"
 	{
 		"path"		"."
@@ -8,6 +8,7 @@
 		"apps"
 		{
 			"2093410"		"1000"
+			"5275590"		"1000"
 		}
 	}
 }

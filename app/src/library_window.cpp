@@ -110,9 +110,9 @@ ImVec4 ToneColor(BadgeTone t)
 
 std::string MultiplayerText(const std::string& m)
 {
-    if (m == "plugin") return "Synced by plugin";
+    if (m == "plugin") return "Synced";
     if (m == "local") return "Local only";
-    if (m == "blocked") return "Blocked online";
+    if (m == "blocked") return "Single player";
     return m.empty() ? "-" : m;
 }
 
@@ -153,6 +153,40 @@ LibraryWindow::LibraryWindow(LibraryOptions opt, TrainerWindow& trainer, Library
     reload();
     if (opt_.processes) watcher_ = std::make_unique<ProcessWatcher>(opt_.processes, opt_.processPollMs);
     updateRunning();
+
+    // Updates of the app. The harness only draws a state it is given; a window looks for a
+    // newer version once per run when the setting is on.
+    version_ = parseVersion(PARADOX_APP_VERSION);
+    if (opt_.harness) {
+        UpdateStatus s;
+        s.latest = version_;
+        ++s.latest.patch;
+        if (opt_.updateState == "checking") s.step = UpdateStep::Checking;
+        else if (opt_.updateState == "current") s.step = UpdateStep::UpToDate;
+        else if (opt_.updateState == "available") s.step = UpdateStep::Available;
+        else if (opt_.updateState == "downloading") {
+            s.step = UpdateStep::Downloading;
+            s.total = 2200000;
+            s.got = 1300000;
+        } else if (opt_.updateState == "ready") s.step = UpdateStep::Ready;
+        else if (opt_.updateState == "failed") {
+            s.step = UpdateStep::Failed;
+            s.message = "Could not reach the update server. Check your internet connection";
+        }
+        updater_.set(s);
+        updateToldReady_ = true;
+    } else if (platform_.updateOps.get && !opt_.noUpdate && version_.valid) {
+        const std::filesystem::path dir = updatesDir(opt_.settingsRoot);
+        failedUpdate_ = attemptedUpdate(dir, version_);
+        if (const std::optional<PendingUpdate> p = pendingUpdate(dir, version_)) {
+            UpdateStatus s;
+            s.step = UpdateStep::Ready;
+            s.latest = p->version;
+            s.installer = p->installer;
+            updater_.set(s);
+        }
+        if (settings_.autoUpdate) checkForUpdates(true);
+    }
 }
 
 void LibraryWindow::reload()
@@ -221,6 +255,54 @@ bool LibraryWindow::takeAddGameRequest()
     const bool r = addGameRequested_;
     addGameRequested_ = false;
     return r;
+}
+
+bool LibraryWindow::takeQuitRequest()
+{
+    const bool r = quitRequested_;
+    quitRequested_ = false;
+    return r;
+}
+
+// ---------------------------------------------------------------- updates of the app
+void LibraryWindow::checkForUpdates(bool download)
+{
+    if (!platform_.updateOps.get || opt_.noUpdate || updater_.busy()) return;
+    updateError_.clear();
+    lastUpdateCheck_ = std::chrono::steady_clock::now();
+    // Only a copy the installer put here can replace itself; any other copy is told where the
+    // new installer is.
+    updater_.start(version_, updatesDir(opt_.settingsRoot), platform_.updateOps, download && opt_.installed);
+}
+
+void LibraryWindow::installUpdate()
+{
+    const UpdateStatus s = updater_.status();
+    if (s.step != UpdateStep::Ready || !platform_.applyUpdate || updater_.busy()) return;
+    markAttempted(updatesDir(opt_.settingsRoot), s.latest);
+    const std::string err = platform_.applyUpdate(s.installer);
+    if (!err.empty()) {
+        updateError_ = "The update could not be started: " + err + ".";
+        return;
+    }
+    quitRequested_ = true;   // the installer waits for Paradox to close
+}
+
+void LibraryWindow::pollUpdate()
+{
+    if (updater_.busy()) return;
+    const UpdateStatus s = updater_.status();
+    // Paradox can stay open for days in the notification area: look again every six hours.
+    const auto now = std::chrono::steady_clock::now();
+    if (settings_.autoUpdate && s.step != UpdateStep::Ready && s.step != UpdateStep::Available && lastUpdateCheck_ != std::chrono::steady_clock::time_point{} &&
+        now - lastUpdateCheck_ >= std::chrono::hours(6)) {
+        checkForUpdates(true);
+        return;
+    }
+    if (updateToldReady_ || s.step != UpdateStep::Ready) return;
+    updateToldReady_ = true;
+    if (page_ == Page::Updates) return;
+    toast("Paradox " + versionText(s.latest) + (settings_.autoUpdate ? " is ready. It installs the next time Paradox starts." : " is ready. Open Updates to install it."), 8.0);
 }
 
 void LibraryWindow::setSearch(const std::string& text) { std::snprintf(search_, sizeof(search_), "%s", text.c_str()); }
@@ -450,6 +532,7 @@ void LibraryWindow::draw()
     updateRunning();
     pollPlugin();
     pollCovers();
+    pollUpdate();
     bumpNotice();
     // Actions the trainer's header asked for on the last frame.
     if (const std::string a = trainer_.takeHeroAction(); !a.empty()) {
@@ -663,6 +746,12 @@ void LibraryWindow::drawSidebar(const w::Shell& sh)
         if (wide) {
             ImFont* f = on ? th::F().bodyBold : th::F().body;
             dl->AddText(f, w::FontPx(f), ImVec2(ia.x + w::Px(12) + icon + w::Px(12), std::floor(iy + (itemH - w::FontPx(f)) * 0.5f)), w::Col(ink), it.label);
+        }
+        if (it.page == Page::Updates) {
+            // A newer version is out or ready to install.
+            const UpdateStep us = updater_.status().step;
+            if (us == UpdateStep::Available || us == UpdateStep::Ready)
+                w::StatusDot(dl, wide ? ImVec2(ib.x - w::Px(14), std::round(iy + itemH * 0.5f)) : ImVec2(icx + icon * 0.5f + w::Px(2), iy + w::Px(10)), th::Accent(), w::Px(3));
         }
         if (hov) w::Tooltip(wide ? it.tip : it.label);
         if (hov) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
@@ -1777,24 +1866,7 @@ void LibraryWindow::drawUpdates(float mw, float mh)
     const float cw = ImGui::GetContentRegionAvail().x;
     drawPageTitle("Updates", "Trainer and app updates");
     ImGui::Dummy(ImVec2(0, w::Px(24)));
-    if (w::BeginCard("##updatescard", ImVec2(std::min(cw, w::Px(640)), 0))) {
-        {
-            ImDrawList* udl = ImGui::GetWindowDrawList();
-            const ImVec2 o = ImGui::GetCursorScreenPos();
-            const float tile = w::Px(48);
-            w::GridField(udl, o, ImVec2(o.x + tile, o.y + tile), w::Radius(), w::Px(8));
-            w::DrawIcon(udl, w::Icon::Download, ImVec2(o.x + tile * 0.5f, o.y + tile * 0.5f), w::Col(th::Accent()), w::Px(20));
-            ImGui::Dummy(ImVec2(tile, tile + w::Px(16)));
-        }
-        w::CardHeader("Not available yet", nullptr);
-        Paragraph("Paradox does not download updates yet; signed automatic updates of the app and its trainers come in a later version. "
-                  "Until then, trainers update together with the app.",
-                  th::TextMuted());
-        ImGui::Dummy(ImVec2(0, w::Px(8)));
-        KeyValue("This version", "Paradox " PARADOX_APP_VERSION);
-        KeyValue("Catalog", catalog_.updated.empty() ? std::string("not loaded") : catalog_.updated + ", " + std::to_string(catalog_.games.size()) + " entries");
-    }
-    w::EndCard();
+    drawUpdateCard(std::min(cw, w::Px(640)));
 
     // The trainers for the user's own games, with the version this copy of Paradox carries.
     const bool dev = opt_.devArg || settings_.dev;
@@ -1852,6 +1924,112 @@ void LibraryWindow::drawUpdates(float mw, float mh)
     w::EndScrollChild();
 }
 
+// The app's own update: what the check found and the one thing to do about it.
+void LibraryWindow::drawUpdateCard(float width)
+{
+    const UpdateStatus s = updater_.status();
+    const bool canCheck = static_cast<bool>(platform_.updateOps.get) && !opt_.noUpdate;
+    const bool dev = opt_.devArg || settings_.dev;
+    const std::string latest = "Paradox " + versionText(s.latest);
+    const auto mb = [](uint64_t bytes) {
+        char buf[32];
+        std::snprintf(buf, sizeof(buf), "%.1f", static_cast<double>(bytes) / (1024.0 * 1024.0));
+        return std::string(buf);
+    };
+    if (w::BeginCard("##updatescard", ImVec2(width, 0))) {
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        {
+            const ImVec2 o = ImGui::GetCursorScreenPos();
+            const float tile = w::Px(48);
+            w::GridField(dl, o, ImVec2(o.x + tile, o.y + tile), w::Radius(), w::Px(8));
+            const bool good = s.step == UpdateStep::UpToDate;
+            w::DrawIcon(dl, good ? w::Icon::Check : w::Icon::Download, ImVec2(o.x + tile * 0.5f, o.y + tile * 0.5f),
+                        w::Col(s.step == UpdateStep::Failed ? th::Warn() : good ? th::Good() : th::Accent()), w::Px(20));
+            ImGui::Dummy(ImVec2(tile, tile + w::Px(16)));
+        }
+        std::string head, text;
+        switch (s.step) {
+        case UpdateStep::Idle:
+            head = "Updates";
+            text = canCheck ? "Paradox has not looked for a newer version since it started." : "This copy of Paradox does not look for updates.";
+            break;
+        case UpdateStep::Checking:
+            head = "Checking for updates";
+            text = "Asking for the newest version.";
+            break;
+        case UpdateStep::UpToDate:
+            head = "Paradox is up to date";
+            text = "You have the newest version. Trainers come with the app, so they are up to date too.";
+            break;
+        case UpdateStep::Available:
+            head = latest + " is out";
+            text = opt_.installed ? "Download it here and Paradox installs it for you."
+                                  : "This copy was not set up by the installer, so it cannot replace itself. The new installer is on the download page.";
+            break;
+        case UpdateStep::Downloading:
+            head = "Downloading " + latest;
+            text = s.total ? mb(s.got) + " of " + mb(s.total) + " MB" : std::string("Starting the download");
+            break;
+        case UpdateStep::Ready:
+            head = latest + " is ready";
+            text = settings_.autoUpdate ? "It installs by itself the next time Paradox starts. To have it now, restart: Paradox closes, updates and opens "
+                                          "again. Cheats that are on turn off while it is closed."
+                                        : "Restart to install it: Paradox closes, updates and opens again. Cheats that are on turn off while it is closed.";
+            break;
+        case UpdateStep::Failed:
+            head = "The update check did not work";
+            text = s.message + ".";
+            break;
+        }
+        w::CardHeader(head.c_str(), nullptr);
+        Paragraph(text, th::TextMuted());
+        if (s.step == UpdateStep::Downloading) {
+            ImGui::Dummy(ImVec2(0, w::Px(4)));
+            const ImVec2 o = ImGui::GetCursorScreenPos();
+            const float bw = ImGui::GetContentRegionAvail().x, bh = w::Px(6);
+            const float part = s.total ? std::clamp(static_cast<float>(static_cast<double>(s.got) / static_cast<double>(s.total)), 0.0f, 1.0f) : 0.0f;
+            dl->AddRectFilled(o, ImVec2(o.x + bw, o.y + bh), w::Col(th::Surface2()), bh * 0.5f);
+            if (part > 0.0f) dl->AddRectFilled(o, ImVec2(o.x + std::max(bh, bw * part), o.y + bh), w::Col(th::Accent()), bh * 0.5f);
+            ImGui::Dummy(ImVec2(bw, bh));
+        }
+        if (s.step == UpdateStep::Ready && failedUpdate_.valid && compareVersions(failedUpdate_, version_) > 0) {
+            ImGui::Dummy(ImVec2(0, w::Px(4)));
+            Paragraph("Paradox " + versionText(failedUpdate_) + " did not install last time. Close any game that has a trainer loaded, then try again.", th::Warn());
+        }
+        if (!updateError_.empty()) {
+            ImGui::Dummy(ImVec2(0, w::Px(4)));
+            Paragraph(updateError_, th::Bad());
+        }
+        // The one thing to do next.
+        const bool busy = s.step == UpdateStep::Checking || s.step == UpdateStep::Downloading;
+        if (!busy) {
+            ImGui::Dummy(ImVec2(0, w::Px(12)));
+            if (s.step == UpdateStep::Ready) {
+                if (w::Button("Restart and update", w::ButtonKind::Primary)) installUpdate();
+                ImGui::SameLine(0, w::Px(8));
+                if (w::Button("What changed", w::ButtonKind::Ghost) && platform_.openUrl) platform_.openUrl(kChangelogUrl);
+            } else if (s.step == UpdateStep::Available) {
+                if (opt_.installed) {
+                    if (w::Button("Download update", w::ButtonKind::Primary)) checkForUpdates(true);
+                } else if (w::Button("Open the download page", w::ButtonKind::Primary) && platform_.openUrl) {
+                    platform_.openUrl(kDownloadPageUrl);
+                }
+                ImGui::SameLine(0, w::Px(8));
+                if (w::Button("What changed", w::ButtonKind::Ghost) && platform_.openUrl) platform_.openUrl(kChangelogUrl);
+            } else if (canCheck || opt_.harness) {
+                const char* label = s.step == UpdateStep::Failed ? "Try again" : "Check for updates";
+                if (w::Button(label, s.step == UpdateStep::Failed ? w::ButtonKind::Primary : w::ButtonKind::Secondary)) checkForUpdates(true);
+            }
+        }
+        ImGui::Dummy(ImVec2(0, w::Px(12)));
+        KeyValue("This version", "Paradox " PARADOX_APP_VERSION);
+        KeyValue("Automatic updates", settings_.autoUpdate ? "On" : "Off", "Change this in Settings.");
+        if (dev)
+            KeyValue("Catalog", catalog_.updated.empty() ? std::string("not loaded") : catalog_.updated + ", " + std::to_string(catalog_.games.size()) + " entries");
+    }
+    w::EndCard();
+}
+
 void LibraryWindow::drawSettings(float mw, float mh)
 {
     const float padX = mw >= w::Px(900) ? w::Px(32) : w::Px(24);
@@ -1897,6 +2075,15 @@ void LibraryWindow::drawSettings(float mw, float mh)
                               settings_.downloadCovers = !settings_.downloadCovers;
                               saveSettings();
                               if (settings_.downloadCovers) resolveCovers();
+                          });
+        divider();
+        drawSettingToggle("##autoupdate", "Update automatically",
+                          "When Paradox starts it looks for a newer version, downloads it and installs it the next time it starts. "
+                          "Nothing about you or your PC is sent.",
+                          settings_.autoUpdate, false, [this] {
+                              settings_.autoUpdate = !settings_.autoUpdate;
+                              saveSettings();
+                              if (settings_.autoUpdate) checkForUpdates(true);
                           });
         divider();
         {
@@ -2227,6 +2414,7 @@ void LibraryWindow::tick()
     updateRunning();
     pollPlugin();
     pollCovers();
+    pollUpdate();
     if (trainer_.hasFile()) trainer_.pollNow();
     bumpNotice();
 }

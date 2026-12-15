@@ -157,14 +157,10 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 # ---------------------------------------------------------------- build
-Write-Step "Building $Config"
-& $cmake --build $BuildDir --config $Config --parallel -- -nologo
-if ($LASTEXITCODE -ne 0) {
-    Stop-Build "Build failed ($Config)." 'Scroll up to the first "error" line for the cause.'
-}
-
 # ---------------------------------------------------------------- in-game trainers
 # Supreme Ruler 2030: its own project, built into <build>\sr2030, then copied next to the app.
+# This runs before the app's build, because that build packs everything next to the app into
+# the installer.
 $trainerOut = Join-Path $BuildDir "bin\$Config\games\supremeruler2030"
 if ($Trainers) {
     $srBuild = Join-Path $Root 'supremeruler2030\build.ps1'
@@ -183,6 +179,12 @@ if ($Trainers) {
         }
         Write-Ok "In-game trainer: $trainerOut"
     }
+}
+
+Write-Step "Building $Config"
+& $cmake --build $BuildDir --config $Config --parallel -- -nologo
+if ($LASTEXITCODE -ne 0) {
+    Stop-Build "Build failed ($Config)." 'Scroll up to the first "error" line for the cause.'
 }
 
 if ($Tests) {

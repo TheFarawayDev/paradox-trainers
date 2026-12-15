@@ -9,7 +9,11 @@
 //   machine's real libraries); --page library|updates|help|settings|credits|game:<id> and --search <text>
 //   pick what is rendered. --processes <a.exe,b.exe> is the list of running programs the harness
 //   pretends to see (it never looks at the real ones), --ask <question> asks the Help page, and
-//   --splash <seconds> draws the startup animation at that moment over the page.
+//   --splash <seconds> draws the startup animation at that moment over the page, and
+//   --update-state <s> draws the Updates page in that state (the harness never goes online).
+//   Window: --no-update skips the update check for one run. --check-update opens no window: it
+//   asks for the newest version, prints the answer and exits (0 up to date, 3 a newer version is
+//   out, 1 the check failed); it downloads nothing.
 //   Render harness (offscreen, WARP, no window; writes a PNG and exits):
 //               --screenshot <out.png> [--size WxH] [--scale <dpi scale>] [--frames <n>]
 //               [--delay <ms>] [--mouse X,Y] [--toggle <cheat id>]... [--press <cheat id>]...
@@ -39,6 +43,9 @@ struct AppArgs {
     bool processesGiven = false;
     std::string ask;              // harness: a question for the Help page
     std::string pluginState;      // harness: draw in-game trainers as waiting, loaded or failed
+    std::string updateState;      // harness: draw the Updates page as checking, current, available, downloading, ready or failed
+    bool noUpdate = false;        // window: do not look for updates in this run
+    bool checkUpdate = false;     // no window: ask for the newest version, print the answer and exit (downloads nothing)
     double splashAt = -1;         // harness: draw the startup animation at this time (seconds)
     bool noSplash = false;        // window: skip the startup animation
     bool minimized = false;       // window: start minimized (the Windows startup entry passes it)

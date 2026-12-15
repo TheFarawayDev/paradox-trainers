@@ -90,8 +90,9 @@ document; `paradox-re cheats check` applies all of them.
 - Required: `version` (three numbers, `1.2.0`) and `author`. Optional: `updated` (date,
   `YYYY-MM-DD`; the tools set it when they edit the file), `multiplayer` (default `blocked`) and
   `plugin` (default `null`).
-- `multiplayer`: `blocked` (the engine disables every cheat while the game reports an online
-  session or a known anti-cheat module is loaded), `local` (cheats only change this PC's view and
+- `multiplayer`: `blocked` (single player only: the engine disables every cheat while an online
+  session is reported to it or a known anti-cheat module is loaded; nothing detects an online
+  session yet, so give each cheat of a game with online play a single-player `warning`), `local` (cheats only change this PC's view and
   are allowed in co-op the players agreed to), or `plugin` (a game plugin handles sync, as the
   Supreme Ruler 2030 lockstep sync does; needs `plugin`).
 - `plugin`: name of an optional native plugin DLL (`<name>.dll` next to the cheat file; letters,

@@ -68,7 +68,7 @@ bool parseNumberText(std::string_view text, double& out);
 // of int64.
 bool parseIntegerText(std::string_view text, int64_t& out);
 
-// Multiplayer policy as shown to users: "Blocked online", "Local only", "Synced by plugin".
+// Multiplayer policy as shown to users: "Single player", "Local only", "Synced".
 const char* multiplayerLabel(Multiplayer m);
 
 }  // namespace paradox::app

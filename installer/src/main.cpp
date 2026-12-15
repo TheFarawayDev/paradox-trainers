@@ -5,6 +5,11 @@
 //   Paradox-Setup.exe /S [/D=<folder>]     install without a window (exit 0 done, 1 failed, 2 a
 //                                          file is in use); /DESKTOP adds the desktop shortcut,
 //                                          /NOSTARTMENU leaves the Start menu one out
+//   Paradox-Setup.exe /UPDATE /WAITPID=<pid> /D=<folder> [/MIN]
+//                                          what the app runs to update itself: waits for that
+//                                          Paradox to close, installs without a window, leaves
+//                                          the shortcuts as they are and starts Paradox again
+//                                          (/MIN: minimized)
 //   Uninstall.exe [/S]                     remove Paradox (settings in %APPDATA%\Paradox stay). It
 //                                          hands over to a copy of itself in %TEMP% and ends, so
 //                                          the removal finishes a moment after it returns
@@ -61,9 +66,10 @@ enum class Step { Welcome, Working, Done, Failed, ConfirmRemove, Removed };
 
 struct Args {
     bool silent = false, uninstall = false, noRegister = false, desktop = false, noStartMenu = false, selfTest = false;
+    bool update = false, minimized = false;   // /UPDATE, /MIN
     fs::path dir;          // /D=
     fs::path from;         // /FROM=: the install to remove (the uninstaller's copy in %TEMP% gets it)
-    DWORD waitPid = 0;     // /WAITPID=: the uninstaller that started that copy; it must be gone first
+    DWORD waitPid = 0;     // /WAITPID=: the program that started this one (the uninstaller, or the app for an update); it must be gone first
     std::wstring screenshot, state;
     float scale = 1.0f;
 };
@@ -102,6 +108,8 @@ Args ParseArgs()
         for (wchar_t& c : up) c = static_cast<wchar_t>(towupper(c));
         if (up == L"/S") a.silent = true;
         else if (up == L"/UNINSTALL") a.uninstall = true;
+        else if (up == L"/UPDATE") a.update = a.silent = true;
+        else if (up == L"/MIN") a.minimized = true;
         else if (up == L"/NOREGISTER") a.noRegister = true;
         else if (up == L"/DESKTOP") a.desktop = true;
         else if (up == L"/NOSTARTMENU") a.noStartMenu = true;
@@ -713,11 +721,39 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
         }
     }
 
+    const bool update = args.update && !ui.uninstall;
+    if (update) {
+        // The app started this to update itself and is closing: its files cannot be replaced
+        // before it has gone.
+        if (args.waitPid != 0) {
+            if (const HANDLE app = OpenProcess(SYNCHRONIZE, FALSE, args.waitPid)) {
+                WaitForSingleObject(app, 30000);
+                CloseHandle(app);
+            }
+        }
+        // An update changes the copy it is pointed at and nothing else: a copy Windows does not
+        // list as installed stays unlisted, and the shortcuts stay the way the user has them.
+        std::error_code ec;
+        if (!installed || !fs::equivalent(installed->dir, ui.dir, ec)) ui.places = Places{};
+        ui.startMenu = !ui.places.startMenu.empty() && fs::exists(ui.places.startMenu / kShortcutName, ec);
+        ui.desktop = !ui.places.desktop.empty() && fs::exists(ui.places.desktop / kShortcutName, ec);
+    }
     if (args.silent) {
-        ui.working = true;
-        RunWork(ui);
+        // A file can stay locked for a moment after its program has ended.
+        for (int attempt = 0; attempt < (update ? 10 : 1); ++attempt) {
+            if (attempt > 0) Sleep(500);
+            ui.working = true;
+            RunWork(ui);
+            if (!ui.outcome.inUse) break;
+        }
         rc = ui.outcome.ok ? 0 : ui.outcome.inUse ? 2 : 1;
         if (!ui.outcome.ok) Report("error: " + Narrow(ui.outcome.message));
+        if (update) {
+            // Paradox comes back either way: the new version, or the old one when nothing could be replaced.
+            const fs::path exe = ui.dir / kAppExe;
+            std::error_code ec;
+            if (fs::exists(exe, ec)) ShellExecuteW(nullptr, L"open", exe.c_str(), args.minimized ? L"--minimized" : nullptr, ui.dir.c_str(), SW_SHOWNORMAL);
+        }
     } else {
         ui.selfTest = args.selfTest && args.noRegister && (!args.dir.empty() || !args.from.empty());
         rc = RunWindow(ui);

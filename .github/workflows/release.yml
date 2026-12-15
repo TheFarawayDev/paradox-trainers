@@ -56,32 +56,21 @@ jobs:
         run: |
           for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do set "VSROOT=%%i"
           call "%VSROOT%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
-          powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1 -Config Release -Tests -Version %PARADOX_VERSION% > build.log 2>&1
+          powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1 -Config Release -Tests -Trainers -Version %PARADOX_VERSION% > build.log 2>&1
           set RC=%ERRORLEVEL%
           type build.log
           exit /b %RC%
-
-      # The Supreme Ruler 2030 trainer still has its own launcher, so it goes out as its own zip
-      # beside the installer. A release is still made when this part fails.
-      - name: Build the Supreme Ruler 2030 trainer
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          & .\supremeruler2030\build.ps1 -Config Release -BuildDir "$env:RUNNER_TEMP\sr2030" *> sr2030.log
-          $rc = $LASTEXITCODE
-          Get-Content sr2030.log | Select-Object -Last 40
-          if ($rc -ne 0) { throw 'The Supreme Ruler 2030 trainer did not build' }
-          $out = "$env:RUNNER_TEMP\sr2030\bin\Release"
-          $files = 'ParadoxLauncher.exe', 'Paradox.dll', 'sigs.ini' | ForEach-Object { Join-Path $out $_ }
-          Compress-Archive -Path $files -DestinationPath SupremeRuler2030-Trainer.zip -Force
 
       - name: Notes
         shell: pwsh
         run: |
           $setup = 'build/bin/Release/Paradox-Setup.exe'
           if (-not (Test-Path $setup)) { throw "$setup was not built" }
+          # The installer is the only file of a release: every trainer is inside the app.
+          foreach ($inside in 'games/catalog.json', 'games/supremeruler2030/Paradox.dll', 'games/supremeruler2030/sigs.ini') {
+            if (-not (Test-Path "build/bin/Release/$inside")) { throw "$inside is missing from the app, so the installer would not hold it" }
+          }
           $files = @($setup)
-          if (Test-Path SupremeRuler2030-Trainer.zip) { $files += 'SupremeRuler2030-Trainer.zip' }
           $last = git describe --tags --abbrev=0 --match 'v*' 2>$null
           $range = if ($LASTEXITCODE -eq 0 -and $last) { "$last..HEAD" } else { 'HEAD' }
           $changes = @(git log $range --no-merges --max-count=20 --pretty=format:'- %s' -- app engine installer games supremeruler2030)
@@ -102,9 +91,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Paradox-${{ env.PARADOX_VERSION }}
-          path: |
-            build/bin/Release/Paradox-Setup.exe
-            SupremeRuler2030-Trainer.zip
+          path: build/bin/Release/Paradox-Setup.exe
           if-no-files-found: error
 
       - name: Publish the release

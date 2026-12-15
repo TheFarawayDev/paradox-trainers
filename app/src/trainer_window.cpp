@@ -786,7 +786,7 @@ void TrainerWindow::drawHero(float width)
             p.dot = th::Info();
             p.value = multiplayerLabel(st.multiplayer);
             switch (st.multiplayer) {
-            case Multiplayer::Blocked: p.tip = "Cheats turn off while the game is in an online session."; break;
+            case Multiplayer::Blocked: p.tip = "This trainer is for single player. Turn every cheat off before you play online."; break;
             case Multiplayer::Local: p.tip = "Cheats change only this PC's game, for co-op sessions everyone agreed to."; break;
             case Multiplayer::Plugin: p.tip = "The game plugin keeps every player in sync."; break;
             }
@@ -1138,7 +1138,10 @@ void TrainerWindow::drawRow(const RowModel& row, float iw, bool first)
     const float namePx = w::FontPx(bf);
     const bool hasInfo = !row.description.empty();
     const float infoW = hasInfo ? w::Px(8) + w::Px(16) : 0.0f;
-    const float nameMaxW = std::max(w::Px(40), labelW - badgesW - infoW);
+    // A switch or a button sits at the right end of the control column, so the name may run
+    // into the part of that column they leave free.
+    const bool smallControl = row.control == Control::Toggle || row.control == Control::Button;
+    const float nameMaxW = std::max(w::Px(40), labelW + (smallControl ? std::max(0.0f, ctlW - actW - gap) : 0.0f) - badgesW - infoW);
     const bool nameClipped = w::DrawTextFit(dl, bf, ImVec2(o.x, ly + std::floor((nameH - namePx) * 0.5f)), nameColor, row.name.c_str(), nameMaxW);
     float bx = o.x + std::min(w::TextW(bf, row.name.c_str()), nameMaxW);
     if (hasInfo) {

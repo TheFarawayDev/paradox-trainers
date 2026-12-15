@@ -212,11 +212,11 @@ bool parseIntegerText(std::string_view text, int64_t& out)
 const char* multiplayerLabel(Multiplayer m)
 {
     switch (m) {
-    case Multiplayer::Blocked: return "Blocked online";
+    case Multiplayer::Blocked: return "Single player";
     case Multiplayer::Local: return "Local only";
-    case Multiplayer::Plugin: return "Synced by plugin";
+    case Multiplayer::Plugin: return "Synced";
     }
-    return "Blocked online";
+    return "Single player";
 }
 
 }  // namespace paradox::app

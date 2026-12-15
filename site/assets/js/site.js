@@ -250,11 +250,6 @@
     return releases[0] || null;
   }
   var SKIP_ASSET = /\.(sha256|sha256sum|sig|minisig|asc|txt)$|^(manifest|catalog)\.json$|checksums?/i;
-  var EXTRA_ASSET = /^SupremeRuler2030.*\.zip$/i;
-  function extraLabel(name) {
-    if (/^SupremeRuler2030/i.test(name)) return 'Supreme Ruler 2030 trainer';
-    return name;
-  }
   function mainAsset(release) {
     var list = release.assets.filter(function (a) { return a.url && !SKIP_ASSET.test(a.name); });
     var tests = [/setup.*\.exe$/i, /paradox.*\.zip$/i, /\.zip$/i, /\.exe$/i, /\.msi$/i];
@@ -333,16 +328,6 @@
     if (main) buttons.push(h('a', { class: 'btn primary lg', href: main.url }, icon('download'), 'Download Paradox'));
     append(panel, h('div', { class: 'btn-row' }, buttons));
     if (main) append(panel, h('p', { class: 'panel-sub' }, 'This is the installer. Run it and choose Install.'));
-    /* Trainers that still come with their own launcher are separate downloads in the release. */
-    var extras = latest.assets.filter(function (a) { return a.url && a !== main && EXTRA_ASSET.test(a.name); });
-    if (extras.length) {
-      append(panel, h('div', { class: 'release-notes' },
-        h('h3', { text: 'Trainers with their own launcher' }),
-        h('p', { class: 'panel-sub' }, 'Unpack the download anywhere and run its launcher.'),
-        h('div', { class: 'btn-row' }, extras.map(function (a) {
-          return h('a', { class: 'btn', href: a.url }, icon('download'), extraLabel(a.name) + (a.size ? ', ' + fmtSize(a.size) : ''));
-        }))));
-    }
 
     if (!main) append(panel, h('p', { class: 'panel-sub' }, 'This release has no download attached yet.'));
 
@@ -384,11 +369,11 @@
     local: { label: 'Single player / local only', short: 'Local only', order: 1,
       tip: 'Cheats change this PC only and are not synced to other players.' },
     blocked: { label: 'Single player only', short: 'Single player', order: 2,
-      tip: 'Cheats turn off while the game is in an online session.' }
+      tip: 'For single player. Turn cheats off before you play online.' }
   };
   /* Hand-made cover art; every other game gets a cover drawn from its id. Both are the first
      picture and the fallback: a game with a Steam app id shows its real cover once that loads. */
-  var COVERS = { supremeruler2030: 'assets/img/cover-supremeruler2030.svg' };
+  var COVERS = { supremeruler2030: 'assets/img/cover-supremeruler2030.svg', dirttown: 'assets/img/cover-dirttown.svg' };
 
   /* ---------- real cover art from Steam ----------
      The portrait library cover (600 x 900) for a Steam app id. It is preloaded off screen and
@@ -586,6 +571,8 @@
         categories: typeof t.categories === 'number' ? t.categories : null,
         multiplayer: MULTI[t.multiplayer] ? t.multiplayer : 'blocked',
         cheatNames: Array.isArray(g.cheat_names) ? g.cheat_names.map(String) : [],
+        inGame: !!(g.plugin && typeof g.plugin === 'object'),
+        menuKey: g.plugin && typeof g.plugin === 'object' && g.plugin.menu_key ? String(g.plugin.menu_key) : 'Insert',
         cheatGroups: g.cheat_groups && typeof g.cheat_groups === 'object' && !Array.isArray(g.cheat_groups) ? g.cheat_groups : null
       };
     }).sort(function (a, b) {
@@ -636,17 +623,9 @@
     if (g.multiplayer === 'local') {
       return ['Cheats change only this PC. They are not sent to other players, so use them in single player, or in co-op when everyone has agreed to it.'];
     }
-    return ['Single player only. Every cheat turns off while the game reports an online session.'];
+    return ['Single player only. Turn every cheat off before you host or join an online session.'];
   }
   function howTo(g) {
-    if (g.status === 'legacy' && g.id === 'supremeruler2030') {
-      return [
-        ['Get the trainer', 'Download the Supreme Ruler 2030 trainer from the Downloads page and unpack it anywhere.'],
-        ['Run the launcher', 'Start the launcher in that folder. If the game is not running, it starts it through Steam and waits for the main menu.'],
-        ['Open the menu', 'Load a scenario and press Insert in the game to show or hide the Paradox window.'],
-        ['Playing together', 'Every player loads Paradox 1.1.0 with the launcher before starting or joining. Open Multiplayer sync and check that every player shows as Ready.']
-      ];
-    }
     if (g.status === 'legacy') {
       return [
         ['Get the trainer', 'Download it from the Downloads page.'],
@@ -655,6 +634,15 @@
     }
     if (g.status === 'planned') {
       return [['Not released yet', 'This trainer is being built. It will appear in the Paradox library when it is ready.']];
+    }
+    if (g.inGame) {
+      var steps = [
+        ['Get Paradox', 'Download Paradox from the Downloads page and install it.'],
+        ['Play with trainer', 'Open ' + g.name + ' in your Paradox library and choose Play with trainer. Paradox starts the game and loads the trainer into it.'],
+        ['Open the menu', 'In the game, press ' + g.menuKey + ' to show or hide the trainer menu.']
+      ];
+      if (g.multiplayer === 'plugin') steps.push(['Playing together', 'Every player starts the game from Paradox with the same Paradox version. Open Multiplayer sync in the menu and check that every player shows as Ready.']);
+      return steps;
     }
     return [
       ['Get Paradox', 'Download Paradox from the Downloads page and install it.'],

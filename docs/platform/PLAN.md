@@ -22,8 +22,9 @@ These hold for every game and every release:
   syncs edits the way the Supreme Ruler 2030 plugin does.
 - **No online games and no anti-cheat.** The engine refuses to attach when a known anti-cheat
   module is loaded (EasyAntiCheat, BattlEye, Vanguard, nProtect, XIGNCODE, PunkBuster, Ricochet).
-  It also refuses when a cheat file marks the game `multiplayer: blocked` and the game reports an
-  online session.
+  A cheat file marks a single-player trainer `multiplayer: blocked`. The engine has the switch that
+  turns every cheat off for an online session, but nothing detects a session yet, so today this is
+  a label and a warning on each cheat, not an enforced block.
 - **No DRM bypass and no game files shipped.** Trainers only change memory of a game the user owns
   and has already started.
 - **Our own brand.** Paradox's own name, look and text; nothing copied from other products.
@@ -166,10 +167,10 @@ paradox-trainers/
     an older install in place. `Uninstall.exe` is the same program without the files; it removes
     exactly the files the installer listed in `install.manifest`, never a whole folder tree.
     `/S` runs either without a window. Its window is drawn with the app's kit.
-  - `.github/workflows/release.yml` builds, tests and publishes `Paradox-Setup.exe` (and the
-    Supreme Ruler 2030 trainer as a zip) on every push to `main` that changes the product; the
-    website's download page shows the latest release. The version's third number is the
-    workflow's run number.
+  - `.github/workflows/release.yml` builds, tests and publishes `Paradox-Setup.exe` on every
+    push to `main` that changes the product; the website's download page shows the latest
+    release. The installer is the only file of a release: every trainer, the Supreme Ruler 2030
+    one included, is inside the app. The version's third number is the workflow's run number.
 - Release artifacts:
   - `Paradox-Setup.exe`;
   - `catalog.json`;
@@ -236,6 +237,24 @@ The repo stays public for now. When it goes private, keep these facts in mind:
     not attached;
   - app updates download to a staging folder and are swapped on the next start, with the
     previous version kept for rollback.
+- **What is built today** (`app/src/core/update.*`, setting `auto_update`, on by default):
+  - on start, and every six hours while it stays open, the app asks GitHub for this repo's
+    latest release. The request carries no token and nothing about the PC;
+  - a newer `Paradox-Setup.exe` is downloaded into `<settings>\updates` and kept only when its
+    size and SHA-256 match what the release list says (the `digest` GitHub records for the
+    file, else the SHA-256 line the workflow writes into the notes);
+  - it is installed at the next start, or at once from the Updates page: the app runs the
+    installer with `/UPDATE /WAITPID=<pid> /D=<its folder>` and closes; the installer waits for
+    it, replaces the files, leaves shortcuts and registration as they are and starts the app
+    again. A version is handed over by itself once, so a failed install does not repeat at
+    every start; the Updates page then offers it again;
+  - only a copy the installer set up (it has `install.manifest`) replaces itself; any other
+    copy is pointed at the download page;
+  - trainers are inside the app, so they update with it. There are no content packs yet.
+- **Not built yet:** the signed manifest. Today the check is the SHA-256 from GitHub's own
+  release list over https, which catches a damaged or swapped download but not a release
+  published by someone who has taken over the GitHub account. The Ed25519 signature above
+  closes that, and there is no rollback copy of the previous version.
 
 ## Step 5: signing
 
@@ -344,10 +363,11 @@ Trainers write to other processes' memory, so antivirus products often flag them
    image are built from app screenshots by `tools/site/posters.py`.
    In-game trainers: a catalog entry may carry `"plugin": {"file", "menu_key"}` for a trainer that
    is a DLL with its own menu. The app then starts the game through its store, waits for its
-   window and loads the DLL (`app/src/core/plugin.*`, tested only against the test target). No
-   entry of the real catalog uses it yet: Supreme Ruler 2030 stays `legacy` (its own launcher)
-   until that path has been tried on the real game. `build.ps1 -Trainers` builds its DLL next to
-   the app for that test.
+   window and loads the DLL (`app/src/core/plugin.*`). Supreme Ruler 2030 uses it: its entry is
+   `ready` with a `plugin` key, and `build.ps1 -Trainers` (the release workflow passes it)
+   builds its DLL next to the app before the installer is packed. The loading sequence is
+   tested against the test target only; in the real game it is the same DLL the trainer's own
+   launcher loaded before.
 4. M5: Supreme Ruler 2030 moved onto the engine.
 5. M6: CI, release repo, signed manifest.
 6. The second game, picked to prove "no C++ per game". A single-player Unity title is a good
