@@ -90,7 +90,52 @@ def _compressed_i32(v: int) -> bytes:
     return bytes([v << 1])
 
 
+def to_narrow(data: bytes) -> bytes:
+    """The same metadata in the layout of version 108: row counts in the header, narrow indexes in the
+    rows, and the generic method table and the method specs in the metadata file."""
+    old = {}
+    for i, name in enumerate(il2cpp._TABLES_27):
+        off, size = struct.unpack_from("<ii", data, 8 + 8 * i)
+        old[name] = data[off:off + size]
+    formats = {"type_definitions": (il2cpp._TYPEDEF, il2cpp._TYPEDEF_COLS), "methods": il2cpp._METHOD_31,
+               "fields": (il2cpp._FIELD, None), "parameters": (il2cpp._PARAM, None), "images": (il2cpp._IMAGE, None),
+               "generic_containers": (il2cpp._CONTAINER, None), "field_defaults": (il2cpp._FIELD_DEFAULT, None),
+               "generic_parameters": (il2cpp._GENERIC_PARAM, None), "field_refs": ("<ii", None)}
+    tables = {}
+    for name, (fmt, cols) in formats.items():
+        rows = []
+        for row in struct.iter_unpack(fmt, old[name]):
+            if name == "type_definitions":                      # the element type column is gone
+                row = row[:cols.index("element_type")] + row[cols.index("element_type") + 1:]
+            out = b""
+            spec = [(w, c) for c, w in il2cpp._ROWS_108[name] if c != "-"]
+            for value, (width, _) in zip(row, spec):
+                letter = width if width in "iIHB" else "B"      # every table of the fixture is tiny
+                out += struct.pack("<" + letter, value & {"B": 0xFF, "H": 0xFFFF}.get(letter, 0xFFFFFFFF)
+                                   if letter != "i" else value)
+            rows.append(out + (b"\0" * 18 if name == "images" else b""))
+        tables[name] = (b"".join(rows), len(rows))
+    for name in ("strings", "string_literal_data", "default_data"):
+        tables[name] = (old[name], 0)
+    length, start = struct.unpack("<Ii", old["string_literals"])
+    tables["string_literals"] = (struct.pack("<ii", start, start + length), 2)
+    tables["interfaces"] = (b"\0", 1)                           # one type index: they are one byte wide here
+    tables["specs_class"] = (struct.pack("<BB", 4, 0), 1)       # Pool`1::Get with class arguments <int>
+    tables["generic_method_table"] = (struct.pack("<IIH", 0, 0, 0), 1)
+    out = bytearray(8 + 12 * len(il2cpp._TABLES_108))
+    struct.pack_into("<Ii", out, 0, il2cpp.MAGIC, 108)
+    for i, name in enumerate(il2cpp._TABLES_108):
+        blob, count = tables.get(name, (b"", 0))
+        while len(out) % 4:
+            out.append(0)
+        struct.pack_into("<iiI", out, 8 + 12 * i, len(out), len(blob), count)
+        out += blob
+    return bytes(out)
+
+
 def build_metadata(version: int) -> bytes:
+    if version == 108:
+        return to_narrow(build_metadata(31))
     compressed = version >= 29
     s = _Heap()
     s.add("")
@@ -223,9 +268,14 @@ def build_image(version: int) -> bytes:
         r.put(struct.pack("<IiII", 0x18, 0, 0, 0)),
     ]))
     r.put(b"\0" * 0x20)
-    metadata_registration = r.put(struct.pack(
-        "<16Q", 1, _ptr(generic_classes), 1, _ptr(generic_insts), 1, _ptr(generic_method_table), len(types),
-        _ptr(type_table), 1, _ptr(method_specs), 5, _ptr(field_offsets), 5, _ptr(sizes), 0, 0))
+    if version == 108:
+        metadata_registration = r.put(struct.pack(
+            "<12Q", 1, _ptr(generic_classes), 1, _ptr(generic_insts), len(types), _ptr(type_table), 5,
+            _ptr(field_offsets), 5, _ptr(sizes), 0, 0))
+    else:
+        metadata_registration = r.put(struct.pack(
+            "<16Q", 1, _ptr(generic_classes), 1, _ptr(generic_insts), 1, _ptr(generic_method_table), len(types),
+            _ptr(type_table), 1, _ptr(method_specs), 5, _ptr(field_offsets), 5, _ptr(sizes), 0, 0))
 
     mod_mscorlib = r.put(struct.pack("<QQQ", _ptr(name_mscorlib), 1, _ptr(r.put(_ptrs([RVA_CTOR])))))
     mod_game = r.put(struct.pack("<QQQ", _ptr(name_game), 5, _ptr(r.put(_ptrs(
@@ -290,7 +340,7 @@ class ReaderTests(unittest.TestCase):
     """The same checks for every supported metadata version."""
 
     def test_versions(self):
-        self.assertEqual(il2cpp.SUPPORTED_VERSIONS, (27, 29, 31))
+        self.assertEqual(il2cpp.SUPPORTED_VERSIONS, (27, 29, 31, 108))
 
     def check_game(self, version: int):
         game, info = make_game(version)
@@ -391,6 +441,11 @@ class ReaderTests(unittest.TestCase):
         self.assertIn("0x%X" % RVA_ADD_GOLD, text)
         self.assertNotIn("AddGold", game.format_type(player, methods=False))
         self.assertIn(("metadata version", str(version)), game.describe())
+        static = "0x98" if version == 108 else "0xB8"
+        self.assertIn(("static fields", "[[class pointer] + %s] + field offset" % static), game.describe())
+
+    def test_version_108(self):
+        self.check_game(108)
 
     def test_version_31(self):
         self.check_game(31)
@@ -427,6 +482,13 @@ class RefusalTests(unittest.TestCase):
         data = bytearray(build_metadata(29))
         struct.pack_into("<i", data, 4, 31)
         with self.assertRaisesRegex(Il2CppError, "methods has size"):
+            Metadata(bytes(data))
+
+    def test_narrow_row_size_is_checked(self):
+        data = bytearray(build_metadata(108))
+        at = 8 + 12 * il2cpp._TABLES_108.index("fields") + 8
+        struct.pack_into("<I", data, at, struct.unpack_from("<I", data, at)[0] + 1)
+        with self.assertRaisesRegex(Il2CppError, "fields has 12 rows"):
             Metadata(bytes(data))
 
     def test_table_outside_the_file(self):

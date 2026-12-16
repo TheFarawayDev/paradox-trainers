@@ -462,7 +462,7 @@ paradox-re.cmd il2cpp dump -o types.txt --game ...                everything, as
 ```
 
 Static and read only: it reads `GameAssembly.dll` and `global-metadata.dat` (metadata versions 27,
-29 and 31; other versions are refused) and gives, for every class, the namespace and name, the
+29, 31 and 108; other versions are refused) and gives, for every class, the namespace and name, the
 fields with their types and offsets (static fields with their offset in the class's static block)
 and the address of every method. `paradox_re/il2cpp.py` documents how to get from these to an
 address expression. The game's own code is in the `il2cpp` section of `GameAssembly.dll`, right
@@ -496,6 +496,20 @@ level (a main menu with its own character class, for example), and an address ex
 ask an object for its class. When the class at the end of a path is not certain in every state of
 the game, capture the object at the entry of one of its own member functions instead (see
 [Capture signatures](../../docs/platform/CHEAT_FILE.md#capture-signatures)).
+
+### pdb: names and layouts from a game's debug information
+
+Some games ship a `.pdb` file next to the exe. It names every function and lists every structure, so
+no scanning is needed. The commands check that both files come from the same build.
+
+```
+paradox-re.cmd pdb info --exe "C:\Games\My Game\game.exe"
+paradox-re.cmd pdb funcs "*Player::heal*" --exe ...        functions by name: RVA, size, full name
+paradox-re.cmd pdb type Player --inherited --exe ...       every member with its offset and type
+paradox-re.cmd pdb types "*inventory*" --exe ...           structures by name
+paradox-re.cmd pdb globals "*game*" --exe ...              global variables, where address expressions start
+paradox-re.cmd pdb at 0x5F3A10 --exe ...                   which function an address belongs to
+```
 
 ### collect: one file to share
 
@@ -690,6 +704,8 @@ Missing optional keys use their defaults; a missing required key is an error.
   wizard lives in `wizard.py`.
 * `unreal.py` (Unreal Engine reflection tables; needs capstone) has a made-up game built in memory
   as its fixture (`tests/test_unreal.py`); set `PARADOX_RE_UNREAL_EXE` to also test a real exe.
+* `pdb.py` (debug information reader) has a made-up file built in memory as its fixture
+  (`tests/test_pdb.py`).
 * `engine.py` (engine detection), `peinfo.py` (PE32/PE32+ facts: imports, version resource, RTTI,
   strings), `dotnet.py` (ECMA-335 metadata reader) and `collect.py` (the bundle, its privacy
   scrubbing and REPORT.md) are stdlib only. `tests/test_collect.py` builds fake game folders under

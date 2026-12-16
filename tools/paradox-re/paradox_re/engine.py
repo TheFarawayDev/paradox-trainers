@@ -334,7 +334,7 @@ def _detect_unity(info: EngineInfo, exe: str) -> bool:
                 pass
         info.notes.append("IL2CPP: the C# code is compiled to native code in GameAssembly.dll. 'paradox-re il2cpp' "
                           "reads GameAssembly.dll and global-metadata.dat and lists every class with its field "
-                          "offsets and method addresses (metadata versions 27, 29 and 31).")
+                          "offsets and method addresses (metadata versions 27, 29, 31 and 108).")
     elif managed:
         info.variant = "Mono"
         info.files["assembly_csharp"] = managed
