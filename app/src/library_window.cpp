@@ -294,7 +294,7 @@ void LibraryWindow::installUpdate()
         updateError_ = "The update could not be started: " + err + ".";
         return;
     }
-    quitRequested_ = true;   // the installer waits for Paradox to close
+    quitRequested_ = true;   // the installer closes every other copy and waits for this one
 }
 
 void LibraryWindow::pollUpdate()
@@ -2028,9 +2028,9 @@ void LibraryWindow::drawUpdateCard(float width)
             break;
         case UpdateStep::Ready:
             head = latest + " is ready";
-            text = settings_.autoUpdate ? "It installs by itself the next time Paradox starts. To have it now, restart: Paradox closes, updates and opens "
-                                          "again. Cheats that are on turn off while it is closed."
-                                        : "Restart to install it: Paradox closes, updates and opens again. Cheats that are on turn off while it is closed.";
+            text = settings_.autoUpdate ? "It installs by itself the next time Paradox starts. To have it now, restart: every open Paradox closes and the new "
+                                          "version opens. Cheats that are on turn off while it is closed."
+                                        : "Restart to install it: every open Paradox closes and the new version opens. Cheats that are on turn off while it is closed.";
             break;
         case UpdateStep::Failed:
             head = "The update check did not work";
@@ -2050,7 +2050,7 @@ void LibraryWindow::drawUpdateCard(float width)
         }
         if (s.step == UpdateStep::Ready && failedUpdate_.valid && compareVersions(failedUpdate_, version_) > 0) {
             ImGui::Dummy(ImVec2(0, w::Px(4)));
-            Paragraph("Paradox " + versionText(failedUpdate_) + " did not install last time. Close any game that has a trainer loaded, then try again.", th::Warn());
+            Paragraph("Paradox " + versionText(failedUpdate_) + " did not install last time. Restart and update to try again.", th::Warn());
         }
         if (!updateError_.empty()) {
             ImGui::Dummy(ImVec2(0, w::Px(4)));

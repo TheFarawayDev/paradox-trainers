@@ -82,9 +82,55 @@ Outcome InUse(const fs::path& file)
 {
     Outcome o;
     o.inUse = true;
-    o.message = file.filename().wstring() +
-                L" is in use. Quit Paradox, also from its icon next to the clock, and close any game that has its trainer loaded. Then try again.";
+    o.file = file;
+    o.message = L"Close any game that has a trainer loaded, then try again.";
     return o;
+}
+
+// A program that runs (or a trainer a game has loaded) cannot be overwritten, but Windows lets its
+// file be renamed: the program goes on with the renamed file and the new one takes the name.
+// False when something holds the file in a way that rules that out too.
+bool CanMoveAside(const fs::path& file)
+{
+    const HANDLE h = CreateFileW(file.c_str(), DELETE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    CloseHandle(h);
+    return true;
+}
+
+constexpr wchar_t kAsideSuffix[] = L".old";
+
+// Deletes the renamed files an earlier update left next to 'file'. Returns one that is still in
+// use, or an empty path.
+fs::path CleanAside(const fs::path& file)
+{
+    fs::path busy;
+    const std::wstring prefix = Lower(file.filename().wstring() + kAsideSuffix);
+    std::error_code ec;
+    std::vector<fs::path> found;
+    for (fs::directory_iterator it(file.parent_path(), ec), end; !ec && it != end; it.increment(ec)) {
+        const std::wstring name = Lower(it->path().filename().wstring());
+        // ".old" or ".old" and a number, nothing else.
+        if (name.rfind(prefix, 0) == 0 && name.find_first_not_of(L"0123456789", prefix.size()) == std::wstring::npos) found.push_back(it->path());
+    }
+    for (const fs::path& f : found) {
+        if (!DeleteFileW(f.c_str()) && GetLastError() != ERROR_FILE_NOT_FOUND) busy = f;
+    }
+    return busy;
+}
+
+// Gives 'file' another name in its folder; the new name, or an empty path.
+fs::path MoveAside(const fs::path& file)
+{
+    for (int i = 0; i < 50; ++i) {
+        fs::path aside = file;
+        aside += kAsideSuffix;
+        if (i > 0) aside += std::to_wstring(i);
+        if (MoveFileExW(file.c_str(), aside.c_str(), 0)) return aside;
+        const DWORD e = GetLastError();
+        if (e != ERROR_ALREADY_EXISTS && e != ERROR_FILE_EXISTS) break;
+    }
+    return {};
 }
 
 Outcome Failed(const std::wstring& what, DWORD error)
@@ -94,8 +140,9 @@ Outcome Failed(const std::wstring& what, DWORD error)
     return o;
 }
 
-// Writes next to the file first and swaps it in, so a failed write leaves the old file whole.
-DWORD WriteWhole(const fs::path& file, const std::vector<uint8_t>& data)
+// Writes next to the file first and swaps it in, so a failed write leaves the old file whole. A
+// program that is running makes way under another name.
+DWORD WriteWhole(const fs::path& file, const std::vector<uint8_t>& data, bool program)
 {
     fs::path tmp = file;
     tmp += L".new";
@@ -114,7 +161,14 @@ DWORD WriteWhole(const fs::path& file, const std::vector<uint8_t>& data)
         at += chunk;
     }
     CloseHandle(h);
-    if (error == ERROR_SUCCESS && !MoveFileExW(tmp.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING)) error = GetLastError();
+    if (error == ERROR_SUCCESS && !MoveFileExW(tmp.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+        error = GetLastError();
+        const fs::path aside = program ? MoveAside(file) : fs::path();
+        if (!aside.empty()) {
+            if (MoveFileExW(tmp.c_str(), file.c_str(), 0)) error = ERROR_SUCCESS;
+            else MoveFileExW(aside.c_str(), file.c_str(), 0);   // put back
+        }
+    }
     if (error != ERROR_SUCCESS) DeleteFileW(tmp.c_str());
     return error;
 }
@@ -131,12 +185,13 @@ std::vector<std::string> ReadManifest(const fs::path& dir)
     return out;
 }
 
-bool WriteManifest(const fs::path& dir, const std::vector<PackFile>& files)
+bool WriteManifest(const fs::path& dir, const std::vector<PackFile>& files, const std::vector<std::string>& kept)
 {
     std::string text;
     for (const PackFile& f : files) text += f.path + "\n";
+    for (const std::string& k : kept) text += k + "\n";
     const std::vector<uint8_t> bytes(text.begin(), text.end());
-    return WriteWhole(dir / kManifestName, bytes) == ERROR_SUCCESS;
+    return WriteWhole(dir / kManifestName, bytes, false) == ERROR_SUCCESS;
 }
 
 // Removes the folders the listed files sat in when they are empty now, deepest first. A folder
@@ -269,10 +324,13 @@ Outcome Install(const std::vector<PackFile>& files, const InstallOptions& o, con
     fs::create_directories(o.dir, ec);
     if (ec) return Failed(L"Could not create " + o.dir.wstring(), static_cast<DWORD>(ec.value()));
 
-    // Programs a running Paradox (or a game with its trainer loaded) holds open cannot be
-    // replaced: find that out before anything is written.
+    // A program that is held open in a way that keeps it from being replaced: find that out
+    // before anything is written. One that merely runs is moved aside.
     for (const PackFile& f : files) {
-        if (IsProgram(f.path) && IsLocked(Under(o.dir, f.path))) return InUse(Under(o.dir, f.path));
+        if (!IsProgram(f.path)) continue;
+        const fs::path target = Under(o.dir, f.path);
+        CleanAside(target);
+        if (IsLocked(target) && !CanMoveAside(target)) return InUse(target);
     }
 
     const std::vector<std::string> before = ReadManifest(o.dir);
@@ -282,7 +340,7 @@ Outcome Install(const std::vector<PackFile>& files, const InstallOptions& o, con
         if (progress) progress(done, total, f.path);
         const fs::path target = Under(o.dir, f.path);
         fs::create_directories(target.parent_path(), ec);
-        const DWORD error = WriteWhole(target, f.data);
+        const DWORD error = WriteWhole(target, f.data, IsProgram(f.path));
         if (error == ERROR_SHARING_VIOLATION || error == ERROR_USER_MAPPED_FILE || (error == ERROR_ACCESS_DENIED && IsProgram(f.path))) return InUse(target);
         if (error != ERROR_SUCCESS) return Failed(L"Could not write " + target.wstring(), error);
         done += f.data.size();
@@ -292,14 +350,17 @@ Outcome Install(const std::vector<PackFile>& files, const InstallOptions& o, con
     // Files of the version before this one that this one no longer has.
     std::set<std::string> now;
     for (const PackFile& f : files) now.insert(f.path);
-    std::vector<std::string> gone;
+    std::vector<std::string> gone, kept;
     for (const std::string& old : before) {
         if (now.count(old)) continue;
-        DeleteFileW(Under(o.dir, old).c_str());
-        gone.push_back(old);
+        const fs::path target = Under(o.dir, old);
+        // A trainer that was dropped can still be loaded in a game: it stays on the list, so a
+        // later update takes it away.
+        if (!DeleteFileW(target.c_str()) && IsLocked(target)) kept.push_back(old);
+        else gone.push_back(old);
     }
     PruneFolders(o.dir, gone);
-    if (!WriteManifest(o.dir, files)) return Failed(L"Could not write the list of installed files", GetLastError());
+    if (!WriteManifest(o.dir, files, kept)) return Failed(L"Could not write the list of installed files", GetLastError());
 
     const fs::path exe = o.dir / kAppExe;
     if (!places.startMenu.empty()) {
@@ -326,7 +387,9 @@ Outcome Uninstall(const fs::path& dir, const Places& places)
     }
     const std::vector<std::string> files = ReadManifest(dir);
     for (const std::string& f : files) {
-        if (IsProgram(f) && IsLocked(Under(dir, f))) return InUse(Under(dir, f));
+        if (!IsProgram(f)) continue;
+        if (const fs::path busy = CleanAside(Under(dir, f)); !busy.empty()) return InUse(busy);
+        if (IsLocked(Under(dir, f))) return InUse(Under(dir, f));
     }
     for (const std::string& f : files) {
         const fs::path target = Under(dir, f);

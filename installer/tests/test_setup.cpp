@@ -13,6 +13,7 @@
 
 #include "install.h"
 #include "pack.h"
+#include "running.h"
 #include "test_framework.h"
 
 using namespace paradox;
@@ -105,6 +106,46 @@ int run(const fs::path& exe, const std::wstring& args)
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
     return static_cast<int>(code);
+}
+
+// A stand-in for a running Paradox (stand_in.cpp), started by the test and ended with it.
+struct Running {
+    HANDLE process = nullptr;
+    Running() = default;
+    Running(const Running&) = delete;
+    Running& operator=(const Running&) = delete;
+    ~Running()
+    {
+        if (!process) return;
+        TerminateProcess(process, 9);
+        WaitForSingleObject(process, 5000);
+        CloseHandle(process);
+    }
+    bool start(const fs::path& exe, const wchar_t* args = L"")
+    {
+        std::wstring cmd = L"\"" + exe.wstring() + L"\" " + args;
+        STARTUPINFOW si{sizeof(si)};
+        PROCESS_INFORMATION pi{};
+        if (!CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) return false;
+        CloseHandle(pi.hThread);
+        process = pi.hProcess;
+        WaitForInputIdle(process, *args ? 200 : 10000);   // its window is there
+        return true;
+    }
+    bool alive() const { return WaitForSingleObject(process, 0) == WAIT_TIMEOUT; }
+    DWORD exitCode() const
+    {
+        DWORD code = 0xFFFF;
+        GetExitCodeProcess(process, &code);
+        return code;
+    }
+};
+
+void putStandIn(const fs::path& dir)
+{
+    std::error_code ec;
+    fs::create_directories(dir, ec);
+    fs::copy_file(fs::path(PARADOX_STAND_IN_EXE), dir / kAppExe, fs::copy_options::overwrite_existing, ec);
 }
 
 }  // namespace
@@ -286,6 +327,77 @@ TEST(setup_install_says_when_the_app_is_open)
     CHECK_EQ(test::readText(dir / "Paradox.exe"), std::string("new"));
 }
 
+// ------------------------------------------------------------------ copies that run
+TEST(setup_closes_every_copy_in_the_folder_and_no_other)
+{
+    const fs::path root = scratch("closing");
+    putStandIn(root / "Paradox");
+    putStandIn(root / "Other");
+    Running a, b, c, other;
+    REQUIRE(a.start(root / "Paradox" / kAppExe));
+    REQUIRE(b.start(root / "Paradox" / kAppExe));
+    REQUIRE(c.start(root / "Paradox" / kAppExe));
+    REQUIRE(other.start(root / "Other" / kAppExe));
+    CHECK_EQ(CountRunning(root / "Paradox"), size_t(3));
+
+    const CloseResult r = CloseRunning(root / "Paradox");
+    CHECK_EQ(r.found, size_t(3));
+    CHECK_EQ(r.ended, size_t(0));   // each quit by itself
+    CHECK_EQ(r.left, size_t(0));
+    CHECK(!a.alive() && !b.alive() && !c.alive());
+    CHECK_EQ(a.exitCode(), DWORD(0));
+    CHECK_EQ(test::readText(root / "Paradox" / "quit.txt").substr(0, 4), std::string("quit"));
+    CHECK(other.alive());
+    CHECK_EQ(CloseRunning(root / "Paradox").found, size_t(0));
+}
+
+TEST(setup_ends_a_copy_that_does_not_quit)
+{
+    const fs::path dir = scratch("stuck") / "Paradox";
+    putStandIn(dir);
+    Running a;
+    REQUIRE(a.start(dir / kAppExe, L"stuck"));
+    const CloseResult r = CloseRunning(dir, 700);
+    CHECK_EQ(r.ended, size_t(1));
+    CHECK_EQ(r.left, size_t(0));
+    CHECK(!a.alive());
+}
+
+TEST(setup_replaces_a_trainer_that_a_game_has_loaded)
+{
+    const Com com;
+    const fs::path dir = scratch("loaded") / "Paradox";
+    wchar_t sys[MAX_PATH];
+    GetSystemDirectoryW(sys, MAX_PATH);
+    const std::string real = test::readText(fs::path(sys) / "version.dll");   // any real library
+    REQUIRE(real.size() > 1000);
+    InstallOptions o;
+    o.dir = dir;
+    o.version = L"1.0.0";
+    REQUIRE(Install({file("Paradox.exe", "app"), file("games/demo/trainer.dll", real)}, o, Places{}).ok);
+    const fs::path dll = dir / "games" / "demo" / "trainer.dll";
+    fs::path aside = dll;
+    aside += L".old";
+
+    HMODULE loaded = LoadLibraryW(dll.c_str());   // this process is the game
+    REQUIRE(loaded != nullptr);
+    const std::vector<PackFile> next = {file("Paradox.exe", "app2"), file("games/demo/trainer.dll", "new trainer")};
+    CHECK(Install(next, o, Places{}).ok);
+    CHECK_EQ(test::readText(dll), std::string("new trainer"));
+    CHECK_EQ(test::readText(dir / "Paradox.exe"), std::string("app2"));
+    CHECK(fs::exists(aside));
+    CHECK(Install(next, o, Places{}).ok);       // again, with the old one still loaded
+    const Outcome stuck = Uninstall(dir, Places{});
+    CHECK(stuck.inUse);                         // removing has to wait for the game
+    CHECK(fs::exists(dll));
+
+    FreeLibrary(loaded);
+    CHECK(Install(next, o, Places{}).ok);
+    CHECK(!fs::exists(aside));
+    CHECK(Uninstall(dir, Places{}).ok);
+    CHECK(!fs::exists(dir));
+}
+
 TEST(setup_picked_folder)
 {
     const fs::path root = scratch("pick");
@@ -322,4 +434,22 @@ TEST(setup_real_installer_and_uninstaller)
     CHECK_EQ(run(dir / kUninstallExe, L"/S /NOREGISTER"), 0);
     for (int i = 0; i < 300 && fs::exists(dir); ++i) Sleep(100);
     CHECK(!fs::exists(dir));
+}
+
+TEST(setup_real_update_with_copies_running)
+{
+    const fs::path root = scratch("realupdate");
+    const fs::path dir = root / "Paradox";
+    putStandIn(dir);
+    Running a, b, stuck;
+    REQUIRE(a.start(dir / kAppExe));
+    REQUIRE(b.start(dir / kAppExe));
+    REQUIRE(stuck.start(dir / kAppExe, L"stuck"));
+    const std::wstring args = L"/UPDATE /S /NOREGISTER /NOSTART /WAITPID=" + std::to_wstring(GetProcessId(a.process)) + L" \"/D=" + dir.wstring() + L"\"";
+    CHECK_EQ(run(fs::path(PARADOX_SETUP_EXE), args), 0);
+    CHECK(!a.alive() && !b.alive() && !stuck.alive());
+    CHECK_EQ(a.exitCode(), DWORD(0));
+    CHECK(HasInstall(dir));
+    CHECK(fs::file_size(dir / kAppExe) != fs::file_size(fs::path(PARADOX_STAND_IN_EXE)));
+    CHECK_EQ(CountRunning(dir), size_t(0));
 }

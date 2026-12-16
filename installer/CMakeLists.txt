@@ -1,6 +1,7 @@
 # The installer: Paradox-Setup.exe, which puts the app on a PC, and Uninstall.exe, which takes it
 # off again. Written here, with nothing bundled from an installer toolkit.
-#   paradox_setup_core  the payload format (pack) and what installing and removing do (install);
+#   paradox_setup_core  the payload format (pack) and what installing and removing do (install),
+#                       and closing the copies of the app that run from the folder (running);
 #                       no window; unit-tested by installer/tests
 #   paradox_pack        build tool: packs the app's files into payload.bin
 #   ParadoxUninstall    Uninstall.exe: the setup program without a payload
@@ -14,11 +15,12 @@ set(PARADOX_KIT_DIR "${CMAKE_SOURCE_DIR}/app/src")
 set(PARADOX_SETUP_GEN "${CMAKE_CURRENT_BINARY_DIR}/gen")
 configure_file(res/version.h.in "${PARADOX_SETUP_GEN}/setup_version.h" @ONLY)
 
-add_library(paradox_setup_core STATIC src/pack.cpp src/pack.h src/install.cpp src/install.h)
+add_library(paradox_setup_core STATIC src/pack.cpp src/pack.h src/install.cpp src/install.h
+    src/running.cpp src/running.h)
 target_include_directories(paradox_setup_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_compile_definitions(paradox_setup_core PRIVATE ${PARADOX_DEFINES})
 target_compile_options(paradox_setup_core PRIVATE ${PARADOX_CXX_FLAGS} /WX)
-target_link_libraries(paradox_setup_core PUBLIC cabinet shell32 ole32 advapi32 uuid)
+target_link_libraries(paradox_setup_core PUBLIC cabinet shell32 ole32 advapi32 user32 uuid)
 
 add_executable(paradox_pack src/pack_tool.cpp)
 target_compile_definitions(paradox_pack PRIVATE ${PARADOX_DEFINES})

@@ -8,6 +8,10 @@
 // It keeps a list of the files it wrote (install.manifest in the install folder). Removing
 // Paradox deletes exactly those files and then the folders that are left empty, never a whole
 // folder tree, so a folder the user picked by mistake (Documents, say) loses nothing of its own.
+//
+// A trainer that a game has loaded is a file in use, which cannot be overwritten. It is renamed
+// (name.dll.old) and the new one takes its place; the game keeps the old one until it is closed,
+// and the next update clears the renamed file away.
 #pragma once
 
 #include <cstdint>
@@ -50,6 +54,7 @@ struct InstallOptions {
 struct Outcome {
     bool ok = false;
     bool inUse = false;        // a file is open in a running program: close it and try again
+    std::filesystem::path file; // ... that file
     std::wstring message;      // what went wrong, in plain words (empty when ok)
 };
 
