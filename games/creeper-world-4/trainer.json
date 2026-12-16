@@ -1,0 +1,1125 @@
+{
+  "format": 1,
+  "x_note": "Made by static analysis of GameAssembly.dll and global-metadata.dat (Steam build 20247841): the class layouts and method addresses come from paradox-re il2cpp, every site was read in the disassembly of the file on disk, and nothing in this file has been tried in the running game yet. Creeper World 4 has no official mode where the player is the creep, so the cheats named Creep Side strengthen the creeper, its structures and its units on any map. The enemy flag of a unit (UnitManager +0x29C) tells the two sides apart. The creeper grid is two int arrays of World (+0x128 and +0x138): creeper is above zero, anticreeper below. Left out: the wares in factories, which the game counts again from every unit on each update, and completing objectives. The game has online co-op (MVerse), so multiplayer is blocked.",
+  "x_catalog": {
+    "status": "ready",
+    "hidden": false,
+    "summary": "Unlimited ammo and energy, instant construction, no build limits, all units and upgrades, rapid fire and control over the creeper and its emitters, plus a set of cheats for playing as the creep."
+  },
+  "game": {
+    "id": "creeper-world-4",
+    "name": "Creeper World 4",
+    "process": "CW4.exe",
+    "module": "GameAssembly.dll",
+    "steam_appid": 848480,
+    "builds": [
+      {
+        "label": "Steam build 20247841",
+        "pe_timestamp": "0x664E4EF8",
+        "size_of_image": "0x02BB3000"
+      }
+    ]
+  },
+  "trainer": {
+    "version": "0.1.0",
+    "author": "thefarawaydev",
+    "updated": "2026-12-15",
+    "multiplayer": "blocked",
+    "plugin": null
+  },
+  "signatures": "sigs.ini",
+  "categories": [
+    {
+      "id": "player",
+      "name": "Player"
+    },
+    {
+      "id": "money",
+      "name": "Money and resources"
+    },
+    {
+      "id": "items",
+      "name": "Items and equipment"
+    },
+    {
+      "id": "units",
+      "name": "Units and vehicles"
+    },
+    {
+      "id": "world",
+      "name": "World"
+    },
+    {
+      "id": "game",
+      "name": "Game"
+    }
+  ],
+  "values": {
+    "energy": {
+      "type": "f32",
+      "address": "[[[[g_game_space]+0xB8]+0x10]+0x5A8]+0x37C",
+      "x_note": "GameSpace.instance -> commandBase (+0x5A8) -> _ammo: the energy store is the ammo of the rift lab"
+    },
+    "energy_max": {
+      "type": "f32",
+      "address": "[[[[g_game_space]+0xB8]+0x10]+0x5A8]+0xB0",
+      "x_note": "commandBase -> MAX_AMMO"
+    },
+    "lab_health": {
+      "type": "f32",
+      "address": "[[[[g_game_space]+0xB8]+0x10]+0x5A8]+0x378",
+      "x_note": "commandBase -> _health"
+    },
+    "lab_health_max": {
+      "type": "f32",
+      "address": "[[[[g_game_space]+0xB8]+0x10]+0x5A8]+0xC0",
+      "x_note": "commandBase -> MAX_HEALTH"
+    },
+    "supply_max": {
+      "type": "i32",
+      "address": "[[[g_game_space]+0xB8]+0x10]+0x900",
+      "x_note": "GameSpace.supplyMax"
+    },
+    "supply_used": {
+      "type": "i32",
+      "address": "[[[g_game_space]+0xB8]+0x10]+0x904",
+      "x_note": "GameSpace.supplyUsed"
+    },
+    "gen_limit": {
+      "type": "f32",
+      "address": "[[[g_game_space]+0xB8]+0x10]+0x13C",
+      "x_note": "GameSpace.MAX_GEN_RATE, 0 is no limit"
+    },
+    "no_distance_loss": {
+      "type": "bool",
+      "address": "[[[g_game_space]+0xB8]+0x10]+0x139",
+      "x_note": "GameSpace.efficiencyDistanceMax"
+    },
+    "game_speed": {
+      "type": "i32",
+      "address": "[[[g_game_space]+0xB8]+0x10]+0x4A8",
+      "x_note": "GameSpace.GAME_SPEED, updates per fixed step"
+    },
+    "terraforming": {
+      "type": "bool",
+      "address": "[[[[g_game_space]+0xB8]+0x10]+0x3C8]+0x263",
+      "x_note": "World.terraformingOn"
+    },
+    "energy_on": {
+      "type": "bool",
+      "address": "[[[[g_game_space]+0xB8]+0x10]+0x3C8]+0x265",
+      "x_note": "World.soylentOn, off takes every tower offline"
+    },
+    "can_move": {
+      "type": "bool",
+      "address": "[[[[g_game_space]+0xB8]+0x10]+0x3C8]+0x266",
+      "x_note": "World.canMoveUnits"
+    },
+    "minimap": {
+      "type": "bool",
+      "address": "[[[[g_game_space]+0xB8]+0x10]+0x3C8]+0x267",
+      "x_note": "World.minimapAvailable"
+    },
+    "graph": {
+      "type": "bool",
+      "address": "[[[[g_game_space]+0xB8]+0x10]+0x3C8]+0x268",
+      "x_note": "World.creeperGraphAvailable"
+    },
+    "overload": {
+      "type": "bool",
+      "address": "[[[[g_game_space]+0xB8]+0x10]+0x3C8]+0x26B",
+      "x_note": "World.canOverloadNullifiers"
+    },
+    "progressive_time": {
+      "type": "i32",
+      "address": "[[[[g_game_space]+0xB8]+0x10]+0x3C8]+0x294",
+      "x_note": "World._progressiveIncreaseTime, 0 turns the rising emitters off"
+    }
+  },
+  "cheats": [
+    {
+      "id": "invincible_units",
+      "name": "Invincible Units",
+      "category": "player",
+      "control": "toggle",
+      "action": "patch",
+      "site": "invincible_units",
+      "original": "40 53 48 83 EC 20",
+      "cave": "80 B9 9C 02 00 00 00 75 01 C3 40 53 48 83 EC 20 E9 site+6",
+      "hotkey": "F1",
+      "description": "Your units, buildings and rift lab take no damage.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "creeper_no_burn",
+      "name": "Creeper Cannot Hurt Units",
+      "category": "player",
+      "control": "toggle",
+      "action": "patch",
+      "site": "creeper_no_burn",
+      "original": "74 39",
+      "bytes": "EB 39",
+      "description": "Creeper flows over units without hurting them, even while they are being built.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "instant_repairs",
+      "name": "Instant Repairs",
+      "category": "player",
+      "control": "toggle",
+      "action": "patch",
+      "site": "instant_repairs",
+      "original": "F3 0F 58 8F 20 02 00 00",
+      "cave": "F3 0F 58 8F 20 02 00 00 80 BF 9C 02 00 00 00 75 08 F3 0F 58 8F C0 00 00 00 E9 site+8",
+      "description": "Your damaged units are back at full health as soon as they are out of the creeper.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "no_stuns",
+      "name": "No Stuns",
+      "category": "player",
+      "control": "toggle",
+      "action": "patch",
+      "site": "no_stuns",
+      "original": "40 53 48 83 EC 20",
+      "cave": "80 B9 9C 02 00 00 00 75 01 C3 40 53 48 83 EC 20 E9 site+6",
+      "description": "Enemy attacks no longer stun your units.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "lab_health",
+      "name": "Rift Lab Health",
+      "category": "player",
+      "control": "number",
+      "action": "set",
+      "value": "lab_health",
+      "min": 1,
+      "max": 1000000,
+      "step": 10,
+      "description": "The health of your rift lab. Type a number and press Enter or Apply.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "lab_health_max",
+      "name": "Rift Lab Max Health",
+      "category": "player",
+      "control": "number",
+      "action": "set",
+      "value": "lab_health_max",
+      "min": 1,
+      "max": 1000000,
+      "step": 10,
+      "description": "How much health your rift lab can have. It heals up to this number.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "freeze_lab_health",
+      "name": "Freeze Rift Lab Health",
+      "category": "player",
+      "control": "toggle",
+      "action": "freeze",
+      "value": "lab_health",
+      "description": "Keeps the health of your rift lab where it is.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "creep_invincible",
+      "name": "Creep Side: Enemy Units Are Invincible",
+      "category": "player",
+      "control": "toggle",
+      "action": "patch",
+      "site": "creep_invincible",
+      "original": "48 8B D9 F3 0F 5C C8",
+      "cave": "48 8B D9 80 B9 9C 02 00 00 00 75 04 F3 0F 5C C8 E9 site+7",
+      "description": "For playing as the creep. Spores, blobs, skimmers and creep structures take no damage.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "creep_no_nullify",
+      "name": "Creep Side: Nullifiers Do Nothing",
+      "category": "player",
+      "control": "toggle",
+      "action": "patch",
+      "site": "creep_no_nullify",
+      "original": "84 C0 74 D6",
+      "bytes": "90 90 EB D6",
+      "description": "For playing as the creep. Nullifiers fire but do nothing to creep structures.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "creep_immune",
+      "name": "Creep Side: Weapons Do Nothing",
+      "category": "player",
+      "control": "toggle",
+      "action": "patch",
+      "site": "creep_immune",
+      "original": "44 89 44 24 18",
+      "cave": "C7 44 24 30 00 00 00 00 44 89 44 24 18 E9 site+5",
+      "description": "For playing as the creep. Weapons no longer remove any creeper.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "creep_feed",
+      "name": "Creep Side: Weapons Feed The Creeper",
+      "category": "player",
+      "control": "toggle",
+      "action": "patch",
+      "site": "creep_feed",
+      "original": "89 54 24 10 53",
+      "cave": "F7 5C 24 30 89 54 24 10 53 E9 site+5",
+      "description": "For playing as the creep. Every shot into the creeper adds creeper instead of removing it.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "energy",
+      "name": "Energy",
+      "category": "money",
+      "control": "number",
+      "action": "set",
+      "value": "energy",
+      "min": 0,
+      "max": 1000000,
+      "step": 50,
+      "description": "Your stored energy. Raise the energy storage first to hold more than usual.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "energy_max",
+      "name": "Energy Storage",
+      "category": "money",
+      "control": "number",
+      "action": "set",
+      "value": "energy_max",
+      "min": 1,
+      "max": 1000000,
+      "step": 50,
+      "description": "How much energy you can store.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "add_energy",
+      "name": "Add 100 Energy",
+      "category": "money",
+      "control": "button",
+      "action": "add",
+      "value": "energy",
+      "amount": 100,
+      "hotkey": "F2",
+      "description": "Adds 100 energy to your store. Energy above your storage limit is lost.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "fill_storage",
+      "name": "Set Energy Storage To 10,000",
+      "category": "money",
+      "control": "button",
+      "action": "set",
+      "value": "energy_max",
+      "to": 10000,
+      "description": "Raises your energy storage to 10,000.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "freeze_energy",
+      "name": "Freeze Energy",
+      "category": "money",
+      "control": "toggle",
+      "action": "freeze",
+      "value": "energy",
+      "hotkey": "F3",
+      "description": "Keeps your stored energy where it is, so building and firing never use it up.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "energy_output",
+      "name": "8x Energy From Towers",
+      "category": "money",
+      "control": "toggle",
+      "action": "patch",
+      "site": "energy_output",
+      "original": "F3 0F 59 B3 A0 04 00 00",
+      "cave": "F3 0F 59 B3 A0 04 00 00 F3 0F 58 F6 F3 0F 58 F6 F3 0F 58 F6 E9 site+8",
+      "description": "Every tower makes 8 times the energy.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "gen_limit",
+      "name": "Energy Limit",
+      "category": "money",
+      "control": "number",
+      "action": "set",
+      "value": "gen_limit",
+      "min": 0,
+      "max": 100000,
+      "step": 10,
+      "description": "The most energy you can make. 0 means no limit.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "no_distance_loss",
+      "name": "No Energy Loss Over Distance",
+      "category": "money",
+      "control": "toggle",
+      "action": "set",
+      "value": "no_distance_loss",
+      "on": 1,
+      "off": 0,
+      "description": "Towers far from your rift lab make as much energy as the ones next to it.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "supply_max",
+      "name": "Unit Supply Limit",
+      "category": "money",
+      "control": "number",
+      "action": "set",
+      "value": "supply_max",
+      "min": 0,
+      "max": 100000,
+      "step": 10,
+      "description": "How many units your supply allows. Type a number and press Enter or Apply.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "supply_used",
+      "name": "Unit Supply Used",
+      "category": "money",
+      "control": "number",
+      "action": "set",
+      "value": "supply_used",
+      "min": 0,
+      "max": 100000,
+      "step": 1,
+      "description": "How much of your unit supply is in use.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "add_supply",
+      "name": "Add 50 Unit Supply",
+      "category": "money",
+      "control": "button",
+      "action": "add",
+      "value": "supply_max",
+      "amount": 50,
+      "description": "Adds 50 to your unit supply limit.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "freeze_supply_used",
+      "name": "Units Use No Supply",
+      "category": "money",
+      "control": "toggle",
+      "action": "freeze",
+      "value": "supply_used",
+      "to": 0,
+      "description": "Keeps the used supply at zero, so you can place as many units as you like.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "creep_no_energy",
+      "name": "Creep Side: Drain Player Energy",
+      "category": "money",
+      "control": "toggle",
+      "action": "freeze",
+      "value": "energy",
+      "to": 0,
+      "description": "For playing as the creep. The energy store of the player side stays empty.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "creep_shutdown",
+      "name": "Creep Side: Shut Down Player Energy",
+      "category": "money",
+      "control": "toggle",
+      "action": "set",
+      "value": "energy_on",
+      "on": 0,
+      "off": 1,
+      "description": "For playing as the creep. Towers stop making energy until you turn this off.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "unlimited_ammo",
+      "name": "Unlimited Ammo",
+      "category": "items",
+      "control": "toggle",
+      "action": "patch",
+      "site": "unlimited_ammo",
+      "original": "F3 0F 11 B3 7C 03 00 00",
+      "cave": "80 BB 9C 02 00 00 00 75 08 F3 0F 10 B3 B0 00 00 00 F3 0F 11 B3 7C 03 00 00 E9 site+8",
+      "hotkey": "F4",
+      "description": "Your weapons fill up with their first ammo delivery and stay full. Your energy store stays full too.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "weapon_damage",
+      "name": "10x Weapon Damage To Creeper",
+      "category": "items",
+      "control": "toggle",
+      "action": "patch",
+      "site": "weapon_damage",
+      "original": "44 89 4C 24 20",
+      "cave": "8B 44 24 30 6B C0 0A 89 44 24 30 44 89 4C 24 20 E9 site+5",
+      "hotkey": "F5",
+      "description": "Shots, mortars, bombs and missiles clear 10 times as much creeper.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "one_hit_kills",
+      "name": "One-Hit Kills",
+      "category": "items",
+      "control": "toggle",
+      "action": "patch",
+      "site": "one_hit_kills",
+      "original": "0F 28 C1 45 33 C0",
+      "cave": "80 B9 9C 02 00 00 00 74 09 B8 28 6B 6E 4E 66 0F 6E C8 0F 28 C1 45 33 C0 E9 site+6",
+      "hotkey": "F6",
+      "description": "Spores, blobs, skimmers and other enemies die from a single hit.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "rapid_cannon",
+      "name": "Rapid Fire Cannons",
+      "category": "items",
+      "control": "toggle",
+      "action": "patch",
+      "site": "rapid_cannon",
+      "original": "40 53 48 83 EC 30",
+      "bytes": "B8 01 00 00 00 C3",
+      "description": "Your cannons fire many times faster.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "range_cannon",
+      "name": "Double Cannon Range",
+      "category": "items",
+      "control": "toggle",
+      "action": "patch",
+      "site": "range_cannon",
+      "original": "66 0F 6E 4B 64 0F 5B C9",
+      "cave": "66 0F 6E 4B 64 0F 5B C9 F3 0F 58 C9 E9 site+8",
+      "description": "Your cannons reach twice as far.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "rapid_mortar",
+      "name": "Rapid Fire Mortars",
+      "category": "items",
+      "control": "toggle",
+      "action": "patch",
+      "site": "rapid_mortar",
+      "original": "40 53 48 83 EC 30",
+      "bytes": "B8 0F 00 00 00 C3",
+      "description": "Your mortars fire many times faster.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "range_mortar",
+      "name": "Double Mortar Range",
+      "category": "items",
+      "control": "toggle",
+      "action": "patch",
+      "site": "range_mortar",
+      "original": "66 0F 6E 4B 64 0F 5B C9",
+      "cave": "66 0F 6E 4B 64 0F 5B C9 F3 0F 58 C9 E9 site+8",
+      "description": "Your mortars reach twice as far.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "rapid_sprayer",
+      "name": "Rapid Fire Sprayers",
+      "category": "items",
+      "control": "toggle",
+      "action": "patch",
+      "site": "rapid_sprayer",
+      "original": "40 53 48 83 EC 30",
+      "bytes": "B8 01 00 00 00 C3",
+      "description": "Your sprayers fire many times faster.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "range_sprayer",
+      "name": "Double Sprayer Range",
+      "category": "items",
+      "control": "toggle",
+      "action": "patch",
+      "site": "range_sprayer",
+      "original": "66 0F 6E 4B 64 0F 5B C9",
+      "cave": "66 0F 6E 4B 64 0F 5B C9 F3 0F 58 C9 E9 site+8",
+      "description": "Your sprayers reach twice as far.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "rapid_missile",
+      "name": "Rapid Fire Missile Launchers",
+      "category": "items",
+      "control": "toggle",
+      "action": "patch",
+      "site": "rapid_missile",
+      "original": "40 53 48 83 EC 30",
+      "bytes": "B8 02 00 00 00 C3",
+      "description": "Your missile launchers fire many times faster.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "range_missile",
+      "name": "Double Missile Launcher Range",
+      "category": "items",
+      "control": "toggle",
+      "action": "patch",
+      "site": "range_missile",
+      "original": "66 0F 6E 4B 64 0F 5B C9",
+      "cave": "66 0F 6E 4B 64 0F 5B C9 F3 0F 58 C9 E9 site+8",
+      "description": "Your missile launchers reach twice as far.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "rapid_sniper",
+      "name": "Rapid Fire Snipers",
+      "category": "items",
+      "control": "toggle",
+      "action": "patch",
+      "site": "rapid_sniper",
+      "original": "40 53 48 83 EC 30",
+      "bytes": "B8 03 00 00 00 C3",
+      "description": "Your snipers fire many times faster.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "range_sniper",
+      "name": "Double Sniper Range",
+      "category": "items",
+      "control": "toggle",
+      "action": "patch",
+      "site": "range_sniper",
+      "original": "66 0F 6E 4B 64 0F 5B C9",
+      "cave": "66 0F 6E 4B 64 0F 5B C9 F3 0F 58 C9 E9 site+8",
+      "description": "Your snipers reach twice as far.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "nullify_all",
+      "name": "Nullifiers Reach The Whole Map",
+      "category": "items",
+      "control": "toggle",
+      "action": "patch",
+      "site": "nullify_all",
+      "original": "48 89 5C 24 08",
+      "bytes": "B0 01 C3 90 90",
+      "description": "A firing nullifier hits every enemy structure on the map.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "overload",
+      "name": "Allow Nullifier Overload",
+      "category": "items",
+      "control": "toggle",
+      "action": "freeze",
+      "value": "overload",
+      "to": 1,
+      "description": "Lets you overload nullifiers on maps that do not allow it.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "creep_no_ammo",
+      "name": "Creep Side: Player Gets No Ammo",
+      "category": "items",
+      "control": "toggle",
+      "action": "patch",
+      "site": "creep_no_ammo",
+      "original": "40 53 48 83 EC 30",
+      "cave": "80 B9 9C 02 00 00 00 75 01 C3 40 53 48 83 EC 30 E9 site+6",
+      "description": "For playing as the creep. Ammo deliveries to the player side do nothing.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "creep_one_hit",
+      "name": "Creep Side: Player Units Die In One Hit",
+      "category": "items",
+      "control": "toggle",
+      "action": "patch",
+      "site": "creep_one_hit",
+      "original": "F3 0F 10 89 78 03 00 00",
+      "cave": "F3 0F 10 89 78 03 00 00 80 B9 9C 02 00 00 00 75 09 B8 28 6B 6E 4E 66 0F 6E C0 E9 site+8",
+      "description": "For playing as the creep. Any damage destroys a unit or building of the player side.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "creep_burn",
+      "name": "Creep Side: Creeper Burns 8x Faster",
+      "category": "items",
+      "control": "toggle",
+      "action": "patch",
+      "site": "creep_burn",
+      "original": "F3 0F 10 8F 1C 02 00 00",
+      "cave": "F3 0F 10 8F 1C 02 00 00 F3 0F 58 C9 F3 0F 58 C9 F3 0F 58 C9 E9 site+8",
+      "description": "For playing as the creep. Creeper does 8 times the damage to units it touches.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "instant_build",
+      "name": "Instant Construction",
+      "category": "units",
+      "control": "toggle",
+      "action": "patch",
+      "site": "instant_build",
+      "original": "40 55 56 57",
+      "bytes": "B0 01 C3 90",
+      "hotkey": "F7",
+      "description": "A building is finished with its first delivery, whatever it costs.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "no_build_limits",
+      "name": "No Build Limits",
+      "category": "units",
+      "control": "toggle",
+      "action": "patch",
+      "site": "no_build_limits",
+      "original": "48 89 5C 24 10 48 89 6C 24 18",
+      "bytes": "B8 FF FF FF 7F C3 90 90 90 90",
+      "description": "Removes the limit on how many of each unit you can place on a map.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "unlock_units",
+      "name": "Unlock All Units",
+      "category": "units",
+      "control": "toggle",
+      "action": "patch",
+      "site": "unlock_units",
+      "original": "48 8B 8F C8 03 00 00",
+      "cave": "48 8B 87 D0 00 00 00 48 85 C0 74 1A 48 BA 01 01 01 01 01 01 01 01 48 89 50 10 48 89 50 18 48 89 50 20 66 89 50 28 48 8B 8F C8 03 00 00 E9 site+7",
+      "hotkey": "F8",
+      "description": "Makes every unit available on this map. They stay available when you turn it off.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "ern_upgrades",
+      "name": "All ERN Upgrades Active",
+      "category": "units",
+      "control": "toggle",
+      "action": "patch",
+      "site": "ern_upgrades",
+      "original": "40 57 48 83 EC 20",
+      "cave": "B8 00 00 80 3F 66 0F 6E C0 C3 E9 site+6",
+      "description": "All upgrades work at full strength without a single ERN: range, fire rate, move speed, energy and more.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "fast_packets",
+      "name": "Faster Packets",
+      "category": "units",
+      "control": "toggle",
+      "action": "patch",
+      "site": "fast_packets",
+      "original": "74 28",
+      "bytes": "EB 28",
+      "description": "Packets always travel at their top speed.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "can_move",
+      "name": "Allow Moving Units",
+      "category": "units",
+      "control": "toggle",
+      "action": "freeze",
+      "value": "can_move",
+      "to": 1,
+      "description": "Lets you move units on maps that do not allow it.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "instant_totems",
+      "name": "Totems Fill Instantly",
+      "category": "units",
+      "control": "toggle",
+      "action": "patch",
+      "site": "instant_totems",
+      "original": "72 48",
+      "bytes": "90 90",
+      "description": "A totem is complete with its first delivery.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "creep_no_build",
+      "name": "Creep Side: Player Cannot Build",
+      "category": "units",
+      "control": "toggle",
+      "action": "patch",
+      "site": "creep_no_build",
+      "original": "40 53 48 83 EC 30",
+      "cave": "80 B9 9C 02 00 00 00 75 01 C3 40 53 48 83 EC 30 E9 site+6",
+      "description": "For playing as the creep. Construction on the player side makes no progress.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "creep_fast_spores",
+      "name": "Creep Side: Faster Spores",
+      "category": "units",
+      "control": "toggle",
+      "action": "patch",
+      "site": "creep_fast_spores",
+      "original": "F7 BB 88 04 00 00",
+      "cave": "44 8B 8B 88 04 00 00 41 C1 F9 02 75 03 41 FF C1 99 41 F7 F9 E9 site+6",
+      "description": "For playing as the creep. Spore launchers fire 4 times as often.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "creep_fast_blobs",
+      "name": "Creep Side: Faster Blobs",
+      "category": "units",
+      "control": "toggle",
+      "action": "patch",
+      "site": "creep_fast_blobs",
+      "original": "F7 BB 88 04 00 00",
+      "cave": "44 8B 8B 88 04 00 00 41 C1 F9 02 75 03 41 FF C1 99 41 F7 F9 E9 site+6",
+      "description": "For playing as the creep. Blob nests send blobs 4 times as often.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "creep_fast_skimmers",
+      "name": "Creep Side: Faster Skimmers",
+      "category": "units",
+      "control": "toggle",
+      "action": "patch",
+      "site": "creep_fast_skimmers",
+      "original": "F7 BB 88 04 00 00",
+      "cave": "44 8B 8B 88 04 00 00 41 C1 F9 02 75 03 41 FF C1 99 41 F7 F9 E9 site+6",
+      "description": "For playing as the creep. Skimmer factories send skimmers 4 times as often.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "creep_fast_air_sacs",
+      "name": "Creep Side: Faster Air Sacs",
+      "category": "units",
+      "control": "toggle",
+      "action": "patch",
+      "site": "creep_fast_air_sacs",
+      "original": "F7 BB 88 04 00 00",
+      "cave": "44 8B 8B 88 04 00 00 41 C1 F9 02 75 03 41 FF C1 99 41 F7 F9 E9 site+6",
+      "description": "For playing as the creep. Air sac cauldrons send air sacs 4 times as often.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "creep_fast_cytocreep",
+      "name": "Creep Side: Faster Cytocreep",
+      "category": "units",
+      "control": "toggle",
+      "action": "patch",
+      "site": "creep_fast_cytocreep",
+      "original": "F7 BB 88 04 00 00",
+      "cave": "44 8B 8B 88 04 00 00 41 C1 F9 02 75 03 41 FF C1 99 41 F7 F9 E9 site+6",
+      "description": "For playing as the creep. Cytocreep launchers fire 4 times as often.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "drain_creeper",
+      "name": "Creeper Drains Away",
+      "category": "world",
+      "control": "toggle",
+      "action": "patch",
+      "site": "drain_creeper",
+      "original": "48 8B 8F 38 05 00 00",
+      "cave": "48 8B 87 C8 03 00 00 48 85 C0 74 4C 41 BA 28 01 00 00 4A 8B 14 10 48 85 D2 74 30 8B 4A 18 85 C9 74 29 44 8B 44 8A 1C 45 85 C0 7E 1B 41 81 F8 00 00 00 40 7F 12 45 8B C8 41 C1 E9 05 41 FF C1 45 2B C1 44 89 44 8A 1C FF C9 75 D7 41 83 C2 10 41 81 FA 48 01 00 00 72 BA 48 8B 8F 38 05 00 00 E9 site+7",
+      "hotkey": "F9",
+      "description": "All creeper on the map fades away within seconds.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "creeper_to_anti",
+      "name": "Turn Creeper Into Anticreeper",
+      "category": "world",
+      "control": "toggle",
+      "action": "patch",
+      "site": "creeper_to_anti",
+      "original": "44 89 AF 0C 09 00 00",
+      "cave": "48 8B 87 C8 03 00 00 48 85 C0 74 42 41 BA 28 01 00 00 4A 8B 14 10 48 85 D2 74 26 8B 4A 18 85 C9 74 1F 44 8B 44 8A 1C 45 85 C0 7E 11 41 81 F8 00 00 00 40 7F 08 41 F7 D8 44 89 44 8A 1C FF C9 75 E1 41 83 C2 10 41 81 FA 48 01 00 00 72 C4 44 89 AF 0C 09 00 00 E9 site+7",
+      "description": "All creeper on the map becomes anticreeper while this is on.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "stop_spread",
+      "name": "Stop Creeper Spread",
+      "category": "world",
+      "control": "toggle",
+      "action": "patch",
+      "site": "stop_spread",
+      "original": "F3 0F 10 78 1C F3 44 0F 10 48 20",
+      "cave": "0F 57 FF 45 0F 57 C9 E9 site+11",
+      "description": "Creeper and anticreeper stay where they are and no longer flow.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "stop_emitters",
+      "name": "Stop Emitters",
+      "category": "world",
+      "control": "toggle",
+      "action": "patch",
+      "site": "stop_emitters",
+      "original": "0F 84 63 03 00 00",
+      "bytes": "90 E9 63 03 00 00",
+      "hotkey": "F10",
+      "description": "Emitters make no more creeper.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "emitters_anti",
+      "name": "Emitters Make Anticreeper",
+      "category": "world",
+      "control": "toggle",
+      "action": "patch",
+      "site": "emitters_anti",
+      "original": "83 E2 07 4C 8D 3C 02",
+      "cave": "83 E2 07 4C 8D 3C 02 4D 85 FF 7E 03 49 F7 DF E9 site+7",
+      "description": "Enemy emitters make anticreeper for you instead of creeper.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "stop_spores",
+      "name": "Stop Spore Launchers",
+      "category": "world",
+      "control": "toggle",
+      "action": "patch",
+      "site": "stop_spores",
+      "original": "0F 85 8C 06 00 00",
+      "bytes": "90 E9 8C 06 00 00",
+      "description": "Spore launchers no longer fire.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "stop_blobs",
+      "name": "Stop Blob Nests",
+      "category": "world",
+      "control": "toggle",
+      "action": "patch",
+      "site": "stop_blobs",
+      "original": "0F 85 B1 01 00 00",
+      "bytes": "90 E9 B1 01 00 00",
+      "description": "Blob nests no longer send blobs.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "stop_skimmers",
+      "name": "Stop Skimmer Factories",
+      "category": "world",
+      "control": "toggle",
+      "action": "patch",
+      "site": "stop_skimmers",
+      "original": "0F 85 92 03 00 00",
+      "bytes": "90 E9 92 03 00 00",
+      "description": "Skimmer factories no longer send skimmers.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "stop_air_sacs",
+      "name": "Stop Air Sac Cauldrons",
+      "category": "world",
+      "control": "toggle",
+      "action": "patch",
+      "site": "stop_air_sacs",
+      "original": "0F 85 AB 01 00 00",
+      "bytes": "90 E9 AB 01 00 00",
+      "description": "Air sac cauldrons no longer send air sacs.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "stop_cytocreep",
+      "name": "Stop Cytocreep Launchers",
+      "category": "world",
+      "control": "toggle",
+      "action": "patch",
+      "site": "stop_cytocreep",
+      "original": "75 66",
+      "bytes": "EB 66",
+      "description": "Cytocreep launchers no longer fire.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "no_fog",
+      "name": "Remove Enemy Fog",
+      "category": "world",
+      "control": "toggle",
+      "action": "patch",
+      "site": "no_fog",
+      "original": "B2 01",
+      "bytes": "B2 00",
+      "description": "Lifts the fog that enemy structures put over the map.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "no_progressive",
+      "name": "Emitters Do Not Grow Stronger",
+      "category": "world",
+      "control": "toggle",
+      "action": "freeze",
+      "value": "progressive_time",
+      "to": 0,
+      "description": "On maps where emitters grow stronger over time, they stay at their normal strength.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "terraforming",
+      "name": "Allow Terraforming",
+      "category": "world",
+      "control": "toggle",
+      "action": "freeze",
+      "value": "terraforming",
+      "to": 1,
+      "description": "Lets you terraform on maps that do not allow it.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "minimap",
+      "name": "Show Minimap",
+      "category": "world",
+      "control": "toggle",
+      "action": "freeze",
+      "value": "minimap",
+      "to": 1,
+      "description": "Shows the minimap on maps that hide it.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "creeper_graph",
+      "name": "Show Creeper Graph",
+      "category": "world",
+      "control": "toggle",
+      "action": "freeze",
+      "value": "graph",
+      "to": 1,
+      "description": "Shows the creeper graph on maps that hide it.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "creep_emitters",
+      "name": "Creep Side: 5x Emitter Output",
+      "category": "world",
+      "control": "toggle",
+      "action": "patch",
+      "site": "creep_emitters",
+      "original": "48 8B C3 48 99",
+      "cave": "48 8D 04 9B 48 99 E9 site+5",
+      "hotkey": "Ctrl+F1",
+      "description": "For playing as the creep. Emitters make 5 times the creeper.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "creep_nonstop",
+      "name": "Creep Side: Emitters Never Pause",
+      "category": "world",
+      "control": "toggle",
+      "action": "patch",
+      "site": "creep_nonstop",
+      "original": "F7 BE 90 04 00 00",
+      "bytes": "33 D2 90 90 90 90",
+      "hotkey": "Ctrl+F2",
+      "description": "For playing as the creep. Emitters release creeper all the time instead of once per interval.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "creep_spread",
+      "name": "Creep Side: Creeper Spreads 2x Faster",
+      "category": "world",
+      "control": "toggle",
+      "action": "patch",
+      "site": "creep_spread",
+      "original": "48 8B 98 F0 01 00 00",
+      "cave": "48 8B 98 F0 01 00 00 F3 0F 58 FF F3 45 0F 58 C9 E9 site+7",
+      "hotkey": "Ctrl+F3",
+      "description": "For playing as the creep. Creeper and anticreeper flow twice as fast.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "creep_growth",
+      "name": "Creep Side: Creeper Keeps Growing",
+      "category": "world",
+      "control": "toggle",
+      "action": "patch",
+      "site": "creep_growth",
+      "original": "48 8B 97 60 08 00 00",
+      "cave": "48 8B 87 C8 03 00 00 48 85 C0 74 49 41 BA 28 01 00 00 4A 8B 14 10 48 85 D2 74 2D 8B 4A 18 85 C9 74 26 44 8B 44 8A 1C 45 85 C0 7E 18 41 81 F8 00 87 93 03 7F 0F 45 8B C8 41 C1 E9 06 45 03 C1 44 89 44 8A 1C FF C9 75 DA 41 83 C2 10 41 81 FA 48 01 00 00 72 BD 48 8B 97 60 08 00 00 E9 site+7",
+      "hotkey": "Ctrl+F4",
+      "description": "For playing as the creep. Creeper that is already on the map grows thicker by itself.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "creep_anti_to_creeper",
+      "name": "Creep Side: Convert Anticreeper",
+      "category": "world",
+      "control": "toggle",
+      "action": "patch",
+      "site": "creep_anti_to_creeper",
+      "original": "48 8B 9F A8 05 00 00",
+      "cave": "48 8B 87 C8 03 00 00 48 85 C0 74 39 41 BA 28 01 00 00 4A 8B 14 10 48 85 D2 74 1D 8B 4A 18 85 C9 74 16 44 8B 44 8A 1C 45 85 C0 7D 08 41 F7 D8 44 89 44 8A 1C FF C9 75 EA 41 83 C2 10 41 81 FA 48 01 00 00 72 CD 48 8B 9F A8 05 00 00 E9 site+7",
+      "description": "For playing as the creep. All anticreeper on the map becomes creeper while this is on.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "game_speed",
+      "name": "Game Speed",
+      "category": "game",
+      "control": "select",
+      "action": "set",
+      "value": "game_speed",
+      "options": [
+        {
+          "name": "Normal",
+          "value": 1
+        },
+        {
+          "name": "2x",
+          "value": 2
+        },
+        {
+          "name": "3x",
+          "value": 3
+        },
+        {
+          "name": "4x",
+          "value": 4
+        },
+        {
+          "name": "8x",
+          "value": 8
+        },
+        {
+          "name": "16x",
+          "value": 16
+        },
+        {
+          "name": "Paused",
+          "value": 0
+        }
+      ],
+      "description": "How fast the game runs. Pick Paused to stop everything while you look around.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "stop_time",
+      "name": "Stop Time",
+      "category": "game",
+      "control": "toggle",
+      "action": "set",
+      "value": "game_speed",
+      "on": 0,
+      "off": 1,
+      "hotkey": "F11",
+      "description": "Stops the whole map. Turning it off returns to normal speed.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    },
+    {
+      "id": "turbo",
+      "name": "Turbo Speed",
+      "category": "game",
+      "control": "toggle",
+      "action": "set",
+      "value": "game_speed",
+      "on": 8,
+      "off": 1,
+      "hotkey": "Ctrl+F5",
+      "description": "Runs the game at 8 times the speed. Turning it off returns to normal speed.",
+      "warning": "Single player only. In an online MVerse game it can break the match for everyone."
+    }
+  ]
+}

@@ -461,8 +461,8 @@ paradox-re.cmd il2cpp globals Player --game ...                   globals that h
 paradox-re.cmd il2cpp dump -o types.txt --game ...                everything, as text
 ```
 
-Static and read only: it reads `GameAssembly.dll` and `global-metadata.dat` (metadata versions 27,
-29, 31 and 108; other versions are refused) and gives, for every class, the namespace and name, the
+Static and read only: it reads `GameAssembly.dll` and `global-metadata.dat` (metadata versions 24 as
+written by Unity 2019 and 2020.1, 27, 29, 31 and 108; other versions are refused) and gives, for every class, the namespace and name, the
 fields with their types and offsets (static fields with their offset in the class's static block)
 and the address of every method. `paradox_re/il2cpp.py` documents how to get from these to an
 address expression. The game's own code is in the `il2cpp` section of `GameAssembly.dll`, right

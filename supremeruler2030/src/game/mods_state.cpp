@@ -60,9 +60,9 @@ bool RegionMods::IsDefault() const {
 
 const char* RegionModName(int bitIndex) {
     static const char* const kNames[kRegionModCount] = {
-        "Invincible", "No resupply needed", "Fast movement", "One-day construction", "Build any design",
-        "Maximum unit stats", "Auto reinforce", "Instant construction", "Treasury floor", "Freeze approval",
-        "Lock AI stance", "Lock AI initiative", "AI colonizes instead of annexing", "War protection",
+        "Invincible", "No Resupply Needed", "Fast Movement", "One-Day Construction", "Build Any Design",
+        "Maximum Unit Stats", "Auto Reinforce", "Instant Construction", "Treasury Floor", "Freeze Approval",
+        "Lock AI Stance", "Lock AI Initiative", "AI Colonizes Instead Of Annexing", "War Protection",
     };
     return bitIndex >= 0 && bitIndex < kRegionModCount ? kNames[bitIndex] : "Unknown modifier";
 }

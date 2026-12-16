@@ -728,15 +728,15 @@ std::vector<StateRow> StateRows(const mods::ModState& st) {
         if ((g.ownedMask[b.word] & b.bit) && (g.value[b.word] & b.bit)) rows.push_back({"Game-wide", b.label, "on"});
     }
     if (g.worldPeace.active)
-        rows.push_back({"Game-wide", "World peace", g.worldPeace.exceptCvp ? "in progress, except " + RegionByCvp(g.worldPeace.exceptCvp) : "in progress"});
+        rows.push_back({"Game-wide", "World Peace", g.worldPeace.exceptCvp ? "in progress, except " + RegionByCvp(g.worldPeace.exceptCvp) : "in progress"});
     if (g.massWar.active)
-        rows.push_back({"Game-wide", "Mass war", (g.massWar.mode == edits::kMassWarOnTarget ? "everyone against " : "declared by ") + RegionByCvp(g.massWar.targetCvp)});
+        rows.push_back({"Game-wide", "Mass War", (g.massWar.mode == edits::kMassWarOnTarget ? "everyone against " : "declared by ") + RegionByCvp(g.massWar.targetCvp)});
     for (const auto& [cvp, m] : st.regions) {
         for (int bit = 0; bit < mods::kRegionModCount; ++bit)
             if (m.flags & (1u << bit)) rows.push_back({RegionByCvp(cvp), mods::RegionModName(bit), RegionSetting(bit, m)});
     }
     for (const mods::WarProtectPair& p : st.warProtectPairs)
-        rows.push_back({RegionByCvp(p.a) + " and " + RegionByCvp(p.b), "War protection", "no war between them"});
+        rows.push_back({RegionByCvp(p.a) + " and " + RegionByCvp(p.b), "War Protection", "no war between them"});
     static const char* const kRel[3] = {"diplomatic", "civilian", "war justification"};
     for (const mods::RelationLock& l : st.relationLocks)
         rows.push_back({RegionByCvp(l.a) + " to " + RegionByCvp(l.b), "Relation lock",

@@ -100,7 +100,7 @@ TEST(app_menu_from_demo_file)
     const RowModel* bit = m.findRow("flag_bit");
     REQUIRE(bit);
     REQUIRE(bit->requiredNames.size() == 1);
-    CHECK_EQ(bit->requiredNames[0], std::string("God flag"));
+    CHECK_EQ(bit->requiredNames[0], std::string("God Flag"));
 
     const RowModel* god = m.findRow("god");
     REQUIRE(god);

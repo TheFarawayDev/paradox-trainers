@@ -1024,20 +1024,20 @@ const ModDef kMods[] = {
     {mods::kModInvincible, "Invincible",
      "Units take no combat damage. Losses from running out of fuel, scuttling or a sunk transport still happen, so pair it with "
      "No resupply needed.", "unit_apply_losses", false, false},
-    {mods::kModNoResupply, "No resupply needed",
+    {mods::kModNoResupply, "No Resupply Needed",
      "Fuel and supply never run out: they never drop, and every unit is refilled to its base capacity about every 15 game minutes.", "unit_ai_land",
      false, false},
-    {mods::kModFastMove, "Fast movement", "Units move about three times faster (the game's warp cheat, only for this country).",
+    {mods::kModFastMove, "Fast Movement", "Units move about three times faster (the game's warp cheat, only for this country).",
      "unit_compute_movement", false, false},
-    {mods::kModOneDayBuild, "One-day construction", "New units under construction are finished within about a day and a half.",
+    {mods::kModOneDayBuild, "One-Day Construction", "New units under construction are finished within about a day and a half.",
      "create_unit", false, false},
-    {mods::kModBuildAnyDesign, "Build any design", "Every design can be built, also without the technology for it.",
+    {mods::kModBuildAnyDesign, "Build Any Design", "Every design can be built, also without the technology for it.",
      "can_build_design", false, false},
     {mods::kModMaxStats, "Max morale, efficiency, experience", "Once a day every unit gets full morale, 120% efficiency and experience 5.",
      "unit_set_strength", false, false},
-    {mods::kModAutoReinforce, "Instant reinforcement",
+    {mods::kModAutoReinforce, "Instant Reinforcement",
      "Once a day every damaged unit on the map that is not carried by a transport returns to full strength.", "unit_set_strength", false, false},
-    {mods::kModInstantConstruction, "Instant construction",
+    {mods::kModInstantConstruction, "Instant Construction",
      "Experimental, host only. Once a day units in reserve or under construction go to full strength, so the game completes them "
      "the next day.", "unit_set_strength", true, true},
 };
@@ -1322,7 +1322,7 @@ void DrawForcesCard(PageState& ps) {
     w::FormRow("Country");
     CountryCombo("##forceregion", &ps.forceRegion, nullptr);
 
-    w::FormRow("Refill every unit", "Strength, fuel, supply, morale and efficiency of every unit to maximum");
+    w::FormRow("Refill Every Unit", "Strength, fuel, supply, morale and efficiency of every unit to maximum");
     ImGui::AlignTextToFramePadding();
     MutedFit("Every unit of " + name, ImGui::CalcItemWidth());
     if (w::FormAction()) {
@@ -1337,7 +1337,7 @@ void DrawForcesCard(PageState& ps) {
         if (!ownOk) Tip(ownWhy.c_str());
     }
 
-    w::FormRow("Best units per class", "Spawns the strongest buildable design of every unit class at the country's spawn hex, as veterans with full supply");
+    w::FormRow("Best Units Per Class", "Spawns the strongest buildable design of every unit class at the country's spawn hex, as veterans with full supply");
     w::SliderInt("##perclass", &ps.perClass, 1, 20);
     if (w::FormAction()) {
         ImGui::BeginDisabled(!ownOk || !sigs::Ok("darran_stat_table") || !sigs::Ok("region_capital_hex"));

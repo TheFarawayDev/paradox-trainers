@@ -1429,10 +1429,10 @@ class CheatFile:
 
 
 def humanize(name: str) -> str:
-    """'treasury' -> 'Treasury', 'max_hp' -> 'Max hp'."""
+    """'treasury' -> 'Treasury', 'max_hp' -> 'Max Hp' (names start every word with a capital)."""
     t = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", name).replace("_", " ").strip()
     t = re.sub(r"\s+", " ", t)
-    return (t[:1].upper() + t[1:].lower()) if t else name
+    return " ".join(w[:1].upper() + w[1:].lower() for w in t.split()) if t else name
 
 
 # ================================================================== resolution and evaluation
@@ -1734,7 +1734,6 @@ def suggest(name: str, vtype: str, *, current=None, category: str | None = None)
     kind = classify(name, vtype)
     cat = category or suggestion_category(name, vtype)[0]
     disp = humanize(name)
-    low = disp[:1].lower() + disp[1:]
     integral = vtype not in ("f32", "f64")
     m = abs(current) if _is_num(current) and math.isfinite(current) else None
     cap = _cap(vtype)
@@ -1749,7 +1748,7 @@ def suggest(name: str, vtype: str, *, current=None, category: str | None = None)
         cheat(name.lower(), disp, "number", "set", min=0, max=_num(max_value), step=1)
 
     def freeze(title=None, cid=None):
-        cheat(cid or "freeze_" + name.lower(), title or "Freeze " + low, "toggle", "freeze")
+        cheat(cid or "freeze_" + name.lower(), title or "Freeze " + disp, "toggle", "freeze")
 
     if kind == "bool":
         cheat(name.lower(), disp, "toggle", "set", on=1, off=0)
@@ -1762,11 +1761,11 @@ def suggest(name: str, vtype: str, *, current=None, category: str | None = None)
                 cheat("add_%s_%d" % (name.lower(), a), "%s +%s" % (disp, _fmt_amount(a)), "button", "add",
                       amount=int(a))
     elif kind == "vital":
-        freeze("Infinite " + low, "infinite_" + name.lower())
+        freeze("Infinite " + disp, "infinite_" + name.lower())
         top = max(100, _pow10(m) * 10) if m is not None else (cap if integral and cap < 1e6 else 10000)
         number(min(top, cap))
     elif kind == "ammo":
-        freeze("Infinite " + low, "infinite_" + name.lower())
+        freeze("Infinite " + disp, "infinite_" + name.lower())
     elif kind == "scale":
         top = 10 if m is None or m <= 5 else _pow10(m) * 10
         cheat(name.lower(), disp, "slider", "set", min=0, max=_num(float(top)), step=0.1)
@@ -2307,7 +2306,7 @@ def register_commands(subparsers) -> None:
                        description="Adds a cheat. Combinations: %s. The keys each one needs are in "
                                    "docs/platform/CHEAT_FILE.md." % combos,
                        epilog="examples:\n"
-                              "  cheats add freeze_treasury --name \"Freeze treasury\" -c money "
+                              "  cheats add freeze_treasury --name \"Freeze Treasury\" -c money "
                               "--control toggle --action freeze --value treasury --hotkey F1\n"
                               "  cheats add add_gold -c money --control button --action add --value gold "
                               "--amount 1000\n"

@@ -206,6 +206,9 @@ the first use, for example "can break saves"). `id` uses the same characters as 
 `name`, `description` and `warning` must not be empty when present. `category` is the id of one of
 the file's categories.
 
+A cheat's `name` starts every word with a capital letter (`Freeze Treasury`, `Add 10,000 To The
+Wallet`); descriptions and warnings are normal sentences.
+
 ### Controls and actions
 
 | control | action | Extra keys | Engine behaviour |
@@ -241,7 +244,7 @@ only for the local player". A patch with `"cave"` replaces the `original` bytes 
 32 of them) with a jump to a code cave, and the cave runs the code the file writes:
 
 ```json
-{ "id": "instant_build", "name": "Instant construction", "category": "units", "control": "toggle",
+{ "id": "instant_build", "name": "Instant Construction", "category": "units", "control": "toggle",
   "action": "patch", "value": "local_player", "site": "build_time_owner",
   "original": "80 B8 ?? ?? 00 00 00",
   "cave": "80 B8 @2 @3 00 00 00 75 10 48 3B 05 slot 75 05 48 85 E4 EB 02 39 C0 E9 site+7" }
@@ -271,7 +274,7 @@ only for the local player". A patch with `"cave"` replaces the `original` bytes 
 "cheats": [
   { "id": "treasury", "name": "Treasury", "category": "money", "control": "number",
     "action": "set", "value": "treasury", "min": 0, "max": 1e15, "step": 1e6 },
-  { "id": "freeze_treasury", "name": "Freeze treasury", "category": "money",
+  { "id": "freeze_treasury", "name": "Freeze Treasury", "category": "money",
     "control": "toggle", "action": "freeze", "value": "treasury", "hotkey": "F1" },
   { "id": "add_billion", "name": "Add $1B", "category": "money", "control": "button",
     "action": "add", "value": "treasury", "amount": 1e9, "hotkey": "F2" }

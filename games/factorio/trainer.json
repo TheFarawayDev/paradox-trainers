@@ -203,7 +203,7 @@
   "cheats": [
     {
       "id": "no_damage",
-      "name": "You take no damage",
+      "name": "You Take No Damage",
       "category": "player",
       "control": "toggle",
       "action": "patch",
@@ -229,7 +229,7 @@
     },
     {
       "id": "max_health_bonus",
-      "name": "Extra maximum health",
+      "name": "Extra Maximum Health",
       "category": "player",
       "control": "number",
       "action": "set",
@@ -242,7 +242,7 @@
     },
     {
       "id": "running_speed",
-      "name": "Running speed bonus",
+      "name": "Running Speed Bonus",
       "category": "player",
       "control": "number",
       "action": "set",
@@ -255,7 +255,7 @@
     },
     {
       "id": "mining_speed",
-      "name": "Hand mining speed bonus",
+      "name": "Hand Mining Speed Bonus",
       "category": "player",
       "control": "number",
       "action": "set",
@@ -268,7 +268,7 @@
     },
     {
       "id": "crafting_speed",
-      "name": "Hand crafting speed bonus",
+      "name": "Hand Crafting Speed Bonus",
       "category": "player",
       "control": "number",
       "action": "set",
@@ -281,7 +281,7 @@
     },
     {
       "id": "inventory_slots",
-      "name": "Extra inventory slots",
+      "name": "Extra Inventory Slots",
       "category": "player",
       "control": "number",
       "action": "set",
@@ -294,7 +294,7 @@
     },
     {
       "id": "build_distance",
-      "name": "Extra build distance",
+      "name": "Extra Build Distance",
       "category": "player",
       "control": "number",
       "action": "set",
@@ -307,7 +307,7 @@
     },
     {
       "id": "reach_distance",
-      "name": "Extra reach",
+      "name": "Extra Reach",
       "category": "player",
       "control": "number",
       "action": "set",
@@ -320,7 +320,7 @@
     },
     {
       "id": "resource_reach",
-      "name": "Extra mining reach",
+      "name": "Extra Mining Reach",
       "category": "player",
       "control": "number",
       "action": "set",
@@ -333,7 +333,7 @@
     },
     {
       "id": "drop_distance",
-      "name": "Extra drop distance",
+      "name": "Extra Drop Distance",
       "category": "player",
       "control": "number",
       "action": "set",
@@ -346,7 +346,7 @@
     },
     {
       "id": "pickup_distance",
-      "name": "Extra item pickup distance",
+      "name": "Extra Item Pickup Distance",
       "category": "player",
       "control": "number",
       "action": "set",
@@ -359,7 +359,7 @@
     },
     {
       "id": "loot_distance",
-      "name": "Extra loot pickup distance",
+      "name": "Extra Loot Pickup Distance",
       "category": "player",
       "control": "number",
       "action": "set",
@@ -372,7 +372,7 @@
     },
     {
       "id": "free_crafting",
-      "name": "Free instant crafting",
+      "name": "Free Instant Crafting",
       "category": "money",
       "control": "toggle",
       "action": "set",
@@ -385,7 +385,7 @@
     },
     {
       "id": "free_building",
-      "name": "Building uses no items",
+      "name": "Building Uses No Items",
       "category": "money",
       "control": "toggle",
       "action": "patch",
@@ -398,7 +398,7 @@
     },
     {
       "id": "endless_ore",
-      "name": "Ore never runs out",
+      "name": "Ore Never Runs Out",
       "category": "money",
       "control": "toggle",
       "action": "patch",
@@ -411,7 +411,7 @@
     },
     {
       "id": "endless_oil",
-      "name": "Oil wells keep their yield",
+      "name": "Oil Wells Keep Their Yield",
       "category": "money",
       "control": "toggle",
       "action": "patch",
@@ -423,7 +423,7 @@
     },
     {
       "id": "endless_fuel",
-      "name": "Fuel is not used up",
+      "name": "Fuel Is Not Used Up",
       "category": "money",
       "control": "toggle",
       "action": "patch",
@@ -436,7 +436,7 @@
     },
     {
       "id": "full_power",
-      "name": "Full electric power",
+      "name": "Full Electric Power",
       "category": "money",
       "control": "toggle",
       "action": "patch",
@@ -449,7 +449,7 @@
     },
     {
       "id": "instant_research",
-      "name": "Instant research",
+      "name": "Instant Research",
       "category": "money",
       "control": "toggle",
       "action": "patch",
@@ -462,7 +462,7 @@
     },
     {
       "id": "free_science",
-      "name": "Science packs are not used up",
+      "name": "Science Packs Are Not Used Up",
       "category": "money",
       "control": "toggle",
       "action": "patch",
@@ -475,7 +475,7 @@
     },
     {
       "id": "research_cost",
-      "name": "Research cost multiplier",
+      "name": "Research Cost Multiplier",
       "category": "money",
       "control": "number",
       "action": "set",
@@ -488,7 +488,7 @@
     },
     {
       "id": "lab_productivity",
-      "name": "Lab productivity bonus",
+      "name": "Lab Productivity Bonus",
       "category": "money",
       "control": "number",
       "action": "set",
@@ -501,7 +501,7 @@
     },
     {
       "id": "spoil_time",
-      "name": "Spoil time multiplier",
+      "name": "Spoil Time Multiplier",
       "category": "money",
       "control": "number",
       "action": "set",
@@ -514,7 +514,7 @@
     },
     {
       "id": "endless_ammo",
-      "name": "Unlimited ammo",
+      "name": "Unlimited Ammo",
       "category": "items",
       "control": "toggle",
       "action": "patch",
@@ -527,7 +527,7 @@
     },
     {
       "id": "one_hit",
-      "name": "Enemies die in one hit",
+      "name": "Enemies Die In One Hit",
       "category": "items",
       "control": "toggle",
       "action": "patch",
@@ -540,7 +540,7 @@
     },
     {
       "id": "buildings_safe",
-      "name": "Buildings and vehicles take no damage",
+      "name": "Buildings And Vehicles Take No Damage",
       "category": "items",
       "control": "toggle",
       "action": "patch",
@@ -553,7 +553,7 @@
     },
     {
       "id": "no_friendly_fire",
-      "name": "No friendly fire",
+      "name": "No Friendly Fire",
       "category": "items",
       "control": "toggle",
       "action": "set",
@@ -565,7 +565,7 @@
     },
     {
       "id": "follower_limit",
-      "name": "Combat robot limit",
+      "name": "Combat Robot Limit",
       "category": "items",
       "control": "number",
       "action": "set",
@@ -578,7 +578,7 @@
     },
     {
       "id": "fast_machines",
-      "name": "Machines craft 10 times as fast",
+      "name": "Machines Craft 10 Times As Fast",
       "category": "units",
       "control": "toggle",
       "action": "patch",
@@ -591,7 +591,7 @@
     },
     {
       "id": "fast_drills",
-      "name": "Mining drills work 10 times as fast",
+      "name": "Mining Drills Work 10 Times As Fast",
       "category": "units",
       "control": "toggle",
       "action": "patch",
@@ -604,7 +604,7 @@
     },
     {
       "id": "robot_speed",
-      "name": "Robot speed bonus",
+      "name": "Robot Speed Bonus",
       "category": "units",
       "control": "number",
       "action": "set",
@@ -617,7 +617,7 @@
     },
     {
       "id": "robot_storage",
-      "name": "Extra robot cargo",
+      "name": "Extra Robot Cargo",
       "category": "units",
       "control": "number",
       "action": "set",
@@ -630,7 +630,7 @@
     },
     {
       "id": "robot_battery",
-      "name": "Robot battery bonus",
+      "name": "Robot Battery Bonus",
       "category": "units",
       "control": "number",
       "action": "set",
@@ -643,7 +643,7 @@
     },
     {
       "id": "robot_energy",
-      "name": "Robot energy use",
+      "name": "Robot Energy Use",
       "category": "units",
       "control": "number",
       "action": "set",
@@ -656,7 +656,7 @@
     },
     {
       "id": "no_attacks",
-      "name": "Pollution causes no attacks",
+      "name": "Pollution Causes No Attacks",
       "category": "world",
       "control": "toggle",
       "action": "patch",
@@ -669,7 +669,7 @@
     },
     {
       "id": "no_spawns",
-      "name": "Nests make no new enemies",
+      "name": "Nests Make No New Enemies",
       "category": "world",
       "control": "toggle",
       "action": "patch",
@@ -682,7 +682,7 @@
     },
     {
       "id": "peaceful",
-      "name": "Peaceful mode",
+      "name": "Peaceful Mode",
       "category": "world",
       "control": "toggle",
       "action": "set",
@@ -694,7 +694,7 @@
     },
     {
       "id": "expansion",
-      "name": "Enemy expansion",
+      "name": "Enemy Expansion",
       "category": "world",
       "control": "select",
       "action": "set",
@@ -718,7 +718,7 @@
     },
     {
       "id": "no_evolution",
-      "name": "Enemies stop evolving",
+      "name": "Enemies Stop Evolving",
       "category": "world",
       "control": "toggle",
       "action": "patch",
@@ -731,7 +731,7 @@
     },
     {
       "id": "reset_evolution",
-      "name": "Set enemy evolution to zero",
+      "name": "Set Enemy Evolution To Zero",
       "category": "world",
       "control": "toggle",
       "action": "patch",
@@ -743,7 +743,7 @@
     },
     {
       "id": "no_pollution",
-      "name": "No pollution",
+      "name": "No Pollution",
       "category": "world",
       "control": "toggle",
       "action": "patch",
@@ -756,7 +756,7 @@
     },
     {
       "id": "time_of_day",
-      "name": "Time of day",
+      "name": "Time Of Day",
       "category": "world",
       "control": "select",
       "action": "set",
@@ -784,7 +784,7 @@
     },
     {
       "id": "time_frozen",
-      "name": "Stop the time of day",
+      "name": "Stop The Time Of Day",
       "category": "world",
       "control": "toggle",
       "action": "set",
@@ -797,7 +797,7 @@
     },
     {
       "id": "solar_power",
-      "name": "Solar power multiplier",
+      "name": "Solar Power Multiplier",
       "category": "world",
       "control": "number",
       "action": "set",
@@ -810,7 +810,7 @@
     },
     {
       "id": "no_fog",
-      "name": "No fog of war",
+      "name": "No Fog Of War",
       "category": "world",
       "control": "toggle",
       "action": "set",
@@ -822,7 +822,7 @@
     },
     {
       "id": "game_speed_preset",
-      "name": "Game speed",
+      "name": "Game Speed",
       "category": "game",
       "control": "select",
       "action": "set",
@@ -854,7 +854,7 @@
     },
     {
       "id": "game_speed",
-      "name": "Exact game speed",
+      "name": "Exact Game Speed",
       "category": "game",
       "control": "number",
       "action": "set",

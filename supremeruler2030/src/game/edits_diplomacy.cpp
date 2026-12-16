@@ -851,15 +851,15 @@ void RegisterDiplomacyCommands() {
         {kSetTreaty, "Force treaty", &ApplySetTreaty, &DescribeSetTreaty},
         {kDeclareWar, "Declare war", &ApplyDeclareWar, &DescribeDeclareWar},
         {kMakePeace, "Make peace", &ApplyMakePeace, &DescribeMakePeace},
-        {kWorldPeace, "World peace", &ApplyWorldPeace, &DescribeWorldPeace},
+        {kWorldPeace, "World Peace", &ApplyWorldPeace, &DescribeWorldPeace},
         {kCancelTreaty, "Cancel treaty", &ApplyCancelTreaty, &DescribeCancelTreaty},
         {kSetSanction, "Sanction", &ApplySetSanction, &DescribeSetSanction},
         {kWorldMarketMember, "World Market membership", &ApplyWorldMarketMember, &DescribeWorldMarketMember},
         {kSetIntegrity, "World standing", &ApplySetIntegrity, &DescribeSetIntegrity},
         {kAdjustWarJustification, "War justification", &ApplyAdjustWarJustification, &DescribeAdjustWarJustification},
-        {kSetWarProtection, "War protection", &ApplySetWarProtection, &DescribeSetWarProtection},
+        {kSetWarProtection, "War Protection", &ApplySetWarProtection, &DescribeSetWarProtection},
         {kSetRelationLock, "Relation lock", &ApplySetRelationLock, &DescribeSetRelationLock},
-        {kMassWar, "Mass war", &ApplyMassWar, &DescribeMassWar},
+        {kMassWar, "Mass War", &ApplyMassWar, &DescribeMassWar},
     };
     for (const auto& t : types) sync::RegisterCommand(t);
     mods::AddSliceEnforcer(&SliceEnforcer);
@@ -972,7 +972,7 @@ bool WorldPeace(int exceptRegion, std::string* why) {
     if (exceptRegion < 0) {
         except = kStopCursor;
     } else {
-        if (!Need(TreatyFn() != 0 && EndHostilitiesFn() != 0, "World peace", why)) return false;
+        if (!Need(TreatyFn() != 0 && EndHostilitiesFn() != 0, "World Peace", why)) return false;
         if (exceptRegion > 0 && !RegionOk(exceptRegion, except, why, "excepted country")) return false;
     }
     wire::Writer w;
@@ -1076,7 +1076,7 @@ bool MassWar(int target, int mode, std::string* why) {
     if (target != 0) {
         if (!RegionOk(target, cvp, why, "target")) return false;
         if (mode != kMassWarOnTarget && mode != kMassWarByTarget) { SetWhy(why, "invalid mass war mode"); return false; }
-        if (!Need(DeclareWarFn() != 0, "Mass war", why)) return false;
+        if (!Need(DeclareWarFn() != 0, "Mass War", why)) return false;
     }
     wire::Writer w;
     w.u16(cvp).u8(static_cast<uint8_t>(target != 0 ? mode : 0));

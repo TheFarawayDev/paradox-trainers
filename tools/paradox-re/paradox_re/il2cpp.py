@@ -18,7 +18,10 @@ by the row number of the method token). Neither structure is exported, so both a
 shape: the code registration through the module name strings ("mscorlib.dll") and the module
 count, the metadata registration through the two counts that equal the number of type definitions.
 
-Supported metadata versions: 27, 29 and 31 (Unity 2020.2 to 2022.3), whose tables this reader uses
+Supported metadata versions: 24 as written by Unity 2019 and 2020.1 (24.2 to 24.5; the files only say
+"24", and the older ones are refused because their rows have another size), where the globals that code
+goes through are listed in the metadata file instead of holding a token; 27, 29 and 31 (Unity 2020.2
+to 2022.3), whose tables this reader uses
 have the same layout except for the method definition (36 bytes in version 31, 32 before), and 108
 (Unity 6), whose header gives (offset, size, row count) per table and whose rows store an index in
 1, 2 or 4 bytes depending on how many rows the table it points into has. Other versions are refused
@@ -26,7 +29,7 @@ with a message instead of being misread; add their layouts to _LAYOUTS.
 
 Reaching objects in a running game (for a trainer's address expressions):
   * a static field lives in the class's static block: [[class pointer] + S] + offset,
-    S = 0xB8 in versions 27 to 31 and 0x98 in version 108 (il2cpp info prints it);
+    S = 0xB8 in versions 24 to 31 and 0x98 in version 108 (il2cpp info prints it);
   * the class pointer is in a module global (a "type info" metadata usage). On disk the global holds
     an encoded token; the game replaces it with the pointer the first time code that uses it runs.
     type_info_globals() lists those globals;
@@ -49,7 +52,7 @@ from .util import ParadoxError
 
 MAGIC = 0xFAB11BAF
 OBJECT_HEADER = 0x10            # Il2CppObject: klass and monitor
-STATIC_FIELDS_OFFSET = 0xB8     # Il2CppClass.static_fields (the layout of metadata versions 27 to 31)
+STATIC_FIELDS_OFFSET = 0xB8     # Il2CppClass.static_fields (the layout of metadata versions 24 to 31)
 THREAD_STATIC = -1              # field offset of a [ThreadStatic] field
 
 # header of versions 27 to 31: sanity, version, then an (offset, size) pair per table, in this order
@@ -60,6 +63,11 @@ _TABLES_27 = ("string_literals", "string_literal_data", "strings", "events", "pr
               "assemblies", "field_refs", "referenced_assemblies", "attribute_data", "attribute_data_ranges",
               "unresolved_call_types", "unresolved_call_ranges", "windows_runtime_type_names",
               "windows_runtime_strings", "exported_types")
+
+# header of version 24 (24.2 to 24.5): the globals come as two tables here
+_TABLES_24 = _TABLES_27[:_TABLES_27.index("assemblies") + 1] + (
+    "usage_lists", "usage_pairs", "field_refs", "referenced_assemblies", "attributes_info", "attribute_types",
+    "unresolved_call_types", "unresolved_call_ranges", "windows_runtime_type_names", "exported_types")
 
 # header of version 108: sanity, version, then (offset, size, row count) per table. The generic method
 # table and the method specs moved here from the binary; the specs are split into methods with class
@@ -110,6 +118,8 @@ class _Layout:
     compressed_defaults: bool   # default values of i4/u4/strings use compressed integers
     rows: dict | None = None    # _ROWS_108: the header has row counts and the rows have narrow indexes
     static_fields: int = STATIC_FIELDS_OFFSET       # Il2CppClass.static_fields
+    old: bool = False           # version 24: type definitions have a by-reference type, generic classes name
+                                # their definition by index, and the metadata lists the globals
 
 
 _METHOD_27 = ("<iiiiiIHHHH", ("name", "declaring", "return_type", "param_start", "container", "token", "flags",
@@ -117,6 +127,7 @@ _METHOD_27 = ("<iiiiiIHHHH", ("name", "declaring", "return_type", "param_start",
 _METHOD_31 = ("<iiiIiiIHHHH", ("name", "declaring", "return_type", "return_token", "param_start", "container",
                                "token", "flags", "iflags", "slot", "param_count"))
 _LAYOUTS = {
+    24: _Layout(_TABLES_24, _METHOD_27[0], _METHOD_27[1], False, old=True),
     27: _Layout(_TABLES_27, _METHOD_27[0], _METHOD_27[1], False),
     29: _Layout(_TABLES_27, _METHOD_27[0], _METHOD_27[1], True),
     31: _Layout(_TABLES_27, _METHOD_31[0], _METHOD_31[1], True),
@@ -131,6 +142,8 @@ _TYPEDEF_COLS = ("name", "namespace", "byval_type", "declaring_type", "parent", 
                  "vtable_start", "interface_offsets_start", "method_count", "property_count", "field_count",
                  "event_count", "nested_count", "vtable_count", "interfaces_count", "interface_offsets_count",
                  "bitfield", "token")
+_TYPEDEF_24 = "<iiiiiiiiIiiiiiiiiHHHHHHHHII"       # 92 bytes: byref_type after byval_type
+_TYPEDEF_COLS_24 = _TYPEDEF_COLS[:3] + ("byref_type",) + _TYPEDEF_COLS[3:]
 _FIELD = "<iiI"                 # name, type, token
 _PARAM = "<iIi"                 # name, token, type
 _IMAGE = "<iiiiiiiIii"          # name, assembly, type_start, type_count, exported_start, exported_count,
@@ -324,7 +337,7 @@ class Metadata:
                 raise Il2CppError("metadata table %s lies outside the file (offset 0x%X, size 0x%X)" %
                                   (name, off, size))
             self._tables[name] = (off, size)
-        self.type_defs = self._rows("type_definitions", _TYPEDEF)
+        self.type_defs = self._rows("type_definitions", _TYPEDEF_24 if layout.old else _TYPEDEF)
         self.methods = self._rows("methods", layout.method)
         self.fields = self._rows("fields", _FIELD)
         self.params = self._rows("parameters", _PARAM)
@@ -335,7 +348,7 @@ class Metadata:
         cols = layout.method_cols
         self._m = {c: cols.index(c) for c in cols}
         self._t = {c: i for i, c in enumerate([c for c, _ in layout.rows["type_definitions"]] if layout.rows
-                                              else _TYPEDEF_COLS)}
+                                              else _TYPEDEF_COLS_24 if layout.old else _TYPEDEF_COLS)}
         self._strings: dict[int, str] = {}
         self._field_refs: list | None = None
 
@@ -464,6 +477,11 @@ class Metadata:
             raise Il2CppError("metadata table generic_method_table has %d rows in 0x%X bytes, not the 10 bytes per "
                               "row this reader knows" % (count, size))
         return [r[:2] for r in struct.iter_unpack("<IIH", self.data[off:off + size])]
+
+    def usage_pairs(self) -> list:
+        """Version 24: (slot in the binary's table of globals, encoded kind and index) pairs."""
+        off, size = self._tables["usage_pairs"]
+        return list(struct.iter_unpack("<II", self.data[off:off + size // 8 * 8]))
 
     def mcol(self, row: tuple, col: str):
         return row[self._m[col]]
@@ -711,10 +729,25 @@ class _Binary:
             self.method_specs = (ptrs[4], counts[4])
             self.field_offsets = offsets
             self.type_sizes = sizes
+            self.usages = (self.ptr(pos + 0x28), struct.unpack_from("<Q", self.img, pos + 0x20)[0]) \
+                if self.meta.layout.old else (0, 0)
+            self.generic_row = self._generic_row_size()
             return
         raise Il2CppError("Il2CppMetadataRegistration not found in %s: no structure with %d field offset "
                           "tables and %d type sizes (does the metadata file belong to this binary?)" %
                           (os.path.basename(self.image.path) or "the image", n, n))
+
+    def _generic_row_size(self) -> int:
+        """Bytes per row of the generic method table: 16 with the adjustor thunk column, 12 before it."""
+        table, count = self.generic_method_table
+        nspecs, nptrs = self.method_specs[1], self.generic_method_pointers[1]
+        for size in (16, 12):
+            if table <= 0 or not self._in_data(table, size * count):
+                continue
+            rows = [struct.unpack_from("<ii", self.img, table + size * i) for i in range(min(count, 512))]
+            if all(0 <= s < nspecs and -1 <= m < max(nptrs, 1) for s, m in rows):
+                return size
+        return 16
 
     def _narrow_registration(self, pos: int, offsets: int, sizes: int) -> bool:
         """Version 108: generic classes, generic insts and types come before the field offsets; the
@@ -851,12 +884,8 @@ class Il2Cpp:
             gc = data - self.bin.base
             if gc <= 0 or gc + 0x18 > len(self.bin.img):
                 return "?<>"
-            base_type = self.bin.ptr(gc)
-            base = "?"
-            if base_type > 0:
-                bdata, bcode, _ = self._type_at(base_type)
-                if bcode in (T_CLASS, T_VALUETYPE):
-                    base = _strip_arity(self._definition_name(bdata))
+            d = self._generic_base(gc)
+            base = _strip_arity(self._definition_name(d)) if d >= 0 else "?"
             args = self._inst_args(self.bin.ptr(gc + 8), depth)
             return "%s<%s>" % (base, ", ".join(args))
         return "type_0x%02X" % code
@@ -869,11 +898,20 @@ class Il2Cpp:
         if code == T_GENERICINST:
             gc = data - self.bin.base
             if 0 < gc < len(self.bin.img) - 8:
-                base_type = self.bin.ptr(gc)
-                if base_type > 0:
-                    bdata, bcode, _ = self._type_at(base_type)
-                    if bcode in (T_CLASS, T_VALUETYPE):
-                        return bdata
+                return self._generic_base(gc)
+        return -1
+
+    def _generic_base(self, gc: int) -> int:
+        """Type definition index of the Il2CppGenericClass at an RVA, or -1. Version 24 stores the
+        index, later ones a pointer to the definition's type."""
+        if self.meta.layout.old:
+            d = struct.unpack_from("<i", self.bin.img, gc)[0]
+            return d if 0 <= d < len(self.meta.type_defs) else -1
+        base_type = self.bin.ptr(gc)
+        if base_type > 0:
+            data, code, _ = self._type_at(base_type)
+            if code in (T_CLASS, T_VALUETYPE):
+                return data
         return -1
 
     # ------------------------------------------------------------ types
@@ -1068,7 +1106,7 @@ class Il2Cpp:
             if self._specs is not None:
                 rows, nspecs = self.meta.generic_method_rows() if ptrs > 0 else [], len(self._specs)
             else:
-                rows = [struct.unpack_from("<ii", b.img, table + 16 * i)
+                rows = [struct.unpack_from("<ii", b.img, table + b.generic_row * i)
                         for i in range(count if table > 0 and specs > 0 and ptrs > 0 else 0)]
             for spec_index, method_index in rows:
                 if not (0 <= spec_index < nspecs and 0 <= method_index < nptrs):
@@ -1117,15 +1155,22 @@ class Il2Cpp:
         On disk each such global holds a token, (kind << 29) | (index << 1) | 1, that the game replaces
         with the real pointer the first time a function that uses it runs. This scans the writable
         data for 8-byte slots that decode to a valid token. A slot of other data can look like one, so
-        confirm a global by the code that reads it before relying on it."""
+        confirm a global by the code that reads it before relying on it. In version 24 the metadata
+        names every global, and one holds 0 until its code has run."""
         if self._usages is None:
             b, meta = self.bin, self.meta
             limits = {1: b.types[1], 2: b.types[1], 3: len(meta.methods), 4: meta.field_ref_count,
                       5: meta.string_literal_count, 6: len(self._specs) if self._specs is not None else
                       b.method_specs[1]}
             out = []
+            if meta.layout.old:         # the metadata says which slot of the table of globals is what
+                table, count = b.usages
+                for slot, source in sorted(set(meta.usage_pairs())):
+                    kind, index = source >> 29, source & 0x1FFFFFFF
+                    if table > 0 and slot < count and kind in limits and index < limits[kind]:
+                        out.append((b.ptr(table + 8 * slot), kind, index))
             for s in self.image.sections:
-                if not s.writable or s.executable:
+                if meta.layout.old or not s.writable or s.executable:
                     continue
                 begin = (s.va + 7) & ~7
                 end = min(s.va + min(s.vsize, s.rsize), self.image.size_of_image) & ~7

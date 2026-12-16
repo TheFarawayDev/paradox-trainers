@@ -352,9 +352,9 @@ const std::vector<CheatBit>& CheatBits() {
     static const std::vector<CheatBit> bits = {
         {kWordCheatFlags, 0x2, "Build any unit design",
          "Every country can build every unit design, whatever its technology.", false, false, true},
-        {kWordCheatFlags, 0x4, "One-day construction",
+        {kWordCheatFlags, 0x4, "One-Day Construction",
          "New units and facilities finish building in about a day, for every country.", false, false, true},
-        {kWordCheatFlags, 0x8, "Freeze time",
+        {kWordCheatFlags, 0x8, "Freeze Time",
          "Skips the daily simulation: economies, research and construction stop for everyone.", false, false, true},
         {kWordCheatFlags, 0x10, "Events fire immediately",
          "Scheduled game events trigger right away instead of waiting for their date.", false, false, true},

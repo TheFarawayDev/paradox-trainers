@@ -599,7 +599,7 @@ class SuggestTests(unittest.TestCase):
         for n in ("gold", "player_cash", "Credits", "moneyTotal"):
             self.assertEqual(cf_mod.classify(n, "i32"), "money", n)
         self.assertEqual(self.kinds("health", "f32"), [("toggle", "freeze"), ("number", "set")])
-        self.assertEqual(suggest("shield", "i32")[0]["name"], "Infinite shield")
+        self.assertEqual(suggest("shield", "i32")[0]["name"], "Infinite Shield")
         self.assertEqual(self.kinds("ammo", "u16"), [("toggle", "freeze")])
         self.assertEqual(suggest("grenades", "i32")[0]["id"], "infinite_grenades")
         self.assertEqual(self.kinds("population", "i32"), [("number", "set"), ("toggle", "freeze")])
@@ -771,7 +771,7 @@ class CliTests(unittest.TestCase):
         self.assertEqual(os.path.normcase(p.cheats), os.path.normcase(cheats))
         self.assertEqual(len(SigsFile.load(sigs)), 0)
         with open(sigs, encoding="ascii") as f:
-            self.assertTrue(f.readline().startswith("; Signatures of New game (NewGame.exe)"))
+            self.assertTrue(f.readline().startswith("; Signatures of New Game (NewGame.exe)"))
         doc = CheatFile.load(cheats).doc
         self.assertEqual((doc["game"]["id"], doc["game"]["process"], doc["signatures"]),
                          ("newgame", "NewGame.exe", "sigs.ini"))

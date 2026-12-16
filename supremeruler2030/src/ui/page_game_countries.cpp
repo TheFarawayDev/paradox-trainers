@@ -591,14 +591,14 @@ void DrawModifiers(PageState& ps) {
 
     // Infinite money: treasury floor
     bool floorOn = (flags & mods::kModTreasuryFloor) != 0;
-    w::FormRow("Infinite money", "Each day the treasury is raised back to the floor when it has fallen below it.");
+    w::FormRow("Infinite Money", "Each day the treasury is raised back to the floor when it has fallen below it.");
     ImGui::BeginDisabled(!g.ok);
     if (w::Toggle("Keep the treasury at or above the floor", &floorOn)) {
         if (floorOn && (ps.mod.floorDirty || !m || m->treasuryFloor != ps.mod.floor)) {
             if (SendModValue(ps, edits::kModValTreasuryFloor, ps.mod.floor, "Treasury floor of " + name + " set to " + w::Money(ps.mod.floor)))
                 ps.mod.floorDirty = false;
         }
-        SendModFlag(ps, mods::kModTreasuryFloor, floorOn, "Infinite money");
+        SendModFlag(ps, mods::kModTreasuryFloor, floorOn, "Infinite Money");
     }
     ImGui::EndDisabled();
     DisabledTip(g);
@@ -620,7 +620,7 @@ void DrawModifiers(PageState& ps) {
 
     // Freeze approval
     bool freezeOn = (flags & mods::kModFreezeApproval) != 0;
-    w::FormRow("Freeze approval", "Each day civilian and military approval are set back to the values below.");
+    w::FormRow("Freeze Approval", "Each day civilian and military approval are set back to the values below.");
     ImGui::BeginDisabled(!g.ok);
     if (w::Toggle("Hold approval at these values", &freezeOn)) {
         if (freezeOn) {
@@ -629,7 +629,7 @@ void DrawModifiers(PageState& ps) {
             SendModValue(ps, edits::kModValMilApproval, ps.mod.mil, "Frozen military approval of " + name + " set to " + w::Percent(ps.mod.mil));
             ps.mod.civDirty = ps.mod.milDirty = false;
         }
-        SendModFlag(ps, mods::kModFreezeApproval, freezeOn, "Freeze approval");
+        SendModFlag(ps, mods::kModFreezeApproval, freezeOn, "Freeze Approval");
     }
     ImGui::EndDisabled();
     DisabledTip(g);
@@ -756,7 +756,7 @@ void DrawProducts(PageState& ps) {
         gp::ReportEdit(ok, why, ps.addProducts >= 0 ? "Added " + w::Number(ps.addProducts) + " of every product to " + name
                                                     : "Removed " + w::Number(-ps.addProducts) + " of every product from " + name);
     }
-    w::FormRow("Fill every stockpile");
+    w::FormRow("Fill Every Stockpile");
     w::Muted("180 days of demand");
     w::FormAction();
     int fillable = 0;

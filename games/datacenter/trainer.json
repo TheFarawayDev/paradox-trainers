@@ -163,7 +163,7 @@
     },
     {
       "id": "add_reputation",
-      "name": "Add 100 reputation",
+      "name": "Add 100 Reputation",
       "category": "player",
       "control": "button",
       "action": "add",
@@ -175,7 +175,7 @@
     },
     {
       "id": "no_reputation_loss",
-      "name": "No reputation loss",
+      "name": "No Reputation Loss",
       "category": "player",
       "control": "toggle",
       "action": "patch",
@@ -188,7 +188,7 @@
     },
     {
       "id": "fast_reputation",
-      "name": "10 times the reputation",
+      "name": "10 Times The Reputation",
       "category": "player",
       "control": "toggle",
       "action": "patch",
@@ -213,7 +213,7 @@
     },
     {
       "id": "add_xp",
-      "name": "Add 5,000 experience",
+      "name": "Add 5,000 Experience",
       "category": "player",
       "control": "button",
       "action": "add",
@@ -225,7 +225,7 @@
     },
     {
       "id": "free_unlocks",
-      "name": "Unlocks cost no experience",
+      "name": "Unlocks Cost No Experience",
       "category": "player",
       "control": "toggle",
       "action": "patch",
@@ -238,7 +238,7 @@
     },
     {
       "id": "fast_xp",
-      "name": "10 times the experience",
+      "name": "10 Times The Experience",
       "category": "player",
       "control": "toggle",
       "action": "patch",
@@ -250,7 +250,7 @@
     },
     {
       "id": "walk_speed",
-      "name": "Walking speed",
+      "name": "Walking Speed",
       "category": "player",
       "control": "number",
       "action": "set",
@@ -263,7 +263,7 @@
     },
     {
       "id": "run_speed",
-      "name": "Running speed",
+      "name": "Running Speed",
       "category": "player",
       "control": "number",
       "action": "set",
@@ -276,7 +276,7 @@
     },
     {
       "id": "crouch_speed",
-      "name": "Crouching speed",
+      "name": "Crouching Speed",
       "category": "player",
       "control": "number",
       "action": "set",
@@ -289,7 +289,7 @@
     },
     {
       "id": "jump_speed",
-      "name": "Jump strength",
+      "name": "Jump Strength",
       "category": "player",
       "control": "number",
       "action": "set",
@@ -315,7 +315,7 @@
     },
     {
       "id": "climb_speed",
-      "name": "Ladder speed",
+      "name": "Ladder Speed",
       "category": "player",
       "control": "number",
       "action": "set",
@@ -365,7 +365,7 @@
     },
     {
       "id": "freeze_money",
-      "name": "Freeze money",
+      "name": "Freeze Money",
       "category": "money",
       "control": "toggle",
       "action": "freeze",
@@ -376,7 +376,7 @@
     },
     {
       "id": "no_spending",
-      "name": "Everything is free",
+      "name": "Everything Is Free",
       "category": "money",
       "control": "toggle",
       "action": "patch",
@@ -389,7 +389,7 @@
     },
     {
       "id": "no_salaries",
-      "name": "No salaries",
+      "name": "No Salaries",
       "category": "money",
       "control": "toggle",
       "action": "patch",
@@ -401,7 +401,7 @@
     },
     {
       "id": "income_rate",
-      "name": "Income rate",
+      "name": "Income Rate",
       "category": "money",
       "control": "number",
       "action": "set",
@@ -409,12 +409,12 @@
       "min": 0,
       "max": 10000,
       "step": 1,
-      "description": "How much customers pay for their traffic. 6 is normal, 60 pays 10 times as much. A high rate also raises the score the game sends to the online leaderboard, so turn on Keep scores off the leaderboard first. Goes back to 6 when you load a game.",
+      "description": "How much customers pay for their traffic. 6 is normal, 60 pays 10 times as much. A high rate also raises the score the game sends to the online leaderboard, so turn on Keep Scores Off The Leaderboard first. Goes back to 6 when you load a game.",
       "warning": "Single player only. In a co-op session your game stops matching the host's."
     },
     {
       "id": "full_income",
-      "name": "Service requests do not cut income",
+      "name": "Service Requests Do Not Cut Income",
       "category": "money",
       "control": "toggle",
       "action": "patch",
@@ -426,7 +426,7 @@
     },
     {
       "id": "wall_price",
-      "name": "Price of the next wall",
+      "name": "Price Of The Next Wall",
       "category": "money",
       "control": "number",
       "action": "set",
@@ -439,7 +439,7 @@
     },
     {
       "id": "no_wear",
-      "name": "Equipment does not wear out",
+      "name": "Equipment Does Not Wear Out",
       "category": "items",
       "control": "toggle",
       "action": "patch",
@@ -452,7 +452,7 @@
     },
     {
       "id": "unlimited_cable",
-      "name": "Unlimited cable",
+      "name": "Unlimited Cable",
       "category": "items",
       "control": "toggle",
       "action": "patch",
@@ -465,7 +465,7 @@
     },
     {
       "id": "trolley_forward",
-      "name": "Trolley top speed",
+      "name": "Trolley Top Speed",
       "category": "items",
       "control": "number",
       "action": "set",
@@ -478,7 +478,7 @@
     },
     {
       "id": "trolley_reverse",
-      "name": "Trolley reverse speed",
+      "name": "Trolley Reverse Speed",
       "category": "items",
       "control": "number",
       "action": "set",
@@ -491,7 +491,7 @@
     },
     {
       "id": "trolley_torque",
-      "name": "Trolley power",
+      "name": "Trolley Power",
       "category": "items",
       "control": "number",
       "action": "set",
@@ -504,7 +504,7 @@
     },
     {
       "id": "requirements_met",
-      "name": "Customer requirements always met",
+      "name": "Customer Requirements Always Met",
       "category": "world",
       "control": "toggle",
       "action": "patch",
@@ -517,7 +517,7 @@
     },
     {
       "id": "no_deadlines",
-      "name": "Customer deadlines do not run out",
+      "name": "Customer Deadlines Do Not Run Out",
       "category": "world",
       "control": "toggle",
       "action": "patch",
@@ -529,7 +529,7 @@
     },
     {
       "id": "no_attacks",
-      "name": "No attacks on your network",
+      "name": "No Attacks On Your Network",
       "category": "world",
       "control": "toggle",
       "action": "patch",
@@ -542,7 +542,7 @@
     },
     {
       "id": "command_center",
-      "name": "Command center needs no reputation",
+      "name": "Command Center Needs No Reputation",
       "category": "world",
       "control": "toggle",
       "action": "patch",
@@ -554,7 +554,7 @@
     },
     {
       "id": "clock_speed",
-      "name": "Clock speed",
+      "name": "Clock Speed",
       "category": "world",
       "control": "select",
       "action": "set",
@@ -590,7 +590,7 @@
     },
     {
       "id": "time_of_day",
-      "name": "Time of day",
+      "name": "Time Of Day",
       "category": "world",
       "control": "select",
       "action": "set",
@@ -631,7 +631,7 @@
     },
     {
       "id": "day_length",
-      "name": "Length of a day",
+      "name": "Length Of A Day",
       "category": "world",
       "control": "number",
       "action": "set",
@@ -644,7 +644,7 @@
     },
     {
       "id": "no_leaderboard",
-      "name": "Keep scores off the leaderboard",
+      "name": "Keep Scores Off The Leaderboard",
       "category": "game",
       "control": "toggle",
       "action": "patch",
@@ -657,7 +657,7 @@
     },
     {
       "id": "autosave_minutes",
-      "name": "Minutes between autosaves",
+      "name": "Minutes Between Autosaves",
       "category": "game",
       "control": "number",
       "action": "set",

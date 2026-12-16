@@ -770,7 +770,7 @@ void DrawTechDetail(PageState& ps, int row) {
     ImGui::AlignTextToFramePadding();
     if (known) ImGui::TextUnformatted(cascade.c_str());
     else w::Muted("Not known, nothing to revoke");
-    w::FormRow("Finish research", "When the country is researching this technology, also complete that research project.");
+    w::FormRow("Finish Research", "When the country is researching this technology, also complete that research project.");
     w::Toggle("##close", &ps.closeNode);
     w::EndForm();
     w::VSpace(w::Gap());

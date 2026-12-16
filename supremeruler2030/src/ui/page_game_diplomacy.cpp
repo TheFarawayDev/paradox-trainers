@@ -865,7 +865,7 @@ void DrawGlobal(PageState& ps) {
     // World peace (D4)
     const Gate gp2 = Check(edits::kCatDiplomacy, Rule::Host, 0, SigEither("treaty", "treaty_fn") && SigEither("end_hostilities", "end_hostilities_fn"));
     w::BeginForm("##globalform", actionW);
-    w::FormRow("World peace", "Ends every war in the world, a few hundred country pairs per game minute while the game runs. "
+    w::FormRow("World Peace", "Ends every war in the world, a few hundred country pairs per game minute while the game runs. "
                               "Wars of the excepted country continue.");
     const mods::WorldPeaceCursor& wp = ms.global.worldPeace;
     if (wp.active) {
@@ -890,7 +890,7 @@ void DrawGlobal(PageState& ps) {
         ImGui::BeginDisabled(!gp2.ok);
         const std::string body = ps.peaceExcept ? "End every war in the world except those of " + Name(ps.peaceExcept) + "?"
                                                 : std::string("End every war in the world?");
-        if (ConfirmButton("Start##peace", "World peace", body.c_str(), w::ButtonKind::Secondary, ImVec2(w::FormActionW(), 0))) {
+        if (ConfirmButton("Start##peace", "World Peace", body.c_str(), w::ButtonKind::Secondary, ImVec2(w::FormActionW(), 0))) {
             std::string why;
             gp::ReportEdit(edits::WorldPeace(ps.peaceExcept, &why), why, "World peace started");
         }
@@ -901,7 +901,7 @@ void DrawGlobal(PageState& ps) {
     // Mass war (D12)
     const Gate gm = Check(edits::kCatDiplomacy, Rule::Host, 0, SigEither("declare_war", "declare_war_fn"));
     const mods::MassWarCursor& mw = ms.global.massWar;
-    w::FormRow("Mass war", "Many war declarations without penalty, 64 per game minute while the game runs. War protection "
+    w::FormRow("Mass War", "Many war declarations without penalty, 64 per game minute while the game runs. War protection "
                            "is respected.");
     if (mw.active) {
         const float frac = static_cast<float>(mw.i) / static_cast<float>(maxIdx);
@@ -943,7 +943,7 @@ void DrawGlobal(PageState& ps) {
     // AI accepts every offer (D13): cheat_dip_flags bit 0x400.
     constexpr uint32_t kAcceptBit = 0x400;
     const Gate ga = Check(edits::kCatCheats, Rule::Host, 0, edits::CheatWordAvailable(edits::kWordCheatDipFlags));
-    w::FormRow("AI accepts offers", "Computer-run countries accept every diplomatic offer. Applies to every player.");
+    w::FormRow("AI Accepts Offers", "Computer-run countries accept every diplomatic offer. Applies to every player.");
     bool accept = (edits::CheatWordLive(edits::kWordCheatDipFlags) & kAcceptBit) != 0;
     ImGui::BeginDisabled(!ga.ok);
     if (w::Toggle("Accept every offer", &accept)) {

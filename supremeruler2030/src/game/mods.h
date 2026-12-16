@@ -41,7 +41,7 @@ enum RegionModBit : uint32_t {
 inline constexpr uint32_t kRegionModMask = (1u << 14) - 1;     // every known bit
 inline constexpr uint32_t kRegionModHostOnly = kModInstantConstruction | kModWarProtected;
 inline constexpr int kRegionModCount = 14;
-const char* RegionModName(int bitIndex);   // "Invincible", "No resupply needed", ... (0..13)
+const char* RegionModName(int bitIndex);   // "Invincible", "No Resupply Needed", ... (0..13)
 
 struct RegionMods {
     uint32_t flags = 0;

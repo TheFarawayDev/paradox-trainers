@@ -27,6 +27,11 @@ WORK = os.path.join(helpers.WORK_DIR, "il2cpp", "run-%d-%s" % (os.getpid(), uuid
 RVA_CTOR, RVA_UPDATE, RVA_ADD_GOLD, RVA_SHARED, RVA_POOL_GET_INT = 0x1000, 0x1100, 0x1140, 0x1180, 0x11C0
 
 
+# globals of the fixture: kind and index of what each one holds
+USAGES = {"player_class": (1, 1), "pool_int_class": (1, 15), "player_type": (2, 1), "add_gold": (3, 2),
+          "gold_field": (4, 0), "literal": (5, 0), "pool_get_int": (6, 0)}
+
+
 def tearDownModule():
     shutil.rmtree(WORK, ignore_errors=True)
     try:
@@ -144,7 +149,9 @@ def build_metadata(version: int) -> bytes:
 
     def typedef(name, ns, byval, declaring, parent, container, flags, field_start, field_count, method_start,
                 method_count, bitfield, token):
-        return struct.pack(il2cpp._TYPEDEF, s.add(name), s.add(ns), byval, declaring, parent, -1, container, flags,
+        types = (byval, byval) if version == 24 else (byval,)       # version 24 has a by-reference type as well
+        return struct.pack(il2cpp._TYPEDEF_24 if version == 24 else il2cpp._TYPEDEF, s.add(name), s.add(ns),
+                           *types, declaring, parent, -1, container, flags,
                            field_start, method_start, -1, -1, -1, -1, -1, -1, method_count, 0, field_count, 0, 0, 0,
                            0, 0, bitfield, token)
 
@@ -203,6 +210,11 @@ def build_metadata(version: int) -> bytes:
               "default_data": default_data, "field_defaults": field_defaults, "string_literals": string_literals,
               "string_literal_data": literal, "field_refs": field_refs, "strings": bytes(s.data)}
     names = il2cpp._TABLES_27
+    if version == 24:       # the globals are listed here; the last two pairs name no global of the fixture
+        names = il2cpp._TABLES_24
+        tables["usage_pairs"] = b"".join(
+            struct.pack("<II", slot, kind << 29 | index)
+            for slot, (kind, index) in enumerate(USAGES.values())) + struct.pack("<IIII", 0, 1 << 29 | 999, 99, 1 << 29)
     out = bytearray(8 + 8 * len(names))
     struct.pack_into("<Ii", out, 0, il2cpp.MAGIC, version)
     for i, name in enumerate(names):
@@ -242,7 +254,7 @@ def build_image(version: int) -> bytes:
     t_const_int = il2cpp_type(0, il2cpp.T_I4, S | L)
     t_const_string = il2cpp_type(0, il2cpp.T_STRING, S | L)
     inst_int = r.put(struct.pack("<I4xQ", 1, _ptr(r.put(_ptrs([t_int])))))        # Il2CppGenericInst <int>
-    generic_class = r.put(struct.pack("<QQQ", _ptr(t_pool), _ptr(inst_int), 0))  # Pool<int>
+    generic_class = r.put(struct.pack("<QQQ", 3 if version == 24 else _ptr(t_pool), _ptr(inst_int), 0))  # Pool<int>
     t_pool_int = il2cpp_type(_ptr(generic_class), il2cpp.T_GENERICINST)
     types = [t_obj, t_player, t_state, t_pool, t_vec2, t_float, t_int, t_void, t_const_float, t_static_player,
              t_static_int, t_var, t_array, t_const_int, t_const_string, t_pool_int]
@@ -268,6 +280,8 @@ def build_image(version: int) -> bytes:
         r.put(struct.pack("<IiII", 0x18, 0, 0, 0)),
     ]))
     r.put(b"\0" * 0x20)
+    first_usage = DATA + 0x10
+    usage_table = r.put(_ptrs([first_usage + 8 * i for i in range(len(USAGES))])) if version == 24 else 0
     if version == 108:
         metadata_registration = r.put(struct.pack(
             "<12Q", 1, _ptr(generic_classes), 1, _ptr(generic_insts), len(types), _ptr(type_table), 5,
@@ -275,7 +289,8 @@ def build_image(version: int) -> bytes:
     else:
         metadata_registration = r.put(struct.pack(
             "<16Q", 1, _ptr(generic_classes), 1, _ptr(generic_insts), 1, _ptr(generic_method_table), len(types),
-            _ptr(type_table), 1, _ptr(method_specs), 5, _ptr(field_offsets), 5, _ptr(sizes), 0, 0))
+            _ptr(type_table), 1, _ptr(method_specs), 5, _ptr(field_offsets), 5, _ptr(sizes),
+            len(USAGES) if version == 24 else 0, _ptr(usage_table)))
 
     mod_mscorlib = r.put(struct.pack("<QQQ", _ptr(name_mscorlib), 1, _ptr(r.put(_ptrs([RVA_CTOR])))))
     mod_game = r.put(struct.pack("<QQQ", _ptr(name_game), 5, _ptr(r.put(_ptrs(
@@ -290,15 +305,9 @@ def build_image(version: int) -> bytes:
 
     d = _Section(DATA)
     d.put(struct.pack("<QQ", 0x1234, 0))
-    usages = {
-        "player_class": d.put(struct.pack("<Q", (1 << 29) | (1 << 1) | 1)),
-        "pool_int_class": d.put(struct.pack("<Q", (1 << 29) | (15 << 1) | 1)),
-        "player_type": d.put(struct.pack("<Q", (2 << 29) | (1 << 1) | 1)),
-        "add_gold": d.put(struct.pack("<Q", (3 << 29) | (2 << 1) | 1)),
-        "gold_field": d.put(struct.pack("<Q", (4 << 29) | (0 << 1) | 1)),
-        "literal": d.put(struct.pack("<Q", (5 << 29) | (0 << 1) | 1)),
-        "pool_get_int": d.put(struct.pack("<Q", (6 << 29) | (0 << 1) | 1)),
-    }
+    usages = {name: d.put(struct.pack("<Q", 0 if version == 24 else (kind << 29) | (index << 1) | 1))
+              for name, (kind, index) in USAGES.items()}       # version 24: empty until the game has run
+    assert usages["player_class"] == first_usage
     d.put(struct.pack("<QQ", (1 << 29) | (999 << 1) | 1, 0x2000000A))    # index out of range; an even number
 
     img = bytearray(IMAGE_SIZE)
@@ -340,7 +349,7 @@ class ReaderTests(unittest.TestCase):
     """The same checks for every supported metadata version."""
 
     def test_versions(self):
-        self.assertEqual(il2cpp.SUPPORTED_VERSIONS, (27, 29, 31, 108))
+        self.assertEqual(il2cpp.SUPPORTED_VERSIONS, (24, 27, 29, 31, 108))
 
     def check_game(self, version: int):
         game, info = make_game(version)
@@ -456,6 +465,9 @@ class ReaderTests(unittest.TestCase):
     def test_version_27(self):
         self.check_game(27)
 
+    def test_version_24(self):
+        self.check_game(24)
+
     def test_method_definition_size_follows_the_version(self):
         self.assertEqual(struct.calcsize(Metadata(build_metadata(31)).layout.method), 36)
         self.assertEqual(struct.calcsize(Metadata(build_metadata(29)).layout.method), 32)
@@ -472,7 +484,7 @@ class RefusalTests(unittest.TestCase):
 
     def test_unsupported_version(self):
         data = bytearray(build_metadata(31))
-        for version in (24, 26, 32, 39):
+        for version in (23, 26, 32, 39):
             struct.pack_into("<i", data, 4, version)
             with self.assertRaisesRegex(Il2CppError, "version %d is not supported" % version):
                 Metadata(bytes(data))

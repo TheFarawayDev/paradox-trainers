@@ -960,7 +960,7 @@ void DrawConquest(PageState& ps) {
 
     char status[64];
     std::snprintf(status, sizeof(status), "On for %d of %d countries", aiOn, aiTotal);
-    w::FormRow("AI colonizes", "Host only. Every country run by the computer colonizes instead of annexing, restored each day. "
+    w::FormRow("AI Colonizes", "Host only. Every country run by the computer colonizes instead of annexing, restored each day. "
                                "Countries played by people keep their own presets.");
     w::Muted(status);
     w::FormAction();

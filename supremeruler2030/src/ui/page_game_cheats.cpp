@@ -395,7 +395,7 @@ void DrawOneShotCard(PageState& ps) {
     w::FormRow("Country", "The country the actions below apply to. Defaults to the country you play.");
     RegionPicker(ps, &ps.country);
 
-    w::FormRow("Add money", "Adds to the treasury. Random $1T adds or removes one trillion at random.");
+    w::FormRow("Add Money", "Adds to the treasury. Random $1T adds or removes one trillion at random.");
     w::BeginButtonRow(4);
     double delta = 0.0;
     std::string what;
@@ -413,10 +413,10 @@ void DrawOneShotCard(PageState& ps) {
         Report(ok, err, (delta > 0 ? "Added " + w::Money(delta) + " to " : "Removed " + w::Money(-delta) + " from ") + name);
     }
 
-    w::FormRow("Enemy focus", "Every country at war with this one makes it the main target of its AI. Experimental: "
+    w::FormRow("Enemy Focus", "Every country at war with this one makes it the main target of its AI. Experimental: "
                               "the target fields have not been fully verified.");
     w::BeginButtonRow(1);
-    if (GatedRowButton("Make enemies target it", focusWhy)) {
+    if (GatedRowButton("Make Enemies Target It", focusWhy)) {
         std::string err;
         Report(edits::Putin(target, &err), err, "Enemies now target " + name);
     }
@@ -424,7 +424,7 @@ void DrawOneShotCard(PageState& ps) {
 
     w::FormRow("Elections", "Moves the next election to today. Only countries whose government holds elections are affected.");
     w::BeginButtonRow(2);
-    if (GatedRowButton("Hold elections now", electWhy)) {
+    if (GatedRowButton("Hold Elections Now", electWhy)) {
         std::string err;
         Report(edits::Democracy(target, &err), err, "Elections called in " + name);
     }
@@ -453,7 +453,7 @@ void DrawLocalViewCard() {
                        "players. In multiplayer the host decides whether players may use it.";
     // Switching off is always possible, even after the host withdrew the permission.
     const bool enabled = available || revealed;
-    if (SettingRow("##reveal", "Reveal the whole map", desc, tags, &revealed, enabled, why)) {
+    if (SettingRow("##reveal", "Reveal The Whole Map", desc, tags, &revealed, enabled, why)) {
         std::string err;
         const bool ok = edits::SetMapReveal(revealed, &err);
         if (ok) Toast(ToastKind::Success, revealed ? "Map revealed on this PC" : "Map reveal switched off");
