@@ -141,8 +141,8 @@ A value is a typed memory location. The keys of `values` are the value names: le
 
 ### Lists and tables
 
-Two lookups reach an object whose place changes from session to session, for example one item in an
-inventory. Both are parts of an address expression and can be nested in one:
+Three lookups reach an object whose place changes from session to session, for example one item in
+an inventory. They are parts of an address expression and can be nested in one:
 
 ```json
 "money": { "type": "i32",
@@ -157,11 +157,14 @@ inventory. Both are parts of an address expression and can be nested in one:
   is the address of `{u64 index, u32 size, u32 capacity, u64 nodes, u32, u32 stride}`;
   `index[(key & 0xFFFFFFFF) % capacity]` (u32) is the first node of the chain, `0xFFFFFFFF` ends it,
   and a node is `{u32 next, u32 hash, u64 key, value}`.
-- Both check the structure (sizes, alignment, a chain that loops) on every use and give an error
+- `index(list, stride, key)` is the position (0, 1, ...) of the first element whose first u32 equals
+  `key`, in a list like the one of `find` whose elements are plain data of `stride` bytes (4 to 256,
+  a multiple of 4). For tables that keep their keys and their values in two lists side by side.
+- All of them check the structure (sizes, alignment, a chain that loops) on every use and give an error
   instead of an address when it is not what they expect. When the structure is fine and the key is
   simply not in it, the value waits and the player reads "Not in the game right now. Load a save, or
   get one of these first."
-- `find` and `map` are functions only in front of `(`; a signature may still have such a name.
+- `find`, `map` and `index` are functions only in front of `(`; a signature may still have such a name.
 
 ## categories
 

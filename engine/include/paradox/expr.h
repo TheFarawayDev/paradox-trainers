@@ -12,7 +12,8 @@
 //   + - * ( )    usual precedence, unary minus; all arithmetic on uint64 with wraparound
 //   find(list, stride, offset, mask, key)   the object of a list whose u64 at +offset, masked, is key
 //   map(table, key)                         the address of the entry of 'key' in a hash table
-//                (CHEAT_FILE.md, "Lists and tables": the memory layouts both expect)
+//   index(list, stride, key)                the position of the element whose first u32 is key
+//                (CHEAT_FILE.md, "Lists and tables": the memory layouts they expect)
 //
 //   Expr e = Expr::parse("[[g_game] + game_off_world] + ${player_index} * country_size");  // throws ExprError
 //   uint64_t addr = e.evaluate(env);                                                       // throws ExprError
@@ -53,18 +54,18 @@ struct ExprEnv {
     virtual uint64_t module(const std::string& name) = 0;   // module base (name compared case-insensitively)
     virtual uint64_t value(const std::string& name) = 0;    // ${name}: current integer value
     virtual uint64_t readPtr(uint64_t address) = 0;         // [expr]: 8-byte read
-    // find() and map(): plain bytes; false when they cannot be read.
+    // find(), map() and index(): plain bytes; false when they cannot be read.
     virtual bool readBytes(uint64_t address, void* out, size_t n) { (void)address; (void)out; (void)n; return false; }
 };
 
 class Expr {
 public:
     struct Node {
-        enum class Kind : uint8_t { Num, Sig, Module, Ref, Deref, Neg, Add, Sub, Mul, Find, Map } kind = Kind::Num;
+        enum class Kind : uint8_t { Num, Sig, Module, Ref, Deref, Neg, Add, Sub, Mul, Find, Map, Index } kind = Kind::Num;
         uint64_t num = 0;
         std::string name;
         std::shared_ptr<const Node> a, b;
-        std::vector<std::shared_ptr<const Node>> args;   // Find, Map
+        std::vector<std::shared_ptr<const Node>> args;   // Find, Map, Index
     };
 
     Expr() = default;

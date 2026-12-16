@@ -316,7 +316,7 @@ def _tokens(text: str) -> list[tuple[str, object, int]]:
 class Expr:
     """A parsed address expression. Nodes are tuples: ("num", n), ("sig", name), ("module", name),
     ("ref", value name), ("deref", node), ("neg", node), (op, a, b) with op in + - *,
-    ("find", list, stride, offset, mask, key) and ("map", table, key)."""
+    ("find", list, stride, offset, mask, key), ("map", table, key) and ("index", list, stride, key)."""
 
     def __init__(self, text: str, node):
         self.text = text
@@ -343,7 +343,7 @@ class Expr:
 
     def evaluate(self, env) -> int:
         """env: object with sig(name), module(name), value(name), read_ptr(address) -> int and, for
-        find() and map(), read_raw(address, n) -> bytes or None."""
+        find(), map() and index(), read_raw(address, n) -> bytes or None."""
         return _eval(self.node, env) & 0xFFFFFFFFFFFFFFFF
 
     def __repr__(self) -> str:
@@ -390,6 +390,22 @@ def _eval_find(env, lst: int, stride: int, offset: int, mask: int, key: int) -> 
     raise AddressError(NOT_THERE)
 
 
+def _eval_index(env, lst: int, stride: int, key: int) -> int:
+    """index(): the engine's evalIndex, same layout and checks."""
+    if stride < 4 or stride > 256 or stride % 4:
+        raise AddressError("index: the stride must be 4 to 256 and a multiple of 4")
+    data, cap, size = _raw(env, lst, "<QII", "index")
+    if size > cap or size > 65536 or (size and (data == 0 or data % 4)):
+        raise AddressError("index: there is no list at %s" % fmt_addr(lst))
+    block = env.read_raw(data, size * stride) if size else b""
+    if block is None:
+        raise AddressError("index: cannot read the list at %s" % fmt_addr(lst))
+    for i in range(size):
+        if int.from_bytes(block[i * stride:i * stride + 4], "little") == key:
+            return i
+    raise AddressError(NOT_THERE)
+
+
 def _eval_map(env, table: int, key: int) -> int:
     """map(): the engine's evalMap, same layout and checks."""
     index, size, cap, nodes, _x, stride = _raw(env, table, "<QIIQII", "map")
@@ -424,14 +440,14 @@ def _eval(node, env) -> int:
         return env.read_ptr(_eval(node[1], env) & 0xFFFFFFFFFFFFFFFF)
     if kind == "neg":
         return -_eval(node[1], env)
-    if kind in ("find", "map"):
+    if kind in _FUNCTIONS:
         args = [_eval(n, env) & 0xFFFFFFFFFFFFFFFF for n in node[1:]]
-        return _eval_find(env, *args) if kind == "find" else _eval_map(env, *args)
+        return {"find": _eval_find, "map": _eval_map, "index": _eval_index}[kind](env, *args)
     a, b = _eval(node[1], env), _eval(node[2], env)
     return a + b if kind == "+" else a - b if kind == "-" else a * b
 
 
-_FUNCTIONS = {"find": 5, "map": 2}     # name -> number of arguments
+_FUNCTIONS = {"find": 5, "map": 2, "index": 3}     # name -> number of arguments
 
 
 def parse_address(text: str) -> Expr:

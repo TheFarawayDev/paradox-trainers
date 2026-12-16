@@ -102,6 +102,18 @@
       {
         "address": "0x9180",
         "bytes": "00 C0 00 00 00 00 00 00 02 00 00 00 00 00 00 00 00 D0 00 00 00 00 00 00 00 00 00 00 20 00 00 00"
+      },
+      {
+        "address": "0x9200",
+        "bytes": "00 E1 00 00 00 00 00 00 04 00 00 00 03 00 00 00"
+      },
+      {
+        "address": "0xE100",
+        "bytes": "21 00 00 00 90 01 00 00 CB 03 00 00"
+      },
+      {
+        "address": "0x9220",
+        "bytes": "00 E1 00 00 00 00 00 00 01 00 00 00 03 00 00 00"
       }
     ],
     "values": {
@@ -590,6 +602,43 @@
       "expr": "g(1)",
       "error": "parse",
       "message": "unexpected '(' at position 2"
+    },
+    {
+      "expr": "index(0x9200, 4, 400)",
+      "result": "1"
+    },
+    {
+      "expr": "0x100 + index(0x9200, 4, 971) * 16 + 0xC",
+      "result": "0x12C"
+    },
+    {
+      "expr": "index(0x9200, 8, 971)",
+      "error": "eval"
+    },
+    {
+      "expr": "index(0x9200, 4, 5)",
+      "error": "eval"
+    },
+    {
+      "expr": "index(0x9220, 4, 33)",
+      "error": "eval"
+    },
+    {
+      "expr": "index(0x9200, 6, 33)",
+      "error": "eval"
+    },
+    {
+      "expr": "index(0xEE00, 4, 33)",
+      "error": "eval"
+    },
+    {
+      "expr": "index",
+      "error": "eval"
+    },
+    {
+      "expr": "index(1, 2)",
+      "error": "parse",
+      "message": "expected ',' at position 11"
     }
   ]
 }

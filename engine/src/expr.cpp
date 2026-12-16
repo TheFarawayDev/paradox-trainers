@@ -260,6 +260,7 @@ private:
             if (pos_ + 1 < toks_.size() && toks_[pos_ + 1].kind == Tk::Op && toks_[pos_ + 1].op == '(') {
                 if (tk.text == "find") return call(Expr::Node::Kind::Find, 5);
                 if (tk.text == "map") return call(Expr::Node::Kind::Map, 2);
+                if (tk.text == "index") return call(Expr::Node::Kind::Index, 3);
             }
             return leaf(Expr::Node::Kind::Sig);
         case Tk::Module: return leaf(Expr::Node::Kind::Module);
@@ -351,6 +352,24 @@ uint64_t evalMap(ExprEnv& env, uint64_t table, uint64_t key)
     throw ValueWaiting(kNotThere);
 }
 
+// index(list, stride, key). 'list' as for find(); the elements are plain data of 'stride' bytes. The
+// result is the position (0, 1, ...) of the first element whose first u32 equals key.
+uint64_t evalIndex(ExprEnv& env, uint64_t list, uint64_t stride, uint64_t key)
+{
+    if (stride < 4 || stride > 256 || stride % 4 != 0) throw ExprError("index: the stride must be 4 to 256 and a multiple of 4");
+    const uint64_t data = readAs<uint64_t>(env, list, "index");
+    const uint32_t capacity = readAs<uint32_t>(env, list + 8, "index"), size = readAs<uint32_t>(env, list + 12, "index");
+    if (size > capacity || size > 65536 || (size && (data == 0 || data % 4 != 0))) throw ExprError("index: there is no list at " + hexAddr(list));
+    std::vector<uint8_t> block(static_cast<size_t>(size * stride));
+    if (size && !env.readBytes(data, block.data(), block.size())) throw ExprError("index: cannot read the list at " + hexAddr(list));
+    for (uint32_t i = 0; i < size; ++i) {
+        uint32_t have = 0;
+        std::memcpy(&have, block.data() + static_cast<size_t>(i * stride), 4);
+        if (have == key) return i;
+    }
+    throw ValueWaiting(kNotThere);
+}
+
 uint64_t eval(const Expr::Node* n, ExprEnv& env)
 {
     using K = Expr::Node::Kind;
@@ -365,9 +384,11 @@ uint64_t eval(const Expr::Node* n, ExprEnv& env)
     case K::Sub: { const uint64_t a = eval(n->a.get(), env); return a - eval(n->b.get(), env); }
     case K::Mul: { const uint64_t a = eval(n->a.get(), env); return a * eval(n->b.get(), env); }
     case K::Find:
-    case K::Map: {
+    case K::Map:
+    case K::Index: {
         std::vector<uint64_t> v;
         for (const auto& x : n->args) v.push_back(eval(x.get(), env));
+        if (n->kind == K::Index) return evalIndex(env, v[0], v[1], v[2]);
         return n->kind == K::Find ? evalFind(env, v[0], v[1], v[2], v[3], v[4]) : evalMap(env, v[0], v[1]);
     }
     }
