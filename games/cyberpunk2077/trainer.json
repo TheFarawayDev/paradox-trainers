@@ -1,10 +1,10 @@
 {
   "format": 1,
-  "x_note": "Made by static analysis of the game's exe and its tweak database on disk (Steam build 27201887, version 3.0.5832351): nothing in this file has been tried in the running game yet. Items: the transaction system keeps every entity's inventory in a hash table by entity id; the player's inventory is a list of item objects, and the quantity of a stack is a plain i32 at +0x78 of it. Nothing points to the transaction system from a module global that was found, so the signature transaction_system is a capture on the inventory lookup itself, which runs for every item check in the game. An item is identified by its tweak id (crc32 of the name, then its length), compared over 40 bits as the game compares it; the names were found in the game's tweak database. An item the player has none of is not in the list, so its value waits. player_id is 1: the entity id the game gives the player. The exe does not spell this out anywhere that was found (it is what the modding tools report), so it is the one assumption here; with another id every lookup would find nothing and the toggles would do nothing. Stats: health, stamina, RAM and the charges are stat pools, and every change of a pool ends in one function that stores the new value; five code caves at five places of it keep the larger of the old and the new value when the pool belongs to the player and has the right type. Added in 0.2.0: the player's stats (every stat read goes through one function, whose result four caves change for the player's stats object only; armor, speed and cyberware capacity are edited in the stats object itself), the magazine and the reload time of the weapon object (its owner must be the player), the change function of item stacks (ammo and components by item id, whoever owns the stack), the clock of the time system. Left out: perk and attribute points, level and the wanted level (they live in script objects, which the engine cannot reach yet), recoil and spread (read per weapon, enemies included) and the game speed.",
+  "x_note": "Made by static analysis of the game's exe and its tweak database on disk (Steam build 27201887, version 3.0.5832351): nothing in this file has been tried in the running game yet. Items: the transaction system keeps every entity's inventory in a hash table by entity id; the player's inventory is a list of item objects, and the quantity of a stack is a plain i32 at +0x78 of it. Nothing points to the transaction system from a module global that was found, so the signature transaction_system is a capture on the inventory lookup itself, which runs for every item check in the game. An item is identified by its tweak id (crc32 of the name, then its length), compared over 40 bits as the game compares it; the names were found in the game's tweak database. An item the player has none of is not in the list, so its value waits. player_id is 1: the entity id the game gives the player. The exe does not spell this out anywhere that was found (it is what the modding tools report), so it is the one assumption here; with another id every lookup would find nothing and the toggles would do nothing. Stats: health, stamina, RAM and the charges are stat pools, and every change of a pool ends in one function that stores the new value; five code caves at five places of it keep the larger of the old and the new value when the pool belongs to the player and has the right type. Added in 0.2.0: the player's stats (every stat read goes through one function, whose result four caves change for the player's stats object only; armor, speed and cyberware capacity are edited in the stats object itself), the magazine and the reload time of the weapon object (its owner must be the player), the change function of item stacks (ammo and components by item id, whoever owns the stack), the clock of the time system. Added in 0.3.0: the points to spend, which live in script objects (the script system is found by name, the place of each script variable is read from the class description in the running game, the points entry by its type), and the recoil of the player's weapons (the kick of the settings a weapon hands to the recoil system, when its owner is the player). Left out: level, street cred and the wanted level, bullet spread and the game speed.",
   "x_catalog": {
     "status": "ready",
     "hidden": false,
-    "summary": "No reload, unlimited ammo, one-hit kills, no weight limit, more experience and endless health, stamina and RAM, with editable eddies, components, ammo, armor and speed."
+    "summary": "No reload, no recoil, unlimited ammo, one-hit kills, no weight limit and endless health, stamina and RAM, with editable eddies, perk points, components, ammo, armor and speed."
   },
   "game": {
     "id": "cyberpunk2077",
@@ -17,7 +17,7 @@
     ]
   },
   "trainer": {
-    "version": "0.2.0",
+    "version": "0.3.0",
     "author": "thefarawaydev",
     "updated": "2026-12-15",
     "multiplayer": "blocked",
@@ -64,7 +64,17 @@
     "clock_paused": { "type": "i32", "address": "clock + 0x30",
       "x_note": "1 while the time of day stands still (the game's own SetPausedState writes it)" },
     "game_time": { "type": "u32", "address": "clock + 0x34",
-      "x_note": "game time in seconds, days included" }
+      "x_note": "game time in seconds, days included" },
+    "players_offset": { "type": "u32", "address": "find([[[script_systems + 0x58] + index(script_systems + 0x48, 8, 0x29075490) * 16] + 0x30] + 0x28, 8, 8, 0xFFFFFFFFFFFFFFFF, 0x2835A9BACB08B5A8) + 0x20",
+      "x_note": "where PlayerDevelopmentSystem keeps m_playerData among its script variables" },
+    "points_offset": { "type": "u32", "address": "find([[[[[[script_systems + 0x58] + index(script_systems + 0x48, 8, 0x29075490) * 16] + 0x38] + ${players_offset}]] + 0x30] + 0x28, 8, 8, 0xFFFFFFFFFFFFFFFF, 0xAFFD92339C951773) + 0x20",
+      "x_note": "where PlayerDevelopmentData keeps m_devPoints among its script variables" },
+    "perk_points": { "type": "i32", "address": "[[[[[[[script_systems + 0x58] + index(script_systems + 0x48, 8, 0x29075490) * 16] + 0x38] + ${players_offset}]] + 0x38] + ${points_offset}] + index([[[[[[script_systems + 0x58] + index(script_systems + 0x48, 8, 0x29075490) * 16] + 0x38] + ${players_offset}]] + 0x38] + ${points_offset}, 12, 2) * 12 + 8",
+      "x_note": "unspent points of the type Primary" },
+    "attribute_points": { "type": "i32", "address": "[[[[[[[script_systems + 0x58] + index(script_systems + 0x48, 8, 0x29075490) * 16] + 0x38] + ${players_offset}]] + 0x38] + ${points_offset}] + index([[[[[[script_systems + 0x58] + index(script_systems + 0x48, 8, 0x29075490) * 16] + 0x38] + ${players_offset}]] + 0x38] + ${points_offset}, 12, 0) * 12 + 8",
+      "x_note": "unspent points of the type Attribute" },
+    "relic_points": { "type": "i32", "address": "[[[[[[[script_systems + 0x58] + index(script_systems + 0x48, 8, 0x29075490) * 16] + 0x38] + ${players_offset}]] + 0x38] + ${points_offset}] + index([[[[[[script_systems + 0x58] + index(script_systems + 0x48, 8, 0x29075490) * 16] + 0x38] + ${players_offset}]] + 0x38] + ${points_offset}, 12, 1) * 12 + 8",
+      "x_note": "unspent points of the type Espionage, the relic" }
   },
   "categories": [
     { "id": "player", "name": "Player" },
@@ -106,6 +116,18 @@
       "value": "player_stats", "site": "stat_result_4", "original": "48 83 C4 20 5F",
       "cave": "48 8D 47 A8 48 3B 05 slot 75 13 81 7C 24 38 C9 02 00 00 75 09 B8 00 00 80 3F 66 0F 6E C0 48 83 C4 20 5F E9 site+5", "hotkey": "Ctrl+F11",
       "description": "Jump again in the air without the cyberware for it." },
+    { "id": "perk_points", "name": "Perk points", "category": "player", "control": "number", "action": "set",
+      "value": "perk_points", "min": 0, "max": 999, "step": 1,
+      "description": "Perk points you have left to spend. Close and open the character menu to see the new amount." },
+    { "id": "add_perk_points", "name": "Add 10 perk points", "category": "player", "control": "button", "action": "add",
+      "value": "perk_points", "amount": 10, "hotkey": "Ctrl+Num9",
+      "description": "Adds 10 perk points to spend." },
+    { "id": "attribute_points", "name": "Attribute points", "category": "player", "control": "number", "action": "set",
+      "value": "attribute_points", "min": 0, "max": 999, "step": 1,
+      "description": "Attribute points you have left to spend. An attribute still stops at its highest level." },
+    { "id": "relic_points", "name": "Relic points", "category": "player", "control": "number", "action": "set",
+      "value": "relic_points", "min": 0, "max": 999, "step": 1,
+      "description": "Relic points you have left to spend, for the relic perks of Phantom Liberty." },
     { "id": "armor", "name": "Armor", "category": "player", "control": "number", "action": "set",
       "value": "armor", "min": 0, "max": 100000, "step": 50,
       "description": "Your armor. The game works it out again when your gear or perks change; switch on the freeze below to keep your amount." },
@@ -173,6 +195,10 @@
       "site": "reload_time", "original": "B9 48 00 00 00",
       "cave": "48 8B 8F 00 02 00 00 48 85 C9 74 10 48 83 79 48 01 75 09 B9 CD CC CC 3D 66 0F 6E F1 B9 48 00 00 00 E9 site+5", "hotkey": "Ctrl+Num2",
       "description": "Your weapons reload in an instant. Enemies reload as usual." },
+    { "id": "no_recoil", "name": "No recoil", "category": "items", "control": "toggle", "action": "patch",
+      "site": "recoil_ready", "original": "0F 28 44 24 40",
+      "cave": "48 8B 8B 00 02 00 00 48 85 C9 74 15 48 83 79 48 01 75 0E 31 C9 89 48 0C 89 48 10 89 48 6C 89 48 70 0F 28 44 24 40 E9 site+5", "hotkey": "Ctrl+Num8",
+      "description": "Your weapons do not kick when you fire, from the hip or while aiming. Enemies keep their recoil." },
     { "id": "unlimited_ammo", "name": "Unlimited ammo", "category": "items", "control": "toggle", "action": "patch",
       "site": "stack_change", "original": "48 8B 01 8B DA",
       "cave": "85 D2 79 21 8B 41 40 3D 80 A9 92 FE 74 15 3D B0 7B EC 5B 74 0E 3D AD E4 90 E4 74 07 3D BC 1C 9D 08 75 02 33 D2 48 8B 01 8B DA E9 site+5", "hotkey": "Ctrl+Num3",
