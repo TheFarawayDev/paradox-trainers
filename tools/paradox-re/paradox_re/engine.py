@@ -620,6 +620,16 @@ def _detect_misc(info: EngineInfo, exe: str, root: str, imports: list[str], is_d
         info.engine, info.confidence = "Ren'Py", "high"
         info.evidence.append(_find_ci(root, "renpy"))
         return True
+    # A modern .NET app: a small native exe, its code in the DLLs beside it.
+    config = names.get(os.path.splitext(os.path.basename(exe))[0].lower() + ".runtimeconfig.json")
+    if config:
+        own = "coreclr.dll" in names
+        info.engine, info.variant, info.confidence = ".NET", "brings its own runtime" if own else "uses the installed runtime", "high"
+        info.evidence.append(os.path.join(exe_dir, config))
+        info.notes.append(".NET game: its code is compiled while it runs, so it has no fixed bytes on disk for signatures. "
+                          "Use an in-game helper instead (docs/platform/CHEAT_FILE.md, \"In-game helpers\"; plugins/rimworld is one): "
+                          "it calls the game's own classes by name.")
+        return True
     if is_dotnet:
         info.engine, info.variant, info.confidence = ".NET", "", "medium"
         info.evidence.append("the exe is a .NET assembly")

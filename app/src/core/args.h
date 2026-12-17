@@ -16,7 +16,7 @@
 //   out, 1 the check failed); it downloads nothing.
 //   Render harness (offscreen, WARP, no window; writes a PNG and exits):
 //               --screenshot <out.png> [--size WxH] [--scale <dpi scale>] [--frames <n>]
-//               [--delay <ms>] [--mouse X,Y] [--toggle <cheat id>]... [--press <cheat id>]...
+//               [--delay <ms>] [--mouse X,Y [--click] [--type <text>]] [--toggle <cheat id>]... [--press <cheat id>]...
 //               [--set <cheat id>=<number>]... [--show signatures] [--capture <cheat id>]
 //               [--key <hotkey text | Esc>] [--hotkeys]
 #pragma once
@@ -57,6 +57,8 @@ struct AppArgs {
     int frames = 30;              // minimum frames rendered
     int delayMs = 1200;           // time to run after the engine attached (or gave up waiting)
     float mouseX = -1, mouseY = -1;   // logical px; hover position for tooltips
+    bool click = false;               // --click: one click there, half a second after the actions
+    std::string typeText;             // --type: text typed after that click
     std::vector<std::string> toggles, presses;
     bool fit = false;                 // --fit: the harness scales the interface for --size, as a window does
     std::vector<std::string> folds;   // --fold <category id>: that category's card is shown folded

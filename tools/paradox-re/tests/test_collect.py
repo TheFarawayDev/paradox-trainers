@@ -384,6 +384,14 @@ class EngineTests(unittest.TestCase):
         self.assertEqual({p for p, _ in engine.find_anticheat(root)}, {"EasyAntiCheat"})
         self.assertEqual(engine.find_anticheat("", ["C:/x/BEClient_x64.dll", "kernel32.dll"])[0][0], "BattlEye")
 
+    def test_modern_dotnet_game(self):
+        exe = _copy_exe(os.path.join(self.dir, "net", "Game.exe"))
+        _write(os.path.join(self.dir, "net", "Game.runtimeconfig.json"), b"{}")
+        _write(os.path.join(self.dir, "net", "coreclr.dll"), b"")
+        info = engine.detect(exe)
+        self.assertEqual((info.engine, info.confidence), (".NET", "high"))
+        self.assertIn("In-game helpers", " ".join(info.notes))
+
     def test_engine_command(self):
         exe = fake_unity(self.dir, "il2cpp")
         out = io.StringIO()

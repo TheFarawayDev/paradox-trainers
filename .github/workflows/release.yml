@@ -17,6 +17,7 @@ on:
       - 'engine/**'
       - 'installer/**'
       - 'games/**'
+      - 'plugins/**'
       - 'supremeruler2030/**'
       - 'CMakeLists.txt'
       - 'build.ps1'
@@ -68,13 +69,13 @@ jobs:
           $setup = 'build/bin/Release/Paradox-Setup.exe'
           if (-not (Test-Path $setup)) { throw "$setup was not built" }
           # The installer is the only file of a release: every trainer is inside the app.
-          foreach ($inside in 'games/catalog.json', 'games/supremeruler2030/Paradox.dll', 'games/supremeruler2030/sigs.ini') {
+          foreach ($inside in 'games/catalog.json', 'games/supremeruler2030/Paradox.dll', 'games/supremeruler2030/sigs.ini', 'games/rimworld/trainer.json', 'games/rimworld/paradox_rimworld.dll') {
             if (-not (Test-Path "build/bin/Release/$inside")) { throw "$inside is missing from the app, so the installer would not hold it" }
           }
           $files = @($setup)
           $last = git describe --tags --abbrev=0 --match 'v*' 2>$null
           $range = if ($LASTEXITCODE -eq 0 -and $last) { "$last..HEAD" } else { 'HEAD' }
-          $changes = @(git log $range --no-merges --max-count=20 --pretty=format:'- %s' -- app engine installer games supremeruler2030)
+          $changes = @(git log $range --no-merges --max-count=20 --pretty=format:'- %s' -- app engine installer games plugins supremeruler2030)
           $notes = @(
             "Paradox $env:PARADOX_VERSION for Windows 10 and 11.",
             '',

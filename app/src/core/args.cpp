@@ -56,7 +56,8 @@ const char* usageText()
            "Library (no cheat file): [--catalog <catalog.json>] [--dev] [--no-detect]\n"
            "                [--steam-root <dir>] [--epic-file <file>] [--gog-file <file>]\n"
            "Render harness: --screenshot <out.png> [--size WxH] [--scale <s>] [--frames <n>]\n"
-           "                [--delay <ms>] [--mouse X,Y] [--toggle <id>] [--press <id>]\n"
+           "                [--delay <ms>] [--mouse X,Y [--click] [--type <text>]]\n"
+           "                [--toggle <id>] [--press <id>]\n"
            "                [--fold <category>] [--pin <id>] [--favourite <game id>] [--fit]\n"
            "                [--set <id>=<number>] [--show signatures|presets] [--capture <id> [--key <keys>]]\n"
            "                [--hotkeys] [--page library|updates|help|settings|credits|game:<id>] [--search <text>]\n"
@@ -191,6 +192,10 @@ AppArgs parseArgs(const std::vector<std::wstring>& args)
                 a.mouseX = static_cast<float>(x);
                 a.mouseY = static_cast<float>(y);
             }
+        } else if (arg == L"--click") {
+            a.click = true;
+        } else if (arg == L"--type") {
+            if (next(v)) a.typeText = narrow(v);
         } else if (arg == L"--toggle") {
             if (next(v)) a.toggles.push_back(narrow(v));
         } else if (arg == L"--fit") {

@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Built against the stubs. To build against an installed game instead: dotnet build -p:GameFolder="..." -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <TargetFramework Condition="'$(GameFolder)' != ''">net10.0</TargetFramework>
+    <LangVersion>9</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors Condition="'$(GameFolder)' == ''">true</TreatWarningsAsErrors>
+    <DebugType>none</DebugType>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <Deterministic>true</Deterministic>
+    <PathMap>$(MSBuildProjectDirectory)=managed</PathMap>
+    <Company>thefarawaydev</Company>
+    <Product>Paradox</Product>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(GameFolder)' == ''">
+    <ProjectReference Include="../stubs/Assembly-CSharp/Assembly-CSharp.csproj" Private="false" />
+    <ProjectReference Include="../stubs/UnityStubs/UnityStubs.csproj" Private="false" />
+    <ProjectReference Include="../stubs/Waylith/Waylith.csproj" Private="false" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(GameFolder)' != ''">
+    <Reference Include="$(GameFolder)/Assembly-CSharp.dll" Private="false" />
+    <Reference Include="$(GameFolder)/UnityStubs.dll" Private="false" />
+    <Reference Include="$(GameFolder)/Waylith.dll" Private="false" />
+  </ItemGroup>
+</Project>

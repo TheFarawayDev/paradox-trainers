@@ -1,0 +1,88 @@
+{
+  "format": 1,
+  "game": {
+    "id": "helper-test",
+    "name": "Helper test",
+    "process": "paradox_helper_host.exe"
+  },
+  "trainer": {
+    "version": "0.1.0",
+    "author": "thefarawaydev",
+    "updated": "2026-12-16",
+    "multiplayer": "local",
+    "plugin": "paradox_helper_fixture"
+  },
+  "signatures": "sigs.ini",
+  "categories": [
+    {
+      "id": "game",
+      "name": "Game"
+    }
+  ],
+  "values": {
+    "flag": {
+      "type": "u32",
+      "address": "find([paradox_helper_fixture.dll+0x28]+0xC0, 8, 0, 0xFFFFFFFFFFFFFFFF, 0xD5F2D079088C0B17)+8"
+    },
+    "press": {
+      "type": "u32",
+      "address": "find([paradox_helper_fixture.dll+0x28]+0xC0, 8, 0, 0xFFFFFFFFFFFFFFFF, 0xC683AD2451214A34)+8"
+    },
+    "number": {
+      "type": "u32",
+      "address": "find([paradox_helper_fixture.dll+0x28]+0xC0, 8, 0, 0xFFFFFFFFFFFFFFFF, 0x8031A80D73F6EBE0)+8"
+    },
+    "presses": {
+      "type": "u32",
+      "address": "find([paradox_helper_fixture.dll+0x28]+0xC0, 8, 0, 0xFFFFFFFFFFFFFFFF, 0x0A76040417DD0670)+8"
+    },
+    "seen": {
+      "type": "u32",
+      "address": "find([paradox_helper_fixture.dll+0x28]+0xC0, 8, 0, 0xFFFFFFFFFFFFFFFF, 0x2CFADB18D3ECD12A)+8"
+    },
+    "late": {
+      "type": "u32",
+      "address": "find([paradox_helper_fixture.dll+0x28]+0xD0, 8, 0, 0xFFFFFFFFFFFFFFFF, 0x044CF1AD90502801)+8"
+    }
+  },
+  "cheats": [
+    {
+      "id": "flag",
+      "name": "Flag",
+      "category": "game",
+      "control": "toggle",
+      "action": "freeze",
+      "value": "flag",
+      "to": 1
+    },
+    {
+      "id": "press",
+      "name": "Press",
+      "category": "game",
+      "control": "button",
+      "action": "set",
+      "value": "press",
+      "to": 1
+    },
+    {
+      "id": "number",
+      "name": "Number",
+      "category": "game",
+      "control": "number",
+      "action": "set",
+      "value": "number",
+      "min": 0,
+      "max": 100,
+      "step": 1
+    },
+    {
+      "id": "late",
+      "name": "Late",
+      "category": "game",
+      "control": "button",
+      "action": "set",
+      "value": "late",
+      "to": 1
+    }
+  ]
+}

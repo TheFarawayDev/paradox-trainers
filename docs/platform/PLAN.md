@@ -382,6 +382,11 @@ Trainers write to other processes' memory, so antivirus products often flag them
    builds its DLL next to the app before the installer is packed. The loading sequence is
    tested against the test target only; in the real game it is the same DLL the trainer's own
    launcher loaded before.
+   In-game helpers: a cheat file may name a DLL in `trainer.plugin` that the engine loads into the
+   game and talks to through a shared block (CHEAT_FILE.md, "In-game helpers"). RimWorld is the
+   first (`plugins/rimworld`): the DLL carries a C# helper and starts it in the game's own .NET
+   runtime. It is built without the game, against generated stubs, and was tested on a copy of the
+   game's runtime with a stand-in game; nothing has been tried in the running game yet.
 4. M5: Supreme Ruler 2030 moved onto the engine.
 5. M6: CI, release repo, signed manifest.
 6. The second game, picked to prove "no C++ per game". A single-player Unity title is a good

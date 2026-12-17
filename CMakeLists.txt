@@ -54,17 +54,25 @@ if(PARADOX_BUILD_IMGUI OR PARADOX_BUILD_APP)
     target_compile_options(paradox_imgui PRIVATE /W3 /utf-8 /MP)
 endif()
 
+if(PARADOX_BUILD_TESTS)
+    enable_testing()
+endif()
 add_subdirectory(engine)
 
 # The app (milestone M3): Paradox.exe, the trainer window.
 if(PARADOX_BUILD_APP)
     add_subdirectory(app)
+    # In-game helpers of cheat files (trainer.plugin); built first, because the app's build packs
+    # everything next to it into the installer.
+    add_subdirectory(plugins/rimworld)
+    if(TARGET paradox_rimworld)
+        add_dependencies(Paradox paradox_rimworld)
+    endif()
     # Paradox-Setup.exe and Uninstall.exe.
     add_subdirectory(installer)
 endif()
 
 if(PARADOX_BUILD_TESTS)
-    enable_testing()
     add_subdirectory(engine/tests)
     if(PARADOX_BUILD_APP)
         add_subdirectory(app/tests)

@@ -14,6 +14,8 @@ __pycache__/
 *.exe
 *.dll
 *.idx
+plugins/**/bin/
+plugins/**/obj/
 
 # Editors and local settings
 .vs/

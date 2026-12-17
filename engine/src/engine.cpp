@@ -17,6 +17,7 @@
 
 #include "capture.h"
 #include "paradox/hotkeys.h"
+#include "paradox/inject.h"
 #include "paradox/process.h"
 #include "util.h"
 
@@ -126,6 +127,8 @@ struct Engine::Impl {
         std::map<std::string, std::string> patchConflicts;    // cheat id -> why its patch cannot be used
         std::map<std::string, uint64_t> patchCaves;           // cheat id -> its code cave (patches with "cave")
         std::vector<std::string> notes;                       // for the log, written while attaching
+        uint64_t helper = 0;                                  // the in-game helper's shared block (trainer.plugin)
+        std::string helperError;                              // why there is none, for the player
 
         ~Session() { removeHooks(); }   // a session never goes away with its hooks still in the game
 
@@ -152,6 +155,8 @@ struct Engine::Impl {
             return out;
         }
     };
+
+    enum class AttachOutcome { Attached, Refused, Retry };
 
     struct CheatRt {
         bool on = false;
@@ -324,6 +329,7 @@ struct Engine::Impl {
         WriteIntent(const WriteIntent&) = delete;
         WriteIntent& operator=(const WriteIntent&) = delete;
     };
+    static constexpr uint64_t kHelperSettleMs = 5'000;   // a game this young has not set itself up yet; its helper waits
     static constexpr int kFreezeWaitMs = 30;     // per engine tick, for a frozen value behind a capture
     static constexpr int kCommandWaitMs = 150;   // for a write the player asked for
 
@@ -401,6 +407,74 @@ struct Engine::Impl {
         return "";
     }
 
+    // ------------------------------------------------------------------ the in-game helper (trainer.plugin)
+    // Its DLL leaves a pointer to a block in the reserved bytes of its own header (CHEAT_FILE.md,
+    // "In-game helpers"): what the engine needs of it is the sign of life it writes and the state it reads.
+    static constexpr uint64_t kHelperPointer = 0x28, kHelperAlive = 0x08, kHelperState = 0x10, kHelperText = 0x18;
+
+    // Loads the helper unless it is in the game already. Runs while attaching, without the lock.
+    AttachOutcome loadHelper(Session& s, std::string& why)
+    {
+        const std::string dll = file->trainer.plugin + ".dll";
+        const uint32_t pid = s.proc.pid();
+        auto in = [&] { return std::find_if(s.modules.begin(), s.modules.end(), [&](const ModuleInfo& m) { return detail::iequals(m.name, dll); }); };
+        auto it = in();
+        if (it == s.modules.end()) {
+            const std::filesystem::path path = opt.cheatFile.parent_path() / detail::widen(dll);
+            if (const std::string bad = checkPluginFile(path); !bad.empty()) {
+                s.helperError = "A part of this trainer is missing or damaged. Get a fresh copy of Paradox.";
+                s.notes.push_back("helper " + dll + ": " + bad);
+                return AttachOutcome::Attached;
+            }
+            if (processAgeMs(pid) < kHelperSettleMs) {
+                why = "the game is starting";
+                return AttachOutcome::Retry;
+            }
+            std::string hint;
+            const std::string err = loadPlugin(pid, path, hint);
+            if (!err.empty()) {
+                s.helperError = "The trainer could not start in the game." + (hint.empty() ? std::string(" Restart the game and try again.") : " " + hint);
+                s.notes.push_back("helper " + dll + ": " + err);
+                return AttachOutcome::Attached;
+            }
+            s.notes.push_back("helper " + dll + ": loaded");
+            s.modules = s.proc.modules();
+            it = in();
+        }
+        if (it == s.modules.end() || !s.proc.read(it->base + kHelperPointer, &s.helper, sizeof s.helper) || !s.helper) {
+            s.helper = 0;
+            s.helperError = "The trainer could not start in the game. Restart the game and try again.";
+        }
+        return AttachOutcome::Attached;
+    }
+
+    // Tells the helper that Paradox is still there; it turns everything off by itself when this stops.
+    void helperTick()   // mu held, attached
+    {
+        std::string err;
+        if (!session->helper || blocked() || !ensureWrite(err)) return;
+        const uint64_t now = GetTickCount64();
+        session->proc.write(session->helper + kHelperAlive, &now, sizeof now);
+    }
+
+    // Why nothing that goes through the helper works right now ("" = the helper is ready).
+    std::string helperReason(bool* waiting) const
+    {
+        if (!session->helperError.empty()) return session->helperError;
+        struct {
+            uint32_t state, reserved;
+            char text[168];
+        } b{};
+        if (!session->proc.read(session->helper + kHelperState, &b, sizeof b)) return "The game does not answer.";
+        if (b.state == 1) return "";
+        b.text[sizeof b.text - 1] = 0;
+        if (b.state == 0) {
+            if (waiting) *waiting = true;
+            return "The game is still starting; this takes a moment";
+        }
+        return b.text[0] ? b.text : "The trainer could not start in the game. Restart the game and try again.";
+    }
+
     // Why a cheat cannot be used right now ("" = available). 'waiting' is set when the only thing
     // in the way is a capture signature that has not fired or is not live.
     std::string cheatReason(const Cheat& c, ValueResolver& res, bool* waiting = nullptr)
@@ -431,9 +505,16 @@ struct Engine::Impl {
         try {
             res.read(c.value);
         } catch (const ValueWaiting& e) {
+            if (!file->trainer.plugin.empty() && detail::startsWith(e.what(), "Not in the game right now")) {
+                if (const std::string why = helperReason(waiting); !why.empty()) return why;
+                if (waiting) *waiting = true;
+                return "Not available right now. Load a save; for someone or something selected, select it in the game first.";
+            }
             if (waiting) *waiting = true;
             return e.what();
         } catch (const ExprError& e) {
+            if (!file->trainer.plugin.empty())
+                if (const std::string why = helperReason(waiting); !why.empty()) return why;
             return "value " + c.value + ": " + e.what();
         }
         return "";
@@ -750,8 +831,6 @@ struct Engine::Impl {
     }
 
     // ------------------------------------------------------------------ attach (no lock held)
-    enum class AttachOutcome { Attached, Refused, Retry };
-
     AttachOutcome buildSession(uint32_t pid, std::unique_ptr<Session>& out, std::string& why, std::string& anti)
     {
         auto s = std::make_unique<Session>();
@@ -792,8 +871,9 @@ struct Engine::Impl {
         }
         s->timestamp = s->image.timestamp;
         s->sizeOfImage = s->image.sizeOfImage;
-        s->build = BuildCheck::NotVerified;
-        s->buildLabel = "not verified on this game version";
+        // A file that names no builds makes no claim about any.
+        s->build = file->game.builds.empty() ? BuildCheck::Unknown : BuildCheck::NotVerified;
+        s->buildLabel = file->game.builds.empty() ? "" : "not verified on this game version";
         for (const GameBuild& b : file->game.builds) {
             if (b.peTimestamp == s->timestamp && b.sizeOfImage == s->sizeOfImage) {
                 s->build = BuildCheck::Verified;
@@ -876,6 +956,9 @@ struct Engine::Impl {
             if (tryInstall(s->proc, h, 40)) s->notes.push_back("capture " + h.name + ": hooked");
             else s->notes.push_back("capture " + h.name + ": not hooked yet: " + h.error);
         }
+        if (!file->trainer.plugin.empty()) {
+            if (const AttachOutcome r = loadHelper(*s, why); r != AttachOutcome::Attached) return r;
+        }
         out = std::move(s);
         return AttachOutcome::Attached;
     }
@@ -941,6 +1024,7 @@ struct Engine::Impl {
                     return;
                 }
                 const bool captureChanged = pollCaptures(now);
+                helperTick();
                 freezeTick();
                 caveTick();
                 if (now - lastSafety >= std::chrono::seconds(2)) {

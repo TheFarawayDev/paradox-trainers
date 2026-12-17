@@ -5,6 +5,8 @@
 #                         the engine and runs every action type; it stops only that process.
 #                         It also uses the engine's internal capture.h to leave a hook in the
 #                         target the way a crashed trainer would.
+#   paradox_engine_helper loads a stand-in in-game helper (helper/fixture.cpp) into a process of its
+#                         own (helper/host.cpp) and uses it through a cheat file
 set(PARADOX_TEST_DEFINES
     ${PARADOX_DEFINES}
     PARADOX_REPO_ROOT="${CMAKE_SOURCE_DIR}"
@@ -28,6 +30,20 @@ target_compile_options(paradox_engine_e2e PRIVATE ${PARADOX_CXX_FLAGS} /WX)
 target_link_libraries(paradox_engine_e2e PRIVATE paradox_testlib)
 target_include_directories(paradox_engine_e2e PRIVATE "${CMAKE_SOURCE_DIR}/engine/src")
 
+add_library(paradox_helper_fixture SHARED helper/fixture.cpp)
+add_executable(paradox_helper_host helper/host.cpp)
+add_executable(paradox_engine_helper test_helper.cpp)
+foreach(t paradox_helper_fixture paradox_helper_host paradox_engine_helper)
+    target_compile_definitions(${t} PRIVATE ${PARADOX_TEST_DEFINES})
+    target_compile_options(${t} PRIVATE ${PARADOX_CXX_FLAGS} /WX)
+endforeach()
+target_compile_definitions(paradox_engine_helper PRIVATE
+    PARADOX_HELPER_DLL="$<TARGET_FILE:paradox_helper_fixture>" PARADOX_HELPER_HOST="$<TARGET_FILE:paradox_helper_host>")
+target_link_libraries(paradox_engine_helper PRIVATE paradox_testlib)
+add_dependencies(paradox_engine_helper paradox_helper_fixture paradox_helper_host)
+
 add_test(NAME engine_unit COMMAND paradox_engine_tests)
 add_test(NAME engine_e2e COMMAND paradox_engine_e2e)
+add_test(NAME engine_helper COMMAND paradox_engine_helper)
+set_tests_properties(engine_helper PROPERTIES TIMEOUT 180)
 set_tests_properties(engine_e2e PROPERTIES TIMEOUT 600)

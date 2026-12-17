@@ -96,8 +96,8 @@ document; `paradox-re cheats check` applies all of them.
   are allowed in co-op the players agreed to), or `plugin` (a game plugin handles sync, as the
   Supreme Ruler 2030 lockstep sync does; needs `plugin`).
 - `plugin`: name of an optional native plugin DLL (`<name>.dll` next to the cheat file; letters,
-  digits, `_` and `-`, without `.dll`) that provides `plugin` actions and custom pages. `null` for
-  pure data trainers.
+  digits, `_` and `-`, without `.dll`) that the engine loads into the game: an in-game helper (see
+  "In-game helpers"). `null` for pure data trainers. (`plugin` actions and custom pages come later.)
 
 ## values
 
@@ -395,6 +395,43 @@ which decode the site with capstone):
    A function entry with a single caller is the easiest case to be sure of.
 5. Prefer the entry of a function to a place in its middle, and a site that runs on the thread
    that owns the object.
+
+## In-game helpers
+
+Some games have no fixed code to find: a .NET game compiles its code while it runs. For these the
+trainer names a DLL in `trainer.plugin`. The engine loads `<name>.dll`, which lies next to the cheat
+file, into the game when it attaches (once; a helper that is already there is used again), and waits
+until the game has been running for 5 seconds first. `plugins/rimworld` is such a helper.
+
+The helper does the work inside the game. Paradox only writes into slots the helper offers, with
+ordinary values and `freeze` and `set` cheats, so the menu, the hotkeys and the presets work as
+always. The shared block is found through the 8 reserved bytes at `0x28` of the DLL's own header:
+
+| offset | type | what |
+|--------|------|------|
+| `0x00` | 8 bytes | `PDXPLUG1` |
+| `0x08` | u64 | sign of life: the engine writes `GetTickCount64()` on every tick. When it stops for 3 seconds, the helper switches everything off |
+| `0x10` | u32 | state: 0 starting, 1 ready, 2 cannot work, 3 off for now (a multiplayer game) |
+| `0x18` | 168 bytes | for states 2 and 3: the reason, in plain words for the player |
+| `0xC0` | 8 times 16 bytes | lists: `{ u64 data, u32 capacity, u32 size }`, each an array of pointers to slots |
+
+A slot is 32 bytes: its key (u64, the 64-bit FNV-1a hash of the value's name) and the value at `+8`
+(4 bytes); the rest belongs to the helper. A list holds only what can be used right now, so a cheat
+whose slot is missing is greyed out with a plain reason. The address of a value is
+
+```
+find([<name>.dll+0x28]+0xC0+16*<list>, 8, 0, 0xFFFFFFFFFFFFFFFF, <key>)+8
+```
+
+- A toggle is a `freeze` to 1: the helper marks a 1 it has seen, and a toggle that is no longer
+  written ends by itself after 1.5 seconds, also when Paradox crashes.
+- A button is a `set` to 1; the helper puts the 0 back.
+- A number is an `i32` or `f32`: the helper shows the live value there and takes what Paradox writes.
+- A choice is a `select` whose option values are 32-bit FNV-1a hashes of the names the game uses.
+
+Everything else a helper needs (hooks, the game's own classes) is its own business. It must leave
+the game as it was when the sign of life stops, and must not take the game down when something in it
+fails.
 
 ## Validation rules
 

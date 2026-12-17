@@ -7,8 +7,12 @@ games/
   <game-id>/
     trainer.json   the cheat file (format: docs/platform/CHEAT_FILE.md)
     sigs.ini       the signatures it uses
-    plugin/        optional game plugin source, for what a data file cannot express
+    <name>.dll     optional in-game helper, built from plugins/ (never committed)
 ```
+
+A game whose code has no fixed place in memory needs an in-game helper: a DLL the engine loads into
+the game, which offers its values to the cheat file. Its source is in `plugins/<game-id>/`; see
+"In-game helpers" in the cheat file format. RimWorld uses one.
 
 The engine (`engine/`) and the app (`app/`) load these files; no game needs its own build.
 

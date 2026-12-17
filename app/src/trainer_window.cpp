@@ -12,6 +12,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <string_view>
 
 #include "core/keys.h"
 #include "imgui_internal.h"
@@ -62,6 +63,14 @@ std::string joinNames(const std::vector<std::string>& names)
         s += names[i];
     }
     return s;
+}
+
+// Whether 'text' contains 'part', whatever the case of its letters.
+bool containsText(const std::string& text, const char* part)
+{
+    const std::string_view p(part);
+    auto same = [](char a, char b) { return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b)); };
+    return std::search(text.begin(), text.end(), p.begin(), p.end(), same) != text.end();
 }
 
 std::string capitalized(std::string s)
@@ -292,6 +301,11 @@ std::string TrainerWindow::liveText(const RowModel& row, const CheatState* cs, b
     if (vs && !vs->ok && vs->waiting) return "Waiting";
     if (!vs || !vs->ok) return "--";
     *ok = true;
+    // The switches, buttons and lists of a trainer that works inside the game are requests to it, not
+    // something the game shows: their numbers say nothing to the player.
+    const bool inGame = engine_ && !engine_->file().trainer.plugin.empty();
+    if (inGame && row.control == Control::Toggle) return cs && cs->on ? "Active" : "";
+    if (inGame && (row.control == Control::Button || row.control == Control::Select)) return {};
     if (row.control == Control::Select) {
         const double v = vs->value.toDouble();
         for (size_t i = 0; i < row.optionValues.size(); ++i)
@@ -786,6 +800,10 @@ void TrainerWindow::drawHero(float width)
             p.dot = th::Warn();
             p.value = "Some unavailable";
             p.tip = "Part of this trainer does not match your game version. The cheats that do match work; the others are greyed out.";
+        } else if (!engine_->file().trainer.plugin.empty() && !st.cheats.empty() && !st.cheats[0].available && !st.cheats[0].waiting) {
+            p.dot = th::Bad();
+            p.value = "Not available";
+            p.tip = st.cheats[0].reason;
         } else if (st.build == BuildCheck::NotVerified) {
             p.dot = hasSigs ? th::Good() : th::Warn();
             p.value = hasSigs ? "Ready" : "Untested game version";
@@ -1400,11 +1418,37 @@ void TrainerWindow::drawRow(const RowModel& row, float iw, bool first)
         const bool has = sel >= 0 && static_cast<size_t>(sel) < row.optionNames.size();
         ImGui::SetCursorScreenPos(ImVec2(xCtl, cy));
         ImGui::SetNextItemWidth(ctlW);
+        // A long list gets a box to type in, above a list that scrolls by itself.
+        const bool longList = row.optionNames.size() > 12;
+        if (longList) ImGui::SetNextWindowSizeConstraints(ImVec2(std::max(ctlW, w::Px(320)), 0.0f), ImVec2(FLT_MAX, w::Px(400)));
         if (w::BeginCombo("##select", has ? row.optionNames[static_cast<size_t>(sel)].c_str() : "Choose", !has)) {
+            static char find[64] = "";   // one list is open at a time
+            bool any = false, picked = false;
+            if (longList) {
+                if (ImGui::IsWindowAppearing()) {
+                    find[0] = 0;
+                    ImGui::SetKeyboardFocusHere();
+                }
+                ImGui::SetNextItemWidth(-FLT_MIN);
+                ImGui::InputTextWithHint("##find", "Type to search", find, sizeof(find));
+                w::InsetItem();
+                ImGui::Dummy(ImVec2(0, w::Px(4)));
+                ImGui::BeginChild("##options", ImVec2(0, w::Px(28) * 11));
+            }
             for (size_t i = 0; i < row.optionNames.size(); ++i) {
+                if (longList && find[0] && !containsText(row.optionNames[i], find)) continue;
+                any = true;
                 ImGui::PushID(static_cast<int>(i));
-                if (w::ComboItem(row.optionNames[i].c_str(), static_cast<int>(i) == sel)) request(row, PendingKind::Select, static_cast<int>(i));
+                if (w::ComboItem(row.optionNames[i].c_str(), static_cast<int>(i) == sel)) {
+                    request(row, PendingKind::Select, static_cast<int>(i));
+                    picked = true;
+                }
                 ImGui::PopID();
+            }
+            if (longList) {
+                if (!any) ImGui::TextDisabled("Nothing found");
+                ImGui::EndChild();
+                if (picked) ImGui::CloseCurrentPopup();
             }
             w::EndCombo();
         }
@@ -1417,7 +1461,7 @@ void TrainerWindow::drawRow(const RowModel& row, float iw, bool first)
     bool ok = false;
     const std::string live = liveText(row, cs, &ok);
     {
-        const bool word = (ok && row.action == Action::Patch) || (row.control == Control::Select && ok && !live.empty() && !std::isdigit(static_cast<unsigned char>(live[0])) && live[0] != '-');
+        const bool word = (ok && (row.action == Action::Patch || live == "Active")) || (row.control == Control::Select && ok && !live.empty() && !std::isdigit(static_cast<unsigned char>(live[0])) && live[0] != '-');
         ImFont* f = word ? bf : th::F().mono;
         if (!word && w::TextW(f, live.c_str()) > valW) f = th::F().monoSmall;
         const float fpx = w::FontPx(f);

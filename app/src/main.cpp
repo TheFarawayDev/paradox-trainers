@@ -942,10 +942,17 @@ int RunScreenshot(const AppArgs& args, const std::filesystem::path& settings)
         const auto start = Clock::now();
         std::optional<Clock::time_point> actionsAt;
         paradox::ui::w::PinMotion(8.0);   // the backdrop stands still in screenshots
+        int clickFrame = 0;
         auto renderFrame = [&](bool capture) -> bool {
             io.DeltaTime = 1.0f / 60.0f;
             if (args.mouseX >= 0) io.AddMousePosEvent(args.mouseX * args.scale, args.mouseY * args.scale);
             else io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
+            if (args.click && actionsAt) {
+                if (clickFrame == 30) io.AddMouseButtonEvent(0, true);
+                if (clickFrame == 32) io.AddMouseButtonEvent(0, false);
+                if (clickFrame == 40 && !args.typeText.empty()) io.AddInputCharactersUTF8(args.typeText.c_str());
+                ++clickFrame;
+            }
             ImGui_ImplDX11_NewFrame();
             ImGui::NewFrame();
             if (lib) lib->hideBrand(args.splashAt >= 0 && args.splashAt < paradox::app::Splash::kLength);

@@ -2,7 +2,9 @@
 //
 // ============================================================================ overview
 // One Engine runs one cheat file (trainer.json + sigs.ini, docs/platform/CHEAT_FILE.md) against one
-// game process, from outside the game (ReadProcessMemory / WriteProcessMemory, no injection).
+// game process, from outside the game (ReadProcessMemory / WriteProcessMemory). Only a cheat file that
+// names an in-game helper (trainer.plugin) has a DLL of its own loaded into the game, on attach; its
+// cheats are ordinary values in a block the helper shares (CHEAT_FILE.md, "In-game helpers").
 //
 //   paradox::EngineOptions opt;
 //   opt.cheatFile = L"games/test-target/trainer.json";
