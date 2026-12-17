@@ -431,7 +431,7 @@ Static and read only: it looks at the exe, the file names next to it and a few f
 
 | Engine | How it is recognised | Extra facts |
 | --- | --- | --- |
-| Unity | `UnityPlayer.dll`, `<Game>_Data\` | Unity version; **Mono** (`Managed\Assembly-CSharp.dll`) or **IL2CPP** (`GameAssembly.dll`, `il2cpp_data\Metadata\global-metadata.dat` and its version) |
+| Unity | `UnityPlayer.dll`, `<Game>_Data\` | Unity version; **Mono** (`Managed\Assembly-CSharp.dll`, or the DLL the game uses in its place) or **IL2CPP** (`GameAssembly.dll`, `il2cpp_data\Metadata\global-metadata.dat` and its version) |
 | Unreal Engine | `*-Win64-Shipping.exe`, `Engine\`, `Content\Paks` | UE4/UE5 and the version from the exe; the real process when you named the launcher |
 | Godot | `<exe>.pck` or a pack embedded in the exe | engine version from the pack header |
 | GameMaker | `data.win` | chunks, bytecode version, VM or YYC |

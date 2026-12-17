@@ -384,6 +384,15 @@ class EngineTests(unittest.TestCase):
         self.assertEqual({p for p, _ in engine.find_anticheat(root)}, {"EasyAntiCheat"})
         self.assertEqual(engine.find_anticheat("", ["C:/x/BEClient_x64.dll", "kernel32.dll"])[0][0], "BattlEye")
 
+    def test_unity_game_assembly_with_another_name(self):
+        data = os.path.join(self.dir, "Named_Data")
+        for name, size in (("UnityEngine.dll", 900), ("Rock.dll", 500), ("Named.dll", 100)):
+            _write(os.path.join(data, "Managed", name), b"x" * size)
+        self.assertTrue(engine._unity_game_assembly(data, "Named").endswith("Named.dll"))
+        self.assertTrue(engine._unity_game_assembly(data, "Other").endswith("Rock.dll"))
+        _write(os.path.join(data, "Managed", "Assembly-CSharp.dll"), b"x")
+        self.assertTrue(engine._unity_game_assembly(data, "Named").endswith("Assembly-CSharp.dll"))
+
     def test_modern_dotnet_game(self):
         exe = _copy_exe(os.path.join(self.dir, "net", "Game.exe"))
         _write(os.path.join(self.dir, "net", "Game.runtimeconfig.json"), b"{}")

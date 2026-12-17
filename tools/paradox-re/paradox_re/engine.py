@@ -317,7 +317,7 @@ def _detect_unity(info: EngineInfo, exe: str) -> bool:
         info.files["data_dir"] = data
     game_asm = _find_ci(exe_dir, "GameAssembly.dll")
     meta = _path_ci(data, "il2cpp_data", "Metadata", "global-metadata.dat") if data else None
-    managed = _path_ci(data, "Managed", "Assembly-CSharp.dll") if data else None
+    managed = _unity_game_assembly(data, stem) if data else None
     if game_asm or meta:
         info.variant = "IL2CPP"
         if game_asm:
@@ -345,15 +345,34 @@ def _detect_unity(info: EngineInfo, exe: str) -> bool:
         firstpass = _path_ci(data, "Managed", "Assembly-CSharp-firstpass.dll")
         if firstpass:
             info.files["assembly_csharp_firstpass"] = firstpass
-        info.notes.append("Mono: classes and fields come from Assembly-CSharp.dll (see unity_types.txt and "
-                          "unity_candidates.txt). Field offsets are decided at runtime; scan for the value or use "
-                          "a Mono class dumper to get them.")
+        info.notes.append("Mono: classes and fields come from %s (see unity_types.txt and unity_candidates.txt). "
+                          "Field offsets are decided at runtime; scan for the value, or use an in-game helper that calls "
+                          "the game's classes by name (docs/platform/CHEAT_FILE.md, \"In-game helpers\"; plugins/volcanoids "
+                          "is one)." % os.path.basename(managed))
     else:
         info.variant = "unknown backend"
     v = _unity_version(data or "", exe_dir)
     if v:
         info.version = v
     return True
+
+
+def _unity_game_assembly(data: str, stem: str) -> str | None:
+    """The DLL with the game's own C# code: Assembly-CSharp.dll, unless the developer gave it another
+    name. Then it is the one named like the game, else the largest that is no known library."""
+    usual = _path_ci(data, "Managed", "Assembly-CSharp.dll")
+    if usual:
+        return usual
+    managed = _find_ci(data, "Managed")
+    if not managed:
+        return None
+    names = [n for n in _ls(managed) if n.lower().endswith(".dll")
+             and not n.lower().startswith(("unity", "system", "mono.", "mscorlib", "netstandard", "newtonsoft", "microsoft.", "steamworks",
+                                           "com.rlabrecque", "facepunch", "icsharpcode", "discord", "dotween", "fmod", "nunit", "i18n"))]
+    named = next((n for n in names if n.lower() == stem.lower().replace(" ", "") + ".dll"), None)
+    if not named and names:
+        named = max(names, key=lambda n: os.path.getsize(os.path.join(managed, n)))
+    return os.path.join(managed, named) if named else None
 
 
 def ue_version_from_resource(strings: dict, fixed: dict) -> str:

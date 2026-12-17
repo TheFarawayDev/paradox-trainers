@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Built against the stubs. To build against an installed game instead: dotnet build -p:GameFolder="..." -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <TargetFramework Condition="'$(GameFolder)' != ''">net10.0</TargetFramework>
+    <LangVersion>9</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors Condition="'$(GameFolder)' == ''">true</TreatWarningsAsErrors>
+    <DebugType>none</DebugType>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <Deterministic>true</Deterministic>
+    <PathMap>$(MSBuildProjectDirectory)=managed</PathMap>
+    <Company>thefarawaydev</Company>
+    <Product>Paradox</Product>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(GameFolder)' == ''">
+    <ProjectReference Include="../stubs/Volcanoids/Volcanoids.csproj" Private="false" />
+    <ProjectReference Include="../stubs/Rock.Unity/Rock.Unity.csproj" Private="false" />
+    <ProjectReference Include="../stubs/Rock.Base/Rock.Base.csproj" Private="false" />
+    <ProjectReference Include="../stubs/Unity.MultiplayerHLAPI.Runtime/Unity.MultiplayerHLAPI.Runtime.csproj" Private="false" />
+    <ProjectReference Include="../stubs/UnityEngine.CoreModule/UnityEngine.CoreModule.csproj" Private="false" />
+    <ProjectReference Include="../stubs/UnityEngine.PhysicsModule/UnityEngine.PhysicsModule.csproj" Private="false" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(GameFolder)' != ''">
+    <Reference Include="$(GameFolder)/Volcanoids.dll" Private="false" />
+    <Reference Include="$(GameFolder)/Rock.Unity.dll" Private="false" />
+    <Reference Include="$(GameFolder)/Rock.Base.dll" Private="false" />
+    <Reference Include="$(GameFolder)/Unity.MultiplayerHLAPI.Runtime.dll" Private="false" />
+    <Reference Include="$(GameFolder)/UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="$(GameFolder)/UnityEngine.PhysicsModule.dll" Private="false" />
+    <Reference Include="$(GameFolder)/UnityEngine*.dll" Exclude="$(GameFolder)/UnityEngine.CoreModule.dll;$(GameFolder)/UnityEngine.PhysicsModule.dll" Private="false" />
+  </ItemGroup>
+</Project>

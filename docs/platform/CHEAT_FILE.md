@@ -403,8 +403,8 @@ which decode the site with capstone):
 Some games have no fixed code to find: a .NET or Java game compiles its code while it runs. For these the
 trainer names a DLL in `trainer.plugin`. The engine loads `<name>.dll`, which lies next to the cheat
 file, into the game when it attaches (once; a helper that is already there is used again), and waits
-until the game has been running for 5 seconds first. `plugins/rimworld` (.NET) and `plugins/eden-crafters`
-(Java) are such helpers.
+until the game has been running for 5 seconds first. `plugins/rimworld` (.NET), `plugins/eden-crafters`
+(Java) and `plugins/volcanoids` (Unity with Mono) are such helpers.
 
 The helper does the work inside the game. Paradox only writes into slots the helper offers, with
 ordinary values and `freeze` and `set` cheats, so the menu, the hotkeys and the presets work as

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <AssemblyName>Rock.Base</AssemblyName>
+    <AssemblyVersion>0.0.0.0</AssemblyVersion>
+    <LangVersion>9</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../UnityEngine.CoreModule/UnityEngine.CoreModule.csproj" />
+    <ProjectReference Include="../Unity.MultiplayerHLAPI.Runtime/Unity.MultiplayerHLAPI.Runtime.csproj" />
+  </ItemGroup>
+</Project>

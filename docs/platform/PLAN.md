@@ -392,6 +392,11 @@ Trainers write to other processes' memory, so antivirus products often flag them
    while they run. It works in co-op without a sync layer (`multiplayer: "local"`). Tested with the
    game's own classes in a Java program of our own, for two versions of the game; nothing has been
    tried in the running game yet.
+   Volcanoids is the third (`plugins/volcanoids`), a Unity game on Mono. The DLL starts a C# helper through
+   Mono's embedding interface, and the helper goes to Unity's main thread by the engine's public way, so
+   nothing of the game is patched. It works for the host in co-op (`multiplayer: "local"`). Started and
+   tested in a copy of the game's Mono runtime without the engine around it; nothing has been tried in the
+   running game yet.
 4. M5: Supreme Ruler 2030 moved onto the engine.
 5. M6: CI, release repo, signed manifest.
 6. The second game, picked to prove "no C++ per game". A single-player Unity title is a good
