@@ -851,7 +851,7 @@ void TrainerWindow::drawHero(float width)
             p.value = multiplayerLabel(st.multiplayer);
             switch (st.multiplayer) {
             case Multiplayer::Blocked: p.tip = "This trainer is for single player. Turn every cheat off before you play online."; break;
-            case Multiplayer::Local: p.tip = "Cheats change only this PC's game, for co-op sessions everyone agreed to."; break;
+            case Multiplayer::Local: p.tip = "Works alone and in co-op. Friends do not need Paradox. Ask them first."; break;
             case Multiplayer::Plugin: p.tip = "The game plugin keeps every player in sync."; break;
             }
         }

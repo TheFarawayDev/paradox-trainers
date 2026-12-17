@@ -387,6 +387,11 @@ Trainers write to other processes' memory, so antivirus products often flag them
    first (`plugins/rimworld`): the DLL carries a C# helper and starts it in the game's own .NET
    runtime. It is built without the game, against generated stubs, and was tested on a copy of the
    game's runtime with a stand-in game; nothing has been tried in the running game yet.
+   Eden Crafters is the second (`plugins/eden-crafters`), in Java. Its names are hidden and change with
+   every build, so the helper finds them by what the code does, and it changes 9 of the game's classes
+   while they run. It works in co-op without a sync layer (`multiplayer: "local"`). Tested with the
+   game's own classes in a Java program of our own, for two versions of the game; nothing has been
+   tried in the running game yet.
 4. M5: Supreme Ruler 2030 moved onto the engine.
 5. M6: CI, release repo, signed manifest.
 6. The second game, picked to prove "no C++ per game". A single-player Unity title is a good

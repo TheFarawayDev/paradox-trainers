@@ -230,9 +230,11 @@ std::vector<HelpTopic> BuildTopics()
                  {"anticheat", "anticheat broken"},
                  {"safety", "multiplayer"}});
     t.push_back({"multiplayer", "Multiplayer and playing with friends",
-                 "Only some games support cheats in multiplayer, and then everyone needs Paradox.",
+                 "Only some games support cheats in multiplayer. Each game in your library says how.",
                  {"Games marked \"Synced, all players need Paradox\" support multiplayer when every player runs Paradox with the same "
                   "trainer version. If someone is missing it, or has another version, the game goes out of sync.",
+                  "Games marked \"Works in co-op\" need Paradox only on your PC. Cheats for the world may work only for the host. Ask "
+                  "your friends first.",
                   "Games marked \"Single player\" are for single player only. Turn every cheat off before you play online; Paradox does "
                   "not do that for you yet.",
                   "Paradox never supports games with anti-cheat, online or offline."},
@@ -575,7 +577,7 @@ std::string topicLive(const std::string& id, const HelpContext& c)
     if (id == "multiplayer") {
         if (c.multiplayer == "plugin") return pre + "synced multiplayer, everyone needs Paradox with the same trainer version.";
         if (c.multiplayer == "blocked") return pre + "single player only; turn cheats off before you play online.";
-        if (c.multiplayer == "local") return pre + "single player and local play only.";
+        if (c.multiplayer == "local") return pre + "works alone and in co-op; friends do not need Paradox, but ask them first.";
         return {};
     }
     if (id == "anticheat") {

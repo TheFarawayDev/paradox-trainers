@@ -497,6 +497,22 @@ ask an object for its class. When the class at the end of a path is not certain 
 the game, capture the object at the entry of one of its own member functions instead (see
 [Capture signatures](../../docs/platform/CHEAT_FILE.md#capture-signatures)).
 
+### java: the classes of a Java game
+
+A Java game has no fixed code for signatures, but its classes can be read without running it. This is
+the first step for an in-game helper (`plugins/eden-crafters` is one).
+
+```
+paradox-re.cmd java info --exe "C:\Games\My Game\game.exe"     the jar, its packages, how many names are hidden
+paradox-re.cmd java find health oxygen --exe ...               classes, members and texts with a word in them
+paradox-re.cmd java show Container --code --exe ...            one class and what each method touches
+paradox-re.cmd java uses Container.energy --exe ...            where a field or method is used
+paradox-re.cmd java compare Container --jar old.jar --with new.jar    members that have another name now
+```
+
+Hidden names (`a`, `bL`) change with every build. A helper should find them while it starts, by what
+the code does: the texts a method uses and the members that kept their names.
+
 ### pdb: names and layouts from a game's debug information
 
 Some games ship a `.pdb` file next to the exe. It names every function and lists every structure, so
@@ -704,6 +720,7 @@ Missing optional keys use their defaults; a missing required key is an error.
   wizard lives in `wizard.py`.
 * `unreal.py` (Unreal Engine reflection tables; needs capstone) has a made-up game built in memory
   as its fixture (`tests/test_unreal.py`); set `PARADOX_RE_UNREAL_EXE` to also test a real exe.
+* `java.py` (Java class reader) is tested on classes the test puts together (`tests/test_java.py`).
 * `pdb.py` (debug information reader) has a made-up file built in memory as its fixture
   (`tests/test_pdb.py`).
 * `engine.py` (engine detection), `peinfo.py` (PE32/PE32+ facts: imports, version resource, RTTI,

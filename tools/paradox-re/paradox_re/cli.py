@@ -38,7 +38,7 @@ from .util import (ExamplesFormatter, ParadoxError, fmt_addr, fmt_hex, fmt_size,
 
 # Feature modules that plug in their own commands (register_commands(subparsers)), in help order.
 FEATURE_MODULES = ("wizard", "scan", "pointers", "access", "sigmaker", "updater", "cheatfile", "engine", "il2cpp", "unreal",
-                   "pdb", "collect")
+                   "pdb", "java", "collect")
 
 
 # ================================================================== profile handling
@@ -677,7 +677,7 @@ def build_parser() -> argparse.ArgumentParser:
         if reg.get(name):
             reg[name](sub)
     _add_sig_commands(sub)
-    for name in ("sigmaker", "updater", "cheatfile", "engine", "il2cpp", "unreal", "pdb", "collect"):
+    for name in ("sigmaker", "updater", "cheatfile", "engine", "il2cpp", "unreal", "pdb", "java", "collect"):
         if reg.get(name):
             reg[name](sub)
 

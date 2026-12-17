@@ -12,7 +12,7 @@ games/
 
 A game whose code has no fixed place in memory needs an in-game helper: a DLL the engine loads into
 the game, which offers its values to the cheat file. Its source is in `plugins/<game-id>/`; see
-"In-game helpers" in the cheat file format. RimWorld uses one.
+"In-game helpers" in the cheat file format. RimWorld and Eden Crafters use one.
 
 The engine (`engine/`) and the app (`app/`) load these files; no game needs its own build.
 

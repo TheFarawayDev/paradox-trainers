@@ -235,7 +235,7 @@ const char* multiplayerLabel(Multiplayer m)
 {
     switch (m) {
     case Multiplayer::Blocked: return "Single player";
-    case Multiplayer::Local: return "Local only";
+    case Multiplayer::Local: return "Works in co-op";
     case Multiplayer::Plugin: return "Synced";
     }
     return "Single player";

@@ -615,6 +615,10 @@ def _detect_misc(info: EngineInfo, exe: str, root: str, imports: list[str], is_d
             if engine.startswith("XNA"):
                 info.notes.append(".NET game: the game code is the exe itself (a .NET assembly); its types are "
                                   "listed in unity_types.txt like a Unity Mono game.")
+            if engine == "Java":
+                info.notes.append("Java game: its code is compiled while it runs, so it has no fixed bytes on disk for signatures. "
+                                  "Read its classes with 'paradox-re java info --exe PATH' and use an in-game helper "
+                                  "(docs/platform/CHEAT_FILE.md, \"In-game helpers\"; plugins/eden-crafters is one).")
             return True
     if _find_ci(root, "renpy") and _find_ci(root, "game"):
         info.engine, info.confidence = "Ren'Py", "high"

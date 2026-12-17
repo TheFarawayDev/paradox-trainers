@@ -92,8 +92,10 @@ document; `paradox-re cheats check` applies all of them.
   `plugin` (default `null`).
 - `multiplayer`: `blocked` (single player only: the engine disables every cheat while an online
   session is reported to it or a known anti-cheat module is loaded; nothing detects an online
-  session yet, so give each cheat of a game with online play a single-player `warning`), `local` (cheats only change this PC's view and
-  are allowed in co-op the players agreed to), or `plugin` (a game plugin handles sync, as the
+  session yet, so give each cheat of a game with online play a single-player `warning`), `local` (works
+  alone and in co-op the players agreed to, without Paradox on the other PCs and without a sync
+  layer: the game itself passes on what a cheat changes; cheats only the host can use must say so and
+  be greyed out for guests), or `plugin` (a game plugin handles sync, as the
   Supreme Ruler 2030 lockstep sync does; needs `plugin`).
 - `plugin`: name of an optional native plugin DLL (`<name>.dll` next to the cheat file; letters,
   digits, `_` and `-`, without `.dll`) that the engine loads into the game: an in-game helper (see
@@ -398,10 +400,11 @@ which decode the site with capstone):
 
 ## In-game helpers
 
-Some games have no fixed code to find: a .NET game compiles its code while it runs. For these the
+Some games have no fixed code to find: a .NET or Java game compiles its code while it runs. For these the
 trainer names a DLL in `trainer.plugin`. The engine loads `<name>.dll`, which lies next to the cheat
 file, into the game when it attaches (once; a helper that is already there is used again), and waits
-until the game has been running for 5 seconds first. `plugins/rimworld` is such a helper.
+until the game has been running for 5 seconds first. `plugins/rimworld` (.NET) and `plugins/eden-crafters`
+(Java) are such helpers.
 
 The helper does the work inside the game. Paradox only writes into slots the helper offers, with
 ordinary values and `freeze` and `set` cheats, so the menu, the hotkeys and the presets work as

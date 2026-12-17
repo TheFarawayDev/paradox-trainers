@@ -111,7 +111,7 @@ ImVec4 ToneColor(BadgeTone t)
 std::string MultiplayerText(const std::string& m)
 {
     if (m == "plugin") return "Synced";
-    if (m == "local") return "Local only";
+    if (m == "local") return "Works in co-op";
     if (m == "blocked") return "Single player";
     return m.empty() ? "-" : m;
 }
