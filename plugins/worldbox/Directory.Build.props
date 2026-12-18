@@ -1,0 +1,7 @@
+<Project>
+  <!-- The CMake build keeps every intermediate file out of the source tree. -->
+  <PropertyGroup Condition="'$(ParadoxObj)' != ''">
+    <BaseIntermediateOutputPath>$(ParadoxObj)$(MSBuildProjectName)/</BaseIntermediateOutputPath>
+    <OutputPath>$(ParadoxObj)$(MSBuildProjectName)/bin/</OutputPath>
+  </PropertyGroup>
+</Project>

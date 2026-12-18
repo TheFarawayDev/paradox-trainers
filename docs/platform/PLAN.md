@@ -397,6 +397,9 @@ Trainers write to other processes' memory, so antivirus products often flag them
    nothing of the game is patched. It works for the host in co-op (`multiplayer: "local"`). Started and
    tested in a copy of the game's Mono runtime without the engine around it; nothing has been tried in the
    running game yet.
+   WorldBox is the fourth (`plugins/worldbox`), also Unity on Mono, but an older Unity without that public
+   way: the helper goes through the game's own queue for other threads instead. Single player only, like
+   the game. Tested the same way as Volcanoids; nothing has been tried in the running game yet.
 4. M5: Supreme Ruler 2030 moved onto the engine.
 5. M6: CI, release repo, signed manifest.
 6. The second game, picked to prove "no C++ per game". A single-player Unity title is a good
