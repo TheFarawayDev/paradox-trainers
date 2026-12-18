@@ -8,7 +8,7 @@ namespace ParadoxVolcanoids
 {
     internal static partial class Cheats
     {
-        // Each one is a live number in the cheat file: res_ and the name the game knows the item by.
+        // Each one is a live number in the cheat file: res_ and the name the game knows the item by, in lowercase.
         private static readonly string[] resources =
         {
             "CoalOre", "CopperOre", "IronOre", "SulfurOre", "TitaniumOre", "CrystalOre", "DiamondOre",
@@ -44,7 +44,7 @@ namespace ParadoxVolcanoids
             foreach (string r in resources)
             {
                 string name = r;
-                Number(MONEY, "res_" + name, Kind.Int, () => Store().GetAmount(Item(name), int.MaxValue), v => SetAmount(Item(name), (int)Math.Max(0, v)),
+                Number(MONEY, "res_" + name.ToLowerInvariant(), Kind.Int, () => Store().GetAmount(Item(name), int.MaxValue), v => SetAmount(Item(name), (int)Math.Max(0, v)),
                     () => pack != null && Item(name) != null);
             }
             Button(MONEY, "fill_resources", () =>

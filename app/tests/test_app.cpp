@@ -41,6 +41,21 @@ TEST(app_demo_cheat_file_is_valid)
     CHECK_EQ(r.warningCount(), size_t{0});
 }
 
+// A cheat file with an error opens with no cheats, so every shipped file must load cleanly.
+TEST(app_every_shipped_cheat_file_is_valid)
+{
+    size_t files = 0;
+    for (const auto& dir : std::filesystem::directory_iterator(test::repoRoot() / "games")) {
+        const auto file = dir.path() / "trainer.json";
+        if (!dir.is_directory() || !std::filesystem::exists(file)) continue;
+        ++files;
+        const LoadResult r = loadCheatFile(file);
+        for (const Problem& p : r.problems) CHECK_MSG(!p.isError(), dir.path().filename().string() + ": " + p.str());
+        CHECK_MSG(r.ok(), dir.path().filename().string());
+    }
+    CHECK(files > 10);
+}
+
 TEST(app_menu_from_demo_file)
 {
     const LoadResult r = loadDemo();
