@@ -1,5 +1,14 @@
 // Written by stubgen: only names and shapes, for compiling. The game has the real thing.
 #pragma warning disable
+public class Achievement : global::Asset
+{
+    public global::System.Collections.Generic.List<global::BaseUnlockableAsset> @unlock_assets;
+    public Achievement() { }
+}
+public class AchievementLibrary : global::AssetLibrary<global::Achievement>
+{
+    public AchievementLibrary() { }
+}
 public class Actor : global::BaseSimObject, global::ILoadable<global::ActorData>
 {
     public global::City @city;
@@ -77,6 +86,7 @@ public abstract class AssetLibrary<T> : global::BaseAssetLibrary where T : globa
 }
 public class AssetManager
 {
+    public static global::AchievementLibrary @achievements;
     public static global::WorldAgeLibrary @era_library;
     public static global::ItemLibrary @items;
     public static global::ResourceLibrary @resources;
@@ -126,6 +136,8 @@ public class BaseTrait<TTrait> : global::BaseAugmentationAsset where TTrait : gl
 }
 public class BaseUnlockableAsset : global::Asset
 {
+    public global::System.Boolean @needs_to_be_explored;
+    public global::System.Boolean @unlocked_with_achievement;
     public BaseUnlockableAsset() { }
 }
 public class City : global::MetaObject<global::CityData>, global::ILoadable<global::CityData>

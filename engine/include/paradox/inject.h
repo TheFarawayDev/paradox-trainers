@@ -10,7 +10,8 @@
 
 namespace paradox {
 
-// "" when the file is a 64-bit Windows DLL, else why it cannot be used ("it is not there").
+// "" when the file is a 64-bit or 32-bit Windows DLL, else why it cannot be used ("it is not there").
+// loadPlugin also checks that it is built for the same kind of process as the game.
 std::string checkPluginFile(const std::filesystem::path& dll);
 
 // Whether a module with this file name is in the process: 1 yes, 0 no, -1 the list cannot be read.

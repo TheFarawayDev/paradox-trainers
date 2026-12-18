@@ -59,6 +59,22 @@ if(PARADOX_BUILD_TESTS)
 endif()
 add_subdirectory(engine)
 
+# The 32-bit parts (x86/): a build tree holds one kind of process, so they get a tree of their own,
+# configured and built from here with the same generator. Their files land next to the 64-bit ones.
+set(PARADOX_X86_DIR "${CMAKE_BINARY_DIR}/x86")
+set(PARADOX_X86_ENV ${CMAKE_COMMAND} -E env --unset=Platform --unset=LIB --unset=LIBPATH --unset=INCLUDE --unset=VSCMD_ARG_TGT_ARCH)
+set(PARADOX_X86_INSTANCE "")
+if(CMAKE_GENERATOR_INSTANCE)
+    set(PARADOX_X86_INSTANCE "-DCMAKE_GENERATOR_INSTANCE=${CMAKE_GENERATOR_INSTANCE}")
+endif()
+add_custom_target(paradox_x86 ALL
+    COMMAND ${PARADOX_X86_ENV} "${CMAKE_COMMAND}" -S "${CMAKE_SOURCE_DIR}/x86" -B "${PARADOX_X86_DIR}" -G "${CMAKE_GENERATOR}" -A Win32
+            ${PARADOX_X86_INSTANCE} "-DPARADOX_ROOT=${CMAKE_SOURCE_DIR}" "-DPARADOX_BIN=${CMAKE_BINARY_DIR}/bin"
+            "-DPARADOX_BUILD_TESTS=${PARADOX_BUILD_TESTS}" --no-warn-unused-cli
+    COMMAND ${PARADOX_X86_ENV} "${CMAKE_COMMAND}" --build "${PARADOX_X86_DIR}" --config $<CONFIG>
+    COMMENT "Building the 32-bit parts"
+    VERBATIM)
+
 # The app (milestone M3): Paradox.exe, the trainer window.
 if(PARADOX_BUILD_APP)
     add_subdirectory(app)
@@ -80,6 +96,11 @@ if(PARADOX_BUILD_APP)
     if(TARGET paradox_worldbox)
         add_dependencies(Paradox paradox_worldbox)
     endif()
+    add_subdirectory(plugins/terraria)
+    if(TARGET paradox_terraria_managed)
+        add_dependencies(Paradox paradox_terraria_managed)
+    endif()
+    add_dependencies(Paradox paradox_x86)
     # Paradox-Setup.exe and Uninstall.exe.
     add_subdirectory(installer)
 endif()

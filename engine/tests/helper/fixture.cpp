@@ -39,14 +39,19 @@ constexpr uint64_t key(const char* s)
 Block g_block;
 Slot g_flag{key("flag"), 0, {}}, g_press{key("press"), 0, {}}, g_number{key("number"), 7, {}}, g_presses{key("presses"), 0, {}}, g_seen{key("seen"), 0, {}};
 Slot g_late{key("late"), 1, {}};
-Slot* g_list[8] = {&g_flag, &g_press, &g_number, &g_presses, &g_seen};
-Slot* g_second[8] = {&g_late};
+// The lists hold 64-bit addresses, also when this is built as a 32-bit DLL.
+uint64_t g_list[8] = {}, g_second[8] = {};
+
+uint64_t at(const void* p) { return static_cast<uint64_t>(reinterpret_cast<uintptr_t>(p)); }
 
 DWORD WINAPI run(void*)
 {
     Sleep(400);
-    g_block.lists[0] = {reinterpret_cast<uint64_t>(g_list), 8, 5};
-    g_block.lists[1] = {reinterpret_cast<uint64_t>(g_second), 8, 0};
+    const Slot* first[] = {&g_flag, &g_press, &g_number, &g_presses, &g_seen};
+    for (size_t i = 0; i < 5; ++i) g_list[i] = at(first[i]);
+    g_second[0] = at(&g_late);
+    g_block.lists[0] = {at(g_list), 8, 5};
+    g_block.lists[1] = {at(g_second), 8, 0};
     g_block.state = 1;
     const uint64_t start = GetTickCount64();
     for (;;) {
@@ -73,7 +78,7 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID)
     auto* slot = reinterpret_cast<uint64_t*>(reinterpret_cast<uint8_t*>(self) + 0x28);
     DWORD old = 0;
     if (!VirtualProtect(slot, sizeof *slot, PAGE_READWRITE, &old)) return FALSE;
-    *slot = reinterpret_cast<uint64_t>(&g_block);
+    *slot = at(&g_block);
     VirtualProtect(slot, sizeof *slot, old, &old);
     CloseHandle(CreateThread(nullptr, 0, run, nullptr, 0, nullptr));
     return TRUE;

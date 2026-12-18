@@ -37,10 +37,13 @@ foreach(t paradox_helper_fixture paradox_helper_host paradox_engine_helper)
     target_compile_definitions(${t} PRIVATE ${PARADOX_TEST_DEFINES})
     target_compile_options(${t} PRIVATE ${PARADOX_CXX_FLAGS} /WX)
 endforeach()
+# The 32-bit stand-ins come from the 32-bit tree (../../x86).
 target_compile_definitions(paradox_engine_helper PRIVATE
-    PARADOX_HELPER_DLL="$<TARGET_FILE:paradox_helper_fixture>" PARADOX_HELPER_HOST="$<TARGET_FILE:paradox_helper_host>")
+    PARADOX_HELPER_DLL="$<TARGET_FILE:paradox_helper_fixture>" PARADOX_HELPER_HOST="$<TARGET_FILE:paradox_helper_host>"
+    PARADOX_HELPER_DLL32="${PARADOX_X86_DIR}/bin/$<CONFIG>/paradox_helper_fixture.dll"
+    PARADOX_HELPER_HOST32="${PARADOX_X86_DIR}/bin/$<CONFIG>/paradox_helper_host.exe")
 target_link_libraries(paradox_engine_helper PRIVATE paradox_testlib)
-add_dependencies(paradox_engine_helper paradox_helper_fixture paradox_helper_host)
+add_dependencies(paradox_engine_helper paradox_helper_fixture paradox_helper_host paradox_x86)
 
 add_test(NAME engine_unit COMMAND paradox_engine_tests)
 add_test(NAME engine_e2e COMMAND paradox_engine_e2e)

@@ -115,6 +115,7 @@ struct ModuleImage {
     uint32_t sizeOfImage = 0;
     uint32_t sizeOfHeaders = 0;
     uint32_t timestamp = 0;               // FileHeader.TimeDateStamp (build identity)
+    bool is32 = false;                    // a 32-bit (x86) module, of a 32-bit game
     std::vector<uint8_t> bytes;           // sizeOfImage bytes; unreadable parts are zero
     std::vector<Section> sections;
     // Scan range (RVAs): ".text", else the first code section, together with the code sections that

@@ -400,6 +400,14 @@ Trainers write to other processes' memory, so antivirus products often flag them
    WorldBox is the fourth (`plugins/worldbox`), also Unity on Mono, but an older Unity without that public
    way: the helper goes through the game's own queue for other threads instead. Single player only, like
    the game. Tested the same way as Volcanoids; nothing has been tried in the running game yet.
+   Terraria is the fifth (`plugins/terraria`), and the first 32-bit game: the engine now loads a helper
+   into a 32-bit process too (through the 32-bit `LoadLibraryW`, found in the game's own copy of
+   kernel32), and a second CMake tree (`x86/`) builds the 32-bit DLL. That DLL starts the C# helper in the
+   game's .NET Framework runtime, which then runs on the game's per-update event for other software.
+   The game's graphics library cannot be loaded by a 64-bit tool, so the stubs are checked by comparing
+   the members the helper uses when built against the stubs and against the installed game. Single
+   player only. Tested with a stand-in of our own that loads the game's code without starting it;
+   nothing has been tried in the running game yet.
 4. M5: Supreme Ruler 2030 moved onto the engine.
 5. M6: CI, release repo, signed manifest.
 6. The second game, picked to prove "no C++ per game". A single-player Unity title is a good

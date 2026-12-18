@@ -71,7 +71,7 @@ uint64_t value(Engine& e, const std::string& name)
     return v && v->ok ? v->value.toBits64() : ~0ull;
 }
 
-std::filesystem::path folder(const char* name, bool withDll)
+std::filesystem::path folder(const char* name, bool withDll, const char* helperDll = PARADOX_HELPER_DLL)
 {
     const auto dir = test::workDir() / name;
     const auto src = test::testData() / "helper";
@@ -80,7 +80,7 @@ std::filesystem::path folder(const char* name, bool withDll)
     for (const char* f : {"trainer.json", "sigs.ini"}) test::writeText(dir / f, test::readText(src / f));
     const auto dll = dir / "paradox_helper_fixture.dll";
     std::filesystem::remove(dll, ec);
-    if (withDll) std::filesystem::copy_file(PARADOX_HELPER_DLL, dll, ec);
+    if (withDll) std::filesystem::copy_file(helperDll, dll, ec);
     return dir / "trainer.json";
 }
 
@@ -93,13 +93,12 @@ EngineOptions options(const std::filesystem::path& file, uint32_t pid)
     return o;
 }
 
-}  // namespace
-
-TEST(helper_is_loaded_and_used)
+// The whole round, in a game of either kind: 64-bit, or 32-bit (the helper built for 32-bit too).
+void useHelper(const char* gameExe, const char* helperDll, const char* name)
 {
-    Host host(PARADOX_HELPER_HOST);
+    Host host(gameExe);
     REQUIRE(host.pid() != 0);
-    Engine e(options(folder("helper", true), host.pid()));
+    Engine e(options(folder(name, true, helperDll), host.pid()));
     REQUIRE(e.start());
     REQUIRE(waitFor([&] { return e.status().state == EngineState::Attached; }));
     REQUIRE(waitFor([&] { return cheat(e, "flag").available; }));
@@ -121,7 +120,7 @@ TEST(helper_is_loaded_and_used)
 
     // A second Paradox finds the helper that is already there.
     e.stop();
-    Engine again(options(test::workDir() / "helper" / "trainer.json", host.pid()));
+    Engine again(options(test::workDir() / name / "trainer.json", host.pid()));
     REQUIRE(again.start());
     CHECK(waitFor([&] { return cheat(again, "number").available; }));
     CHECK_EQ(value(again, "number"), uint64_t{42});
@@ -131,6 +130,22 @@ TEST(helper_is_loaded_and_used)
     CHECK(again.setNumber("number", int64_t{99}).ok);
     CHECK(waitFor([&] { return cheat(again, "flag").reason == "Cheats are off in a multiplayer game."; }));
     again.stop();
+}
+
+}  // namespace
+
+TEST(helper_is_loaded_and_used) { useHelper(PARADOX_HELPER_HOST, PARADOX_HELPER_DLL, "helper"); }
+
+TEST(helper_in_a_32bit_game) { useHelper(PARADOX_HELPER_HOST32, PARADOX_HELPER_DLL32, "helper32"); }
+
+TEST(helper_of_the_wrong_kind_is_refused)
+{
+    Host host(PARADOX_HELPER_HOST32);
+    REQUIRE(host.pid() != 0);
+    Engine e(options(folder("helper-wrong", true, PARADOX_HELPER_DLL), host.pid()));
+    REQUIRE(e.start());
+    CHECK(waitFor([&] { return cheat(e, "flag").reason.find("The trainer could not start in the game.") == 0; }));
+    e.stop();
 }
 
 TEST(helper_missing_is_said)

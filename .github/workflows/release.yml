@@ -69,7 +69,7 @@ jobs:
           $setup = 'build/bin/Release/Paradox-Setup.exe'
           if (-not (Test-Path $setup)) { throw "$setup was not built" }
           # The installer is the only file of a release: every trainer is inside the app.
-          foreach ($inside in 'games/catalog.json', 'games/supremeruler2030/Paradox.dll', 'games/supremeruler2030/sigs.ini', 'games/rimworld/trainer.json', 'games/rimworld/paradox_rimworld.dll', 'games/eden-crafters/trainer.json', 'games/eden-crafters/paradox_eden_crafters.dll', 'games/volcanoids/trainer.json', 'games/volcanoids/paradox_volcanoids.dll', 'games/worldbox/trainer.json', 'games/worldbox/paradox_worldbox.dll') {
+          foreach ($inside in 'games/catalog.json', 'games/supremeruler2030/Paradox.dll', 'games/supremeruler2030/sigs.ini', 'games/rimworld/trainer.json', 'games/rimworld/paradox_rimworld.dll', 'games/eden-crafters/trainer.json', 'games/eden-crafters/paradox_eden_crafters.dll', 'games/volcanoids/trainer.json', 'games/volcanoids/paradox_volcanoids.dll', 'games/worldbox/trainer.json', 'games/worldbox/paradox_worldbox.dll', 'games/terraria/trainer.json', 'games/terraria/paradox_terraria.dll', 'games/terraria/paradox_terraria_managed.dll') {
             if (-not (Test-Path "build/bin/Release/$inside")) { throw "$inside is missing from the app, so the installer would not hold it" }
           }
           $files = @($setup)

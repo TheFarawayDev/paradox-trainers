@@ -1,4 +1,6 @@
 // Traits and equipment of the selected creatures, and what the game counts as discovered.
+using System.Collections.Generic;
+
 namespace ParadoxWorldBox
 {
     internal static partial class Cheats
@@ -71,6 +73,22 @@ namespace ParadoxWorldBox
             Switch(ITEMS, "unlock_genes", DebugOption.UnlockAllGenes);
             Switch(ITEMS, "unlock_creatures", DebugOption.UnlockAllActors);
             Switch(ITEMS, "unlock_plots", DebugOption.UnlockAllPlots);
+
+            // What an achievement unlocks is open while this is on. The achievements themselves are not
+            // touched: the game copies its own list to Steam each time it starts.
+            Entry rewards = Flag(ITEMS, "achievement_rewards");
+            new HeldAll<bool>(Rewards, o => ((BaseUnlockableAsset)o).unlocked_with_achievement,
+                (o, v) => ((BaseUnlockableAsset)o).unlocked_with_achievement = v, () => rewards.On, v => false);
+            new HeldAll<bool>(Rewards, o => ((BaseUnlockableAsset)o).needs_to_be_explored,
+                (o, v) => ((BaseUnlockableAsset)o).needs_to_be_explored = v, () => rewards.On, v => false);
+        }
+
+        private static IEnumerable<object> Rewards()
+        {
+            foreach (Achievement a in AssetManager.achievements.list)
+                if (a != null && a.unlock_assets != null)
+                    foreach (BaseUnlockableAsset u in a.unlock_assets)
+                        if (u != null) yield return u;
         }
 
         // As the game's own equipment editor does, without its divine mark.

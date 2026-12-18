@@ -381,19 +381,33 @@ bool ModuleImage::parseHeaders(const uint8_t* hdr, size_t n, std::string& err)
     std::memcpy(&dos, hdr, sizeof dos);
     if (dos.e_magic != IMAGE_DOS_SIGNATURE || dos.e_lfanew <= 0) { err = "not a PE image (no MZ header)"; return false; }
     const size_t ntOff = static_cast<size_t>(dos.e_lfanew);
-    if (ntOff + sizeof(IMAGE_NT_HEADERS64) > n) { err = "PE header too short"; return false; }
-    IMAGE_NT_HEADERS64 nt;
+    if (ntOff + sizeof(IMAGE_NT_HEADERS32) > n) { err = "PE header too short"; return false; }
+    // 64-bit modules, and the 32-bit ones of a 32-bit game; the headers differ only after the file header.
+    IMAGE_NT_HEADERS32 nt;
     std::memcpy(&nt, hdr + ntOff, sizeof nt);
     if (nt.Signature != IMAGE_NT_SIGNATURE) { err = "not a PE image (no PE signature)"; return false; }
-    if (nt.FileHeader.Machine != IMAGE_FILE_MACHINE_AMD64 || nt.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC) {
-        err = "not an x64 image";
+    uint64_t sectionAlignment = 0;
+    if (nt.FileHeader.Machine == IMAGE_FILE_MACHINE_AMD64 && nt.OptionalHeader.Magic == IMAGE_NT_OPTIONAL_HDR64_MAGIC) {
+        if (ntOff + sizeof(IMAGE_NT_HEADERS64) > n) { err = "PE header too short"; return false; }
+        IMAGE_NT_HEADERS64 nt64;
+        std::memcpy(&nt64, hdr + ntOff, sizeof nt64);
+        sizeOfImage = nt64.OptionalHeader.SizeOfImage;
+        sizeOfHeaders = nt64.OptionalHeader.SizeOfHeaders;
+        preferredBase = nt64.OptionalHeader.ImageBase;
+        sectionAlignment = nt64.OptionalHeader.SectionAlignment;
+        is32 = false;
+    } else if (nt.FileHeader.Machine == IMAGE_FILE_MACHINE_I386 && nt.OptionalHeader.Magic == IMAGE_NT_OPTIONAL_HDR32_MAGIC) {
+        sizeOfImage = nt.OptionalHeader.SizeOfImage;
+        sizeOfHeaders = nt.OptionalHeader.SizeOfHeaders;
+        preferredBase = nt.OptionalHeader.ImageBase;
+        sectionAlignment = nt.OptionalHeader.SectionAlignment;
+        is32 = true;
+    } else {
+        err = "not an x64 or x86 image";
         return false;
     }
     timestamp = nt.FileHeader.TimeDateStamp;
-    sizeOfImage = nt.OptionalHeader.SizeOfImage;
-    sizeOfHeaders = nt.OptionalHeader.SizeOfHeaders;
-    preferredBase = nt.OptionalHeader.ImageBase;
-    const size_t secOff = ntOff + offsetof(IMAGE_NT_HEADERS64, OptionalHeader) + nt.FileHeader.SizeOfOptionalHeader;
+    const size_t secOff = ntOff + offsetof(IMAGE_NT_HEADERS32, OptionalHeader) + nt.FileHeader.SizeOfOptionalHeader;
     const size_t count = nt.FileHeader.NumberOfSections;
     if (secOff + count * sizeof(IMAGE_SECTION_HEADER) > n) { err = "PE section table too long"; return false; }
     sections.clear();
@@ -419,7 +433,7 @@ bool ModuleImage::parseHeaders(const uint8_t* hdr, size_t n, std::string& err)
     // Code sections that follow the scan range without a gap belong to it. A Unity IL2CPP game's
     // GameAssembly.dll keeps the game's own code in such a section ("il2cpp", right behind ".text").
     // PEImage.text() of Paradox RE does the same.
-    const uint64_t align = nt.OptionalHeader.SectionAlignment ? nt.OptionalHeader.SectionAlignment : 1;
+    const uint64_t align = sectionAlignment ? sectionAlignment : 1;
     for (bool grew = textEnd != 0; grew;) {
         grew = false;
         const uint64_t next = (static_cast<uint64_t>(textEnd) + align - 1) / align * align;
@@ -446,9 +460,9 @@ bool ModuleImage::fromFile(const std::filesystem::path& path, ModuleImage& out, 
     // section raw data
     IMAGE_DOS_HEADER dos;
     std::memcpy(&dos, file.data(), sizeof dos);
-    IMAGE_NT_HEADERS64 nt;
+    IMAGE_NT_HEADERS32 nt;   // only its file header, which is the same in both kinds
     std::memcpy(&nt, file.data() + dos.e_lfanew, sizeof nt);
-    const size_t secOff = static_cast<size_t>(dos.e_lfanew) + offsetof(IMAGE_NT_HEADERS64, OptionalHeader) +
+    const size_t secOff = static_cast<size_t>(dos.e_lfanew) + offsetof(IMAGE_NT_HEADERS32, OptionalHeader) +
                           nt.FileHeader.SizeOfOptionalHeader;
     for (size_t i = 0; i < nt.FileHeader.NumberOfSections; ++i) {
         IMAGE_SECTION_HEADER sh;
