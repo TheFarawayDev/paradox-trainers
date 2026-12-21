@@ -5,7 +5,7 @@ namespace ParadoxWorldBox
 {
     internal static partial class Cheats
     {
-        // The game's ids; the cheat file has an entry "res_<id>" for each.
+        // The game's ids; the list in the cheat file has an option for each.
         internal static readonly string[] resources =
         {
             "gold", "wood", "stone", "common_metals", "silver", "mythril", "adamantine", "gems", "bones", "leather",
@@ -31,11 +31,17 @@ namespace ParadoxWorldBox
                 Tell(n == 1 ? "Filled the storage of 1 city." : "Filled the storage of " + n + " cities.");
             });
             Switch(MONEY, "infinite_city_resources", DebugOption.CityInfiniteResources);
-            foreach (string id in resources)
-            {
-                string r = id;
+            // The ones used most have a row of their own; the list reaches all of them.
+            foreach (string r in new[] { "gold", "wood", "stone", "common_metals", "silver", "mythril", "adamantine", "gems", "bread" })
                 Number(MONEY, "res_" + r, Kind.Int, () => city.getResourcesAmount(r), v => SetAmount(city, r, Math.Max(0, (int)v)), HasStorage);
-            }
+            Choice(MONEY, "res_choice");
+            Number(MONEY, "res_amount", Kind.Int, () => city.getResourcesAmount(Chosen()), v => SetAmount(city, Chosen(), Math.Max(0, (int)v)), () => HasStorage() && Chosen() != null);
+        }
+
+        private static string Chosen()
+        {
+            uint picked = Host.Find("res_choice").Picked;
+            return picked == 0 ? null : Array.Find(resources, r => Host.Key32(r) == picked);
         }
 
         private static void SetAmount(City c, string id, int want)

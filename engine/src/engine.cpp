@@ -789,7 +789,21 @@ struct Engine::Impl {
     }
 
     // ------------------------------------------------------------------ toggles
+    // The switch and its parts ("part_of"). A part that cannot run right now leaves the others alone.
     CommandResult toggleLocked(int idx, bool on)
+    {
+        const CommandResult res = toggleOne(idx, on);
+        if (!res.ok) return res;
+        const std::string& id = file->cheats[static_cast<size_t>(idx)].id;
+        for (size_t i = 0; i < file->cheats.size(); ++i) {
+            if (file->cheats[i].partOf != id || rt[i].on == on) continue;
+            if (on && !rt[i].available) addLog(file->cheats[i].id + ": left out, " + rt[i].reason);
+            else if (const CommandResult part = toggleOne(static_cast<int>(i), on); !part.ok) addLog(file->cheats[i].id + ": " + part.message);
+        }
+        return res;
+    }
+
+    CommandResult toggleOne(int idx, bool on)
     {
         const Cheat& c = file->cheats[static_cast<size_t>(idx)];
         CheatRt& r = rt[static_cast<size_t>(idx)];

@@ -67,7 +67,6 @@ namespace ParadoxTerraria
             Number(PLAYER, "max_health", Kind.Int, () => me.statLifeMax, v => me.statLifeMax = Math.Max(100, Math.Min(500, (int)v)), Alive);
             Number(PLAYER, "mana", Kind.Int, () => me.statMana, v => me.statMana = Math.Max(0, Math.Min(me.statManaMax2, (int)v)), Alive);
             Number(PLAYER, "max_mana", Kind.Int, () => me.statManaMax, v => me.statManaMax = Math.Max(20, Math.Min(200, (int)v)), Alive);
-            Number(PLAYER, "angler_quests", Kind.Int, () => me.anglerQuestsFinished, v => me.anglerQuestsFinished = Math.Max(0, (int)v));
 
             Button(PLAYER, "heal", () =>
             {
@@ -80,11 +79,6 @@ namespace ParadoxTerraria
             {
                 me.RemoveAllGrapplingHooks();
                 me.Spawn(PlayerSpawnContext.RecallFromItem);
-            }, Alive);
-            Button(PLAYER, "teleport_world_spawn", () =>
-            {
-                me.RemoveAllGrapplingHooks();
-                me.Shellphone_Spawn();
             }, Alive);
             Button(PLAYER, "permanent_upgrades", () =>
             {
@@ -99,14 +93,6 @@ namespace ParadoxTerraria
             });
 
             // Classic, Mediumcore and Hardcore; a Journey character stays one.
-            Choice(PLAYER, "difficulty_choice", NotJourney);
-            Button(PLAYER, "set_difficulty", () =>
-            {
-                int d = PickedOf("difficulty_choice", "classic", "mediumcore", "hardcore");
-                if (d < 0) return;
-                me.difficulty = (byte)d;
-                Tell("The character's difficulty is changed. It is saved with the character.");
-            }, NotJourney);
         }
 
         private static bool NotJourney() => me != null && me.difficulty != 3;

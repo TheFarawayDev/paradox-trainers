@@ -68,11 +68,9 @@ namespace ParadoxWorldBox
                 }
             }, HasUnit);
 
-            Switch(ITEMS, "unlock_traits", DebugOption.UnlockAllTraits);
-            Switch(ITEMS, "unlock_equipment", DebugOption.UnlockAllEquipment);
-            Switch(ITEMS, "unlock_genes", DebugOption.UnlockAllGenes);
-            Switch(ITEMS, "unlock_creatures", DebugOption.UnlockAllActors);
-            Switch(ITEMS, "unlock_plots", DebugOption.UnlockAllPlots);
+            Entry open = Flag(ITEMS, "unlock_everything");
+            foreach (DebugOption o in new[] { DebugOption.UnlockAllTraits, DebugOption.UnlockAllEquipment, DebugOption.UnlockAllGenes, DebugOption.UnlockAllActors, DebugOption.UnlockAllPlots })
+                Hold(open, o);
 
             // What an achievement unlocks is open while this is on. The achievements themselves are not
             // touched: the game copies its own list to Steam each time it starts.

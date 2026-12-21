@@ -54,25 +54,10 @@
       "address": "[[[[g_player]+0x98]]+0x30]+0x30",
       "x_note": "FirstPersonController (+0x30 of PlayerManager), m_RunSpeed"
     },
-    "crouch_speed": {
-      "type": "f32",
-      "address": "[[[[g_player]+0x98]]+0x30]+0x34",
-      "x_note": "FirstPersonController (+0x30 of PlayerManager), crouch speed"
-    },
     "jump_speed": {
       "type": "f32",
       "address": "[[[[g_player]+0x98]]+0x30]+0x40",
       "x_note": "FirstPersonController (+0x30 of PlayerManager), m_JumpSpeed"
-    },
-    "gravity": {
-      "type": "f32",
-      "address": "[[[[g_player]+0x98]]+0x30]+0x4C",
-      "x_note": "FirstPersonController (+0x30 of PlayerManager), m_GravityMultiplier"
-    },
-    "climb_speed": {
-      "type": "f32",
-      "address": "[[[[g_player]+0x98]]+0x30]+0x54",
-      "x_note": "FirstPersonController (+0x30 of PlayerManager), ladder climb speed"
     },
     "day_length": {
       "type": "f32",
@@ -94,30 +79,10 @@
       "address": "[[[g_time]+0x98]]+0x2C",
       "x_note": "TimeController.day"
     },
-    "wall_price": {
-      "type": "f32",
-      "address": "[[[g_main]+0x98]]+0x178",
-      "x_note": "MainGameManager.wallPrice, 1000 for the first wall"
-    },
-    "autosave_minutes": {
-      "type": "f32",
-      "address": "[[[g_main]+0x98]]+0x248",
-      "x_note": "MainGameManager.autoSaveIntervalMinutes"
-    },
-    "trolley_torque": {
-      "type": "f32",
-      "address": "[[[[g_main]+0x98]]+0x230]+0x28",
-      "x_note": "CarController.torqueMultiplier"
-    },
     "trolley_forward": {
       "type": "f32",
       "address": "[[[[g_main]+0x98]]+0x230]+0x38",
       "x_note": "CarController.frontMaxSpeed"
-    },
-    "trolley_reverse": {
-      "type": "f32",
-      "address": "[[[[g_main]+0x98]]+0x230]+0x3C",
-      "x_note": "CarController.rearMaxSpeed"
     },
     "income_rate": {
       "type": "f32",
@@ -186,18 +151,7 @@
       "description": "Failed deadlines and other setbacks take no reputation away. You still gain it as usual.",
       "warning": "Single player only. In a co-op session your game stops matching the host's."
     },
-    {
-      "id": "fast_reputation",
-      "name": "10 Times The Reputation",
-      "category": "player",
-      "control": "toggle",
-      "action": "patch",
-      "site": "fast_reputation",
-      "original": "0F 28 CE 0F 57 C0",
-      "cave": "0F 57 C0 0F 2F F0 76 0D B8 00 00 20 41 66 0F 6E C0 F3 0F 59 F0 0F 28 CE 0F 57 C0 E9 site+6",
-      "description": "Every gain in reputation counts 10 times.",
-      "warning": "Single player only. In a co-op session your game stops matching the host's."
-    },
+    {"id": "fast_reputation", "name": "10x Reputation", "category": "player", "control": "toggle", "action": "patch", "site": "fast_reputation", "original": "0F 28 CE 0F 57 C0", "cave": "0F 57 C0 0F 2F F0 76 0D B8 00 00 20 41 66 0F 6E C0 F3 0F 59 F0 0F 28 CE 0F 57 C0 E9 site+6", "description": "Every gain in reputation counts 10 times.", "warning": "Single player only. In a co-op session your game stops matching the host's."},
     {
       "id": "xp",
       "name": "Experience",
@@ -223,31 +177,8 @@
       "description": "Adds 5,000 experience to spend on unlocks.",
       "warning": "Single player only. In a co-op session your game stops matching the host's."
     },
-    {
-      "id": "free_unlocks",
-      "name": "Unlocks Cost No Experience",
-      "category": "player",
-      "control": "toggle",
-      "action": "patch",
-      "site": "free_unlocks",
-      "original": "48 89 5C 24 08",
-      "cave": "0F 57 C0 F3 0F 5F C8 48 89 5C 24 08 E9 site+5",
-      "hotkey": "F4",
-      "description": "Shop goods, command center upgrades and the designer room open without using up experience, even with none left.",
-      "warning": "Single player only. In a co-op session your game stops matching the host's."
-    },
-    {
-      "id": "fast_xp",
-      "name": "10 Times The Experience",
-      "category": "player",
-      "control": "toggle",
-      "action": "patch",
-      "site": "fast_xp",
-      "original": "F3 0F 10 57 28 0F 28 C6",
-      "cave": "0F 57 C0 0F 2F F0 76 0D B8 00 00 20 41 66 0F 6E C0 F3 0F 59 F0 F3 0F 10 57 28 0F 28 C6 E9 site+8",
-      "description": "Every gain in experience counts 10 times.",
-      "warning": "Single player only. In a co-op session your game stops matching the host's."
-    },
+    {"id": "free_unlocks", "name": "Free Unlocks", "category": "player", "control": "toggle", "action": "patch", "site": "free_unlocks", "original": "48 89 5C 24 08", "cave": "0F 57 C0 F3 0F 5F C8 48 89 5C 24 08 E9 site+5", "hotkey": "F4", "description": "Shop goods, command center upgrades and the designer room open without using up experience, even with none left.", "warning": "Single player only. In a co-op session your game stops matching the host's."},
+    {"id": "fast_xp", "name": "10x Experience", "category": "player", "control": "toggle", "action": "patch", "site": "fast_xp", "original": "F3 0F 10 57 28 0F 28 C6", "cave": "0F 57 C0 0F 2F F0 76 0D B8 00 00 20 41 66 0F 6E C0 F3 0F 59 F0 F3 0F 10 57 28 0F 28 C6 E9 site+8", "description": "Every gain in experience counts 10 times.", "warning": "Single player only. In a co-op session your game stops matching the host's."},
     {
       "id": "walk_speed",
       "name": "Walking Speed",
@@ -274,58 +205,7 @@
       "description": "How fast you run. Very high speeds can push you through walls.",
       "warning": "Single player only. In a co-op session your game stops matching the host's."
     },
-    {
-      "id": "crouch_speed",
-      "name": "Crouching Speed",
-      "category": "player",
-      "control": "number",
-      "action": "set",
-      "value": "crouch_speed",
-      "min": 0.5,
-      "max": 50,
-      "step": 1,
-      "description": "How fast you move while crouching.",
-      "warning": "Single player only. In a co-op session your game stops matching the host's."
-    },
-    {
-      "id": "jump_speed",
-      "name": "Jump Strength",
-      "category": "player",
-      "control": "number",
-      "action": "set",
-      "value": "jump_speed",
-      "min": 0,
-      "max": 50,
-      "step": 1,
-      "description": "How hard you jump. Higher numbers take you higher.",
-      "warning": "Single player only. In a co-op session your game stops matching the host's."
-    },
-    {
-      "id": "gravity",
-      "name": "Gravity",
-      "category": "player",
-      "control": "number",
-      "action": "set",
-      "value": "gravity",
-      "min": 0.1,
-      "max": 10,
-      "step": 0.5,
-      "description": "How strongly you are pulled down. Lower numbers make jumps longer and falls slower.",
-      "warning": "Single player only. In a co-op session your game stops matching the host's."
-    },
-    {
-      "id": "climb_speed",
-      "name": "Ladder Speed",
-      "category": "player",
-      "control": "number",
-      "action": "set",
-      "value": "climb_speed",
-      "min": 0.5,
-      "max": 50,
-      "step": 1,
-      "description": "How fast you climb ladders.",
-      "warning": "Single player only. In a co-op session your game stops matching the host's."
-    },
+    {"id": "jump_speed", "name": "Jump Strength", "category": "player", "control": "number", "action": "set", "value": "jump_speed", "min": 0, "max": 50, "step": 1, "description": "How hard you jump. Higher numbers take you higher.", "warning": "Single player only. In a co-op session your game stops matching the host's."},
     {
       "id": "money",
       "name": "Money",
@@ -349,18 +229,6 @@
       "amount": 10000,
       "hotkey": "F5",
       "description": "Adds $10,000 to your money.",
-      "warning": "Single player only. In a co-op session your game stops matching the host's."
-    },
-    {
-      "id": "add_money_big",
-      "name": "Add $1,000,000",
-      "category": "money",
-      "control": "button",
-      "action": "add",
-      "value": "money",
-      "amount": 1000000,
-      "hotkey": "F6",
-      "description": "Adds $1,000,000 to your money.",
       "warning": "Single player only. In a co-op session your game stops matching the host's."
     },
     {
@@ -412,44 +280,7 @@
       "description": "How much customers pay for their traffic. 6 is normal, 60 pays 10 times as much. A high rate also raises the score the game sends to the online leaderboard, so turn on Keep Scores Off The Leaderboard first. Goes back to 6 when you load a game.",
       "warning": "Single player only. In a co-op session your game stops matching the host's."
     },
-    {
-      "id": "full_income",
-      "name": "Service Requests Do Not Cut Income",
-      "category": "money",
-      "control": "toggle",
-      "action": "patch",
-      "site": "full_income",
-      "bytes": "B8 00 00 80 3F 66 0F 6E C0 C3",
-      "original": "48 89 6C 24 18 56 48 83 EC 20",
-      "description": "Customers pay the full rate even while they have open service requests. Normally each one takes a quarter off.",
-      "warning": "Single player only. In a co-op session your game stops matching the host's."
-    },
-    {
-      "id": "wall_price",
-      "name": "Price Of The Next Wall",
-      "category": "money",
-      "control": "number",
-      "action": "set",
-      "value": "wall_price",
-      "min": 0,
-      "max": 100000000,
-      "step": 100,
-      "description": "What the next wall you knock down costs.",
-      "warning": "Single player only. In a co-op session your game stops matching the host's."
-    },
-    {
-      "id": "no_wear",
-      "name": "Equipment Does Not Wear Out",
-      "category": "items",
-      "control": "toggle",
-      "action": "patch",
-      "site": "no_wear",
-      "bytes": "66 90",
-      "original": "FF 10",
-      "hotkey": "F9",
-      "description": "Servers and switches do not break down or reach the end of their life while this is on. Equipment that is already broken stays broken until you repair it.",
-      "warning": "Single player only. In a co-op session your game stops matching the host's."
-    },
+    {"id": "no_wear", "name": "Equipment Never Wears Out", "category": "items", "control": "toggle", "action": "patch", "site": "no_wear", "bytes": "66 90", "original": "FF 10", "hotkey": "F9", "description": "Servers and switches do not break down or reach the end of their life while this is on. Equipment that is already broken stays broken until you repair it.", "warning": "Single player only. In a co-op session your game stops matching the host's."},
     {
       "id": "unlimited_cable",
       "name": "Unlimited Cable",
@@ -476,82 +307,10 @@
       "description": "The top speed of the trolley going forward.",
       "warning": "Single player only. In a co-op session your game stops matching the host's."
     },
-    {
-      "id": "trolley_reverse",
-      "name": "Trolley Reverse Speed",
-      "category": "items",
-      "control": "number",
-      "action": "set",
-      "value": "trolley_reverse",
-      "min": 1,
-      "max": 200,
-      "step": 5,
-      "description": "The top speed of the trolley going backward.",
-      "warning": "Single player only. In a co-op session your game stops matching the host's."
-    },
-    {
-      "id": "trolley_torque",
-      "name": "Trolley Power",
-      "category": "items",
-      "control": "number",
-      "action": "set",
-      "value": "trolley_torque",
-      "min": 0.1,
-      "max": 1000,
-      "step": 1,
-      "description": "How hard the trolley pulls away. Raise it along with the top speed.",
-      "warning": "Single player only. In a co-op session your game stops matching the host's."
-    },
-    {
-      "id": "requirements_met",
-      "name": "Customer Requirements Always Met",
-      "category": "world",
-      "control": "toggle",
-      "action": "patch",
-      "site": "requirements_met",
-      "bytes": "66 0F 1F 44 00 00",
-      "original": "0F 87 6F 01 00 00",
-      "hotkey": "F11",
-      "description": "Each customer app counts as having the capacity it asked for, so its objective completes and you get the reward. Income still follows the capacity you really give it.",
-      "warning": "Single player only. In a co-op session your game stops matching the host's."
-    },
-    {
-      "id": "no_deadlines",
-      "name": "Customer Deadlines Do Not Run Out",
-      "category": "world",
-      "control": "toggle",
-      "action": "patch",
-      "site": "no_deadlines",
-      "bytes": "66 90",
-      "original": "FF C9",
-      "description": "The time customers give you to add capacity stands still.",
-      "warning": "Single player only. In a co-op session your game stops matching the host's."
-    },
-    {
-      "id": "no_attacks",
-      "name": "No Attacks On Your Network",
-      "category": "world",
-      "control": "toggle",
-      "action": "patch",
-      "site": "no_attacks",
-      "bytes": "EB 61",
-      "original": "75 61",
-      "hotkey": "Ctrl+F1",
-      "description": "No new malicious attacks start. One that is already running goes on to its end.",
-      "warning": "Single player only. In a co-op session your game stops matching the host's."
-    },
-    {
-      "id": "command_center",
-      "name": "Command Center Needs No Reputation",
-      "category": "world",
-      "control": "toggle",
-      "action": "patch",
-      "site": "command_center",
-      "bytes": "66 0F 1F 44 00 00",
-      "original": "0F 87 CE 01 00 00",
-      "description": "You can upgrade the command center at any reputation. It still costs experience unless unlocks are free.",
-      "warning": "Single player only. In a co-op session your game stops matching the host's."
-    },
+    {"id": "requirements_met", "name": "Requirements Always Met", "category": "world", "control": "toggle", "action": "patch", "site": "requirements_met", "bytes": "66 0F 1F 44 00 00", "original": "0F 87 6F 01 00 00", "hotkey": "F11", "description": "Each customer app counts as having the capacity it asked for, so its objective completes and you get the reward. Income still follows the capacity you really give it.", "warning": "Single player only. In a co-op session your game stops matching the host's."},
+    {"id": "no_deadlines", "name": "No Customer Deadlines", "category": "world", "control": "toggle", "action": "patch", "site": "no_deadlines", "bytes": "66 90", "original": "FF C9", "description": "The time customers give you to add capacity stands still.", "warning": "Single player only. In a co-op session your game stops matching the host's."},
+    {"id": "no_attacks", "name": "No Network Attacks", "category": "world", "control": "toggle", "action": "patch", "site": "no_attacks", "bytes": "EB 61", "original": "75 61", "hotkey": "Ctrl+F1", "description": "No new malicious attacks start. One that is already running goes on to its end.", "warning": "Single player only. In a co-op session your game stops matching the host's."},
+    {"id": "command_center", "name": "Command Center Unlocked", "category": "world", "control": "toggle", "action": "patch", "site": "command_center", "bytes": "66 0F 1F 44 00 00", "original": "0F 87 CE 01 00 00", "description": "You can upgrade the command center at any reputation. It still costs experience unless unlocks are free.", "warning": "Single player only. In a co-op session your game stops matching the host's."},
     {
       "id": "clock_speed",
       "name": "Clock Speed",
@@ -642,31 +401,6 @@
       "description": "How many seconds of real time a full day takes.",
       "warning": "Single player only. In a co-op session your game stops matching the host's."
     },
-    {
-      "id": "no_leaderboard",
-      "name": "Keep Scores Off The Leaderboard",
-      "category": "game",
-      "control": "toggle",
-      "action": "patch",
-      "site": "no_leaderboard",
-      "bytes": "C3 0F 1F 00",
-      "original": "48 83 EC 48",
-      "hotkey": "Ctrl+F2",
-      "description": "The game sends your income per second to an online leaderboard. While this is on it sends nothing, so cheated scores do not end up next to fair ones. Turn it on before you raise your income.",
-      "warning": "Single player only. In a co-op session your game stops matching the host's."
-    },
-    {
-      "id": "autosave_minutes",
-      "name": "Minutes Between Autosaves",
-      "category": "game",
-      "control": "number",
-      "action": "set",
-      "value": "autosave_minutes",
-      "min": 1,
-      "max": 600,
-      "step": 5,
-      "description": "How often the game saves by itself.",
-      "warning": "Single player only. In a co-op session your game stops matching the host's."
-    }
+    {"id": "no_leaderboard", "name": "Scores Stay Private", "category": "game", "control": "toggle", "action": "patch", "site": "no_leaderboard", "bytes": "C3 0F 1F 00", "original": "48 83 EC 48", "hotkey": "Ctrl+F2", "description": "The game sends your income per second to an online leaderboard. While this is on it sends nothing, so cheated scores do not end up next to fair ones. Turn it on before you raise your income.", "warning": "Single player only. In a co-op session your game stops matching the host's."}
   ]
 }

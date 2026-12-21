@@ -43,7 +43,6 @@ namespace ParadoxWorldBox
             Number(PLAYER, "stamina", Kind.Int, () => unit.getStamina(), v => unit.setStamina((int)v, false), HasUnit);
             Number(PLAYER, "nutrition", Kind.Int, () => unit.getNutrition(), v => unit.setNutrition((int)v), HasUnit);
             Number(PLAYER, "money", Kind.Int, () => Hidden.Data(unit).money, v => Hidden.Data(unit).money = Math.Max(0, (int)v), HasUnit);
-            Number(PLAYER, "loot", Kind.Int, () => Hidden.Data(unit).loot, v => Hidden.Data(unit).loot = Math.Max(0, (int)v), HasUnit);
             Number(PLAYER, "renown", Kind.Int, () => Hidden.Data(unit).renown, v => Hidden.Data(unit).renown = Math.Max(0, (int)v), HasUnit);
 
             Button(PLAYER, "heal_selected", () =>
@@ -56,17 +55,6 @@ namespace ParadoxWorldBox
                     a.setNutrition(a.getMaxNutrition());
                 }
             }, HasUnit);
-            Button(PLAYER, "level_up", () =>
-            {
-                foreach (Actor a in Selected())
-                {
-                    ActorData d = Hidden.Data(a);
-                    d.level += (int)Math.Max(1, Host.Find("levels").Value);
-                    d.experience = 0;
-                    a.setStatsDirty();
-                }
-            }, HasUnit);
-            Setting(PLAYER, "levels", 10, Kind.Int);
             Button(PLAYER, "make_king", MakeKing, HasUnit);
             Button(PLAYER, "make_leader", MakeLeader, HasUnit);
             Button(PLAYER, "kill_selected", SelectedUnit.killSelected, HasUnit);

@@ -75,9 +75,9 @@ namespace ParadoxVolcanoids
                 makersSeen = -10;
                 paid.Clear();
             });
-            Entry instant = Flag(ITEMS, "instant_crafting"), speed = Setting(ITEMS, "crafting_speed", 1);
+            Entry instant = Flag(ITEMS, "instant_crafting");
             new Held<float>(Rules, o => ((DevSettings)o).ProductionMultiplier, (o, v) => ((DevSettings)o).ProductionMultiplier = v,
-                () => instant.On || speed.Value != 1, v => instant.On ? 10000f : v * (float)speed.Value);
+                () => instant.On, v => 10000f);
             Button(ITEMS, "unlock_recipes", () =>
             {
                 RecipeUnlockGroup[] groups = RuntimeAssetDatabase.Get<RecipeUnlockGroup>().ToArray();

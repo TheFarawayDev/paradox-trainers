@@ -204,9 +204,18 @@ there is none.
 
 Every cheat has `id`, `name`, `category`, `control` and `action`. Optional keys: `description`
 (one sentence), `hotkey`, `requires` (ids of other cheats that must be on), `warning` (shown before
-the first use, for example "can break saves"). `id` uses the same characters as a category id.
+the first use, for example "can break saves"), `part_of` (see below). `id` uses the same characters as a category id.
 `name`, `description` and `warning` must not be empty when present. `category` is the id of one of
 the file's categories.
+
+`part_of` names a toggle that this toggle follows: it has no row of its own and goes on and off with
+the other one. Use it when one switch needs several patches, for example one "Rapid Fire" for five
+weapons. Each part keeps its own checks, so a part that a game update broke is left out (and logged)
+and the rest still works. A part has no `hotkey` and no `requires`, and is not a part of another part.
+
+Every cheat but a button can be set up before the game runs. The engine applies it once, as soon as it
+becomes available: a toggle comes on, a number or an option is written. A cheat that is unavailable
+for good (a missing signature, a build that is blocked) cannot be set up.
 
 A cheat's `name` starts every word with a capital letter (`Freeze Treasury`, `Add 10,000 To The
 Wallet`); descriptions and warnings are normal sentences.

@@ -382,6 +382,10 @@
             "hotkey": {
               "$ref": "#/$defs/hotkey"
             },
+            "part_of": {
+              "$ref": "#/$defs/id",
+              "description": "The toggle this one follows; it has no row of its own."
+            },
             "requires": {
               "type": "array",
               "items": {
@@ -436,6 +440,10 @@
             },
             "hotkey": {
               "$ref": "#/$defs/hotkey"
+            },
+            "part_of": {
+              "$ref": "#/$defs/id",
+              "description": "The toggle this one follows; it has no row of its own."
             },
             "requires": {
               "type": "array",
@@ -497,6 +505,10 @@
             "hotkey": {
               "$ref": "#/$defs/hotkey"
             },
+            "part_of": {
+              "$ref": "#/$defs/id",
+              "description": "The toggle this one follows; it has no row of its own."
+            },
             "requires": {
               "type": "array",
               "items": {
@@ -553,6 +565,10 @@
             },
             "hotkey": {
               "$ref": "#/$defs/hotkey"
+            },
+            "part_of": {
+              "$ref": "#/$defs/id",
+              "description": "The toggle this one follows; it has no row of its own."
             },
             "requires": {
               "type": "array",
@@ -621,6 +637,10 @@
             "hotkey": {
               "$ref": "#/$defs/hotkey"
             },
+            "part_of": {
+              "$ref": "#/$defs/id",
+              "description": "The toggle this one follows; it has no row of its own."
+            },
             "requires": {
               "type": "array",
               "items": {
@@ -684,6 +704,10 @@
             },
             "hotkey": {
               "$ref": "#/$defs/hotkey"
+            },
+            "part_of": {
+              "$ref": "#/$defs/id",
+              "description": "The toggle this one follows; it has no row of its own."
             },
             "requires": {
               "type": "array",
@@ -749,6 +773,10 @@
             "hotkey": {
               "$ref": "#/$defs/hotkey"
             },
+            "part_of": {
+              "$ref": "#/$defs/id",
+              "description": "The toggle this one follows; it has no row of its own."
+            },
             "requires": {
               "type": "array",
               "items": {
@@ -813,6 +841,10 @@
             "hotkey": {
               "$ref": "#/$defs/hotkey"
             },
+            "part_of": {
+              "$ref": "#/$defs/id",
+              "description": "The toggle this one follows; it has no row of its own."
+            },
             "requires": {
               "type": "array",
               "items": {
@@ -869,6 +901,10 @@
             "hotkey": {
               "$ref": "#/$defs/hotkey"
             },
+            "part_of": {
+              "$ref": "#/$defs/id",
+              "description": "The toggle this one follows; it has no row of its own."
+            },
             "requires": {
               "type": "array",
               "items": {
@@ -924,6 +960,10 @@
             },
             "hotkey": {
               "$ref": "#/$defs/hotkey"
+            },
+            "part_of": {
+              "$ref": "#/$defs/id",
+              "description": "The toggle this one follows; it has no row of its own."
             },
             "requires": {
               "type": "array",
@@ -1000,6 +1040,10 @@
             },
             "hotkey": {
               "$ref": "#/$defs/hotkey"
+            },
+            "part_of": {
+              "$ref": "#/$defs/id",
+              "description": "The toggle this one follows; it has no row of its own."
             },
             "requires": {
               "type": "array",

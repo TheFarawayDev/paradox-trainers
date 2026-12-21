@@ -24,20 +24,9 @@ namespace ParadoxRimWorld
             Rule("rule_threat", () => Rules.threatScale, v => Rules.threatScale = v);
             Rule("rule_crops", () => Rules.cropYieldFactor, v => Rules.cropYieldFactor = v);
             Rule("rule_mining", () => Rules.mineYieldFactor, v => Rules.mineYieldFactor = v);
-            Rule("rule_butcher", () => Rules.butcherYieldFactor, v => Rules.butcherYieldFactor = v);
-            Rule("rule_research", () => Rules.researchSpeedFactor, v => Rules.researchSpeedFactor = v);
             Rule("rule_quests", () => Rules.questRewardValueFactor, v => Rules.questRewardValueFactor = v);
             Rule("rule_raid_loot", () => Rules.raidLootPointsFactor, v => Rules.raidLootPointsFactor = v);
-            Rule("rule_trade_loss", () => Rules.tradePriceFactorLoss, v => Rules.tradePriceFactorLoss = v);
             Rule("rule_mood", () => Rules.colonistMoodOffset, v => Rules.colonistMoodOffset = v, 1);
-            Rule("rule_infection", () => Rules.playerPawnInfectionChanceFactor, v => Rules.playerPawnInfectionChanceFactor = v);
-            Rule("rule_disease_gap", () => Rules.diseaseIntervalFactor, v => Rules.diseaseIntervalFactor = v);
-            Rule("rule_food_poison", () => Rules.foodPoisonChanceFactor, v => Rules.foodPoisonChanceFactor = v);
-            Rule("rule_manhunter", () => Rules.manhunterChanceOnDamageFactor, v => Rules.manhunterChanceOnDamageFactor = v);
-            Rule("rule_infestation", () => Rules.deepDrillInfestationChanceFactor, v => Rules.deepDrillInfestationChanceFactor = v);
-            Rule("rule_friendly_fire", () => Rules.friendlyFireChanceFactor, v => Rules.friendlyFireChanceFactor = v);
-            Rule("rule_upkeep", () => Rules.maintenanceCostFactor, v => Rules.maintenanceCostFactor = v);
-            Rule("rule_enemy_death", () => Rules.enemyDeathOnDownedChanceFactor, v => Rules.enemyDeathOnDownedChanceFactor = v);
 
             Flag(WORLD, "no_events", null, on => DebugSettings.enableStoryteller = !on);
             Flag(WORLD, "no_big_threats", null, on =>
@@ -98,11 +87,8 @@ namespace ParadoxRimWorld
             Button(WORLD, "skip_season", () => SkipTime(GenDate.TicksPerQuadrum));
 
             Button(WORLD, "grow_crops", () => Grow(p => p.sown), OnMap);
-            Button(WORLD, "grow_all", () => Grow(p => true), OnMap);
             Flag(WORLD, "crops_always_grown", () => { if (OnMap() && Host.Every(4)) foreach (Plant p in Plants()) if (p.sown && p.Growth < 1f) SetGrowth(p); });
-            Flag(WORLD, "no_blight", () => { if (OnMap() && Host.Every(4)) foreach (Plant p in Plants()) p.Blight?.Destroy(); });
             Flag(WORLD, "no_fires", PutOutFires);
-            Button(WORLD, "put_out_fires", PutOutFires, OnMap);
             Button(WORLD, "clean_map", () =>
             {
                 int n = DestroyAll(Here.listerThings.ThingsInGroup(ThingRequestGroup.Filth));
@@ -113,21 +99,12 @@ namespace ParadoxRimWorld
                 if (!OnMap() || !Host.Every(4)) return;
                 DestroyAll(Here.listerFilthInHomeArea.FilthInHomeArea);
             });
-            Button(WORLD, "clear_snow", () =>
-            {
-                foreach (IntVec3 c in Here.AllCells)
-                {
-                    Here.snowGrid.SetDepth(c, 0f);
-                    if (Odyssey()) Here.sandGrid.SetDepth(c, 0f);
-                }
-            }, OnMap);
             Button(WORLD, "clear_pollution", () =>
             {
                 foreach (IntVec3 c in Here.AllCells)
                     if (Here.pollutionGrid.IsPolluted(c)) Here.pollutionGrid.SetPolluted(c, false, true);
                 Tell("This map is clean again.");
             }, () => Biotech() && OnMap());
-            Button(WORLD, "clear_gas", () => Here.gasGrid.Debug_ClearAll(), OnMap);
             Button(WORLD, "clear_corpses", () =>
             {
                 int n = DestroyAll(Here.listerThings.ThingsInGroup(ThingRequestGroup.Corpse).Where(t => t is Corpse c && c.InnerPawn.Faction != Faction.OfPlayer));
@@ -141,28 +118,25 @@ namespace ParadoxRimWorld
             }, OnMap);
             Button(WORLD, "reveal_map", () => Here.fogGrid.ClearAllFog(), OnMap);
 
-            Flag(WORLD, "instant_mining", () => { if (OnMap()) FinishMining(); });
-            Flag(WORLD, "instant_harvest", () => { if (OnMap()) FinishCutting(); });
-            Flag(WORLD, "instant_deconstruct", () => { if (OnMap()) FinishRemoving(); });
+            Flag(WORLD, "instant_orders", () =>
+            {
+                if (!OnMap()) return;
+                FinishMining();
+                FinishCutting();
+                FinishRemoving();
+            });
 
             Flag(WORLD, "full_fish", () =>
             {
                 if (!OnMap() || !Host.Every(8)) return;
                 foreach (WaterBody w in Here.waterBodyTracker.Bodies)
                     if (w.HasFish) w.Population = w.MaxPopulation;
-            }).When = Odyssey;
-            Flag(WORLD, "rare_catches", null, on => DebugSettings.alwaysRareCatches = on).When = Odyssey;
+            }, on => DebugSettings.alwaysRareCatches = on).When = Odyssey;
 
             Button(WORLD, "befriend_all", () =>
             {
                 foreach (Faction f in OtherFactions()) SetGoodwill(f, 100);
                 Tell("Every faction that can be your ally now is.");
-            });
-            Button(WORLD, "end_wars", () =>
-            {
-                foreach (Faction f in OtherFactions())
-                    if (f.HostileTo(Faction.OfPlayer)) SetGoodwill(f, 0);
-                Tell("Every faction that can make peace with you has.");
             });
             Number(WORLD, "sel_goodwill", Kind.Int, () => SelFaction().PlayerGoodwill, v => SetGoodwill(SelFaction(), (int)v),
                 () => SelFaction() != null && OtherFactions().Contains(SelFaction()));

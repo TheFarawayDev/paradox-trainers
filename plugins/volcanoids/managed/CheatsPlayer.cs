@@ -27,8 +27,6 @@ namespace ParadoxVolcanoids
             Tell("That armor is not in this version of the game.", false);
         }
 
-        private static void Leg(string id, System.Reflection.FieldInfo field) =>
-            Times(PLAYER, id, MyLegs, p => (float)field.GetValue(p), (p, v) => field.SetValue(p, v));
 
         private delegate ref float BodyValue(ref CharacterActuator.Constants c);
 
@@ -64,27 +62,14 @@ namespace ParadoxVolcanoids
 
             Number(PLAYER, "health", Kind.Int, () => MyHealth.CurrentHP, v => MyHealth.CurrentHP = (float)Math.Max(1, v), Alive);
             Number(PLAYER, "max_health", Kind.Int, () => MyHealth.MaxHP, v => MyHealth.MaxHP = (int)Math.Max(1, v), Alive);
-            Number(PLAYER, "armor", Kind.Int, () => MyArmor.HP, v =>
-            {
-                Armor a = MyArmor;
-                a.SetArmor(a.Definition, Mathf.Clamp01((float)v / a.Definition.MaxHP));
-            }, () => MyArmor != null && MyArmor.Definition != null);
-            Number(PLAYER, "max_stamina", Kind.Int, () => MyStamina().MaxStamina, v => MyStamina().MaxStamina = (float)Math.Max(1, v));
-            Times(PLAYER, "stamina_recovery", MyStamina, s => s.Recharge, (s, v) => s.Recharge = v);
 
             Button(PLAYER, "heal_now", () => MyHealth.Level = 1f, Alive);
-            Button(PLAYER, "revive_now", () => Me.GetComponent<PlayerRespawn>().Revive(1f, Me.GetComponent<NetworkIdentity>()),
-                () => Me.GetComponent<PlayerRespawn>() != null && Me.GetComponent<PlayerRespawn>().CanRevive);
-            Button(PLAYER, "wear_copper", () => Wear("CopperArmor"), Alive);
-            Button(PLAYER, "wear_iron", () => Wear("IronArmor"), Alive);
             Button(PLAYER, "wear_titanium", () => Wear("TitaniumArmor"), Alive);
 
-            Leg("run_speed", Hidden.RunSpeed);
-            Leg("sprint_speed", Hidden.SprintSpeed);
-            Leg("crouch_speed", Hidden.CrouchSpeed);
-            Leg("ladder_speed", Hidden.LadderSpeed);
+            Entry pace = Setting(PLAYER, "run_speed", 1);
+            foreach (System.Reflection.FieldInfo f in new[] { Hidden.RunSpeed, Hidden.SprintSpeed, Hidden.CrouchSpeed, Hidden.LadderSpeed })
+                new Held<float>(MyLegs, o => (float)f.GetValue(o), (o, v) => f.SetValue(o, v), () => pace.Value != 1, v => v * (float)pace.Value);
             Body("jump_height", (ref CharacterActuator.Constants c) => ref c.JumpSpeed);
-            Body("gravity", (ref CharacterActuator.Constants c) => ref c.GravityMultiplier);
 
             Button(PLAYER, "go_to_drillship", () => PlayerSafeGuard.ResetPlayer(Me), () => HasShip() && Alive());
             Button(PLAYER, "mark_position", () =>

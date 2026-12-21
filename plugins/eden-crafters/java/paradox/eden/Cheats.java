@@ -279,27 +279,23 @@ final class Cheats {
 
     // ------------------------------------------------------------------------------- power and water
 
-    // needs electricity, needs water, makes by day, makes by night
-    private static final String[] MADE = {"requiresElectricity", "requiresWater", "productionDay", "productionNight"};
+    private static final String[] NEEDS = {"requiresElectricity", "requiresWater"};
     private static final Map<Object, double[][]> machineNormal = new IdentityHashMap<>();
-    private static double powerTimes = 1, waterTimes = 1;
     private static boolean powerFree, waterFree, machinesChanged;
 
     private static void machines() {
-        if (!machinesChanged && !powerFree && !waterFree && powerTimes == 1 && waterTimes == 1) return;
+        if (!machinesChanged && !powerFree && !waterFree) return;
         machinesChanged = true;
         for (Object d : Game.made()) {
-            boolean power = Game.number(d, "producesElectricity") != 0, water = Game.number(d, "producesWater") != 0;
-            double more = power ? powerTimes : water ? waterTimes : 1;
-            double[] times = {powerFree ? 0 : 1, waterFree ? 0 : 1, more, more};
-            double[][] was = machineNormal.computeIfAbsent(d, k -> new double[4][]);
-            for (int i = 0; i < 4; i++) {
-                double now = Game.number(d, MADE[i]);
+            double[] times = {powerFree ? 0 : 1, waterFree ? 0 : 1};
+            double[][] was = machineNormal.computeIfAbsent(d, k -> new double[2][]);
+            for (int i = 0; i < 2; i++) {
+                double now = Game.number(d, NEEDS[i]);
                 // The game may have set it anew, for another planet.
                 if (was[i] == null || (float) now != (float) was[i][1]) was[i] = new double[] {now, now};
                 if ((float) (was[i][0] * times[i]) == (float) now) continue;
-                Game.number(d, MADE[i], was[i][0] * times[i]);
-                was[i][1] = Game.number(d, MADE[i]);
+                Game.number(d, NEEDS[i], was[i][0] * times[i]);
+                was[i][1] = Game.number(d, NEEDS[i]);
             }
         }
     }
@@ -339,15 +335,11 @@ final class Cheats {
                 if (dx * dx + dz * dz <= REACH * REACH) s.at(p[0] + dx, p[2] + dz);
     }
 
-    private static void statistic(String id, int which) {
-        number(WORLD, id, Host.Kind.INT, true, HOST, () -> ((int[]) Game.get(progress, "terrainStats"))[which], v -> ((int[]) Game.get(progress, "terrainStats"))[which] = (int) v);
-    }
-
     private static void progress(String id, String name, Host.Kind kind, double scale) {
         number(WORLD, id, kind, Game.infoClass != null && Game.named(Game.infoClass, name) != null, HOST, () -> Game.number(progress, name) * scale, v -> Game.number(progress, name, v / scale));
     }
 
-    private static final double DISASTER_PACE = 70, NO_DISASTER = 70800;
+    private static final double NO_DISASTER = 70800;
 
     private static void unlockForGood() {
         for (Object item : Game.items())
@@ -386,15 +378,13 @@ final class Cheats {
 
     private static void player() {
         boolean life = Game.life != null, jump = Game.moveTo != null;
-        flag(PLAYER, "no_damage", true, null, on -> Hooks.noDamage = on, null, "damage");
-        flag(PLAYER, "full_health", life, null, null, () -> {
-            if (Game.number(me, Game.life) < 100) Game.number(me, Game.life, 100);
-        });
+        flag(PLAYER, "no_damage", true, null, on -> {
+            Hooks.noDamage = on;
+            if (on && Game.life != null && me != null && Game.number(me, Game.life) < 100) Game.number(me, Game.life, 100);
+        }, null, "damage");
         number(PLAYER, "health", Host.Kind.FLOAT, life, null, () -> Game.number(me, Game.life), v -> Game.number(me, Game.life, v));
         flag(PLAYER, "full_oxygen", true, null, on -> Hooks.air = on, () -> Game.number(bag, "oxygen", ((Number) Game.call(bag, "getMaxOxygen")).doubleValue()), "air");
-        number(PLAYER, "oxygen", Host.Kind.FLOAT, true, null, () -> Game.number(bag, "oxygen"), v -> Game.number(bag, "oxygen", v));
         flag(PLAYER, "full_energy", true, null, on -> Hooks.suitPower = on, () -> Game.number(bag, "energy", ((Number) Game.call(bag, "getMaxEnergy")).doubleValue()), "power");
-        number(PLAYER, "energy", Host.Kind.FLOAT, true, null, () -> Game.number(bag, "energy"), v -> Game.number(bag, "energy", v));
         flag(PLAYER, "no_heat_cold", true, null, on -> Hooks.noHeat = on, null, "heat");
         flag(PLAYER, "no_radiation", true, null, on -> Hooks.noRadiation = on, null, "radiation");
         times(PLAYER, "run_speed", Game.walk != null, null, v -> {
@@ -416,10 +406,6 @@ final class Cheats {
         button(PLAYER, "to_look", jump && Game.lookedAt != null, null, () -> {
             float[] p = Game.xyz(Game.get(null, Game.lookedAt));
             go(p[0], p[1] + 2, p[2]);
-        });
-        button(PLAYER, "to_spawn", jump, null, () -> {
-            double x = ((Number) Game.call(events, "getSpawnX")).doubleValue(), y = ((Number) Game.call(events, "getSpawnY")).doubleValue(), z = ((Number) Game.call(events, "getSpawnZ")).doubleValue();
-            goToGround(x, y, z);
         });
         button(PLAYER, "to_home", jump, null, () -> {
             double x = Game.number(info, "homeX"), y = Game.number(info, "homeY"), z = Game.number(info, "homeZ");
@@ -468,25 +454,31 @@ final class Cheats {
             if (spot == null) tell("Remember a spot first.");
             else go(spot[0], spot[1] + 0.5, spot[2]);
         });
-        button(PLAYER, "to_before", jump, null, () -> {
-            if (left == null) tell("You have not teleported yet.");
-            else go(left[0], left[1] + 0.5, left[2]);
-        });
-        button(PLAYER, "up", jump, null, () -> {
-            float[] p = at();
-            go(p[0], p[1] + 50, p[2]);
-        });
     }
 
     private static float[] spot;
+
+    private static final java.util.Set<String> OWN_ROW = java.util.Set.of("ironingot", "copperingot", "goldingot", "osmiumingot", "cement", "glasspane", "circuitboard", "wood", "uraniumore", "diamondore");
+
+    // The material picked in the list; 0 while there is none.
+    private static int chosenMaterial() {
+        int key = Host.find("res_choice").picked();
+        if (key != 0)
+            for (String name : MATERIALS) if (Host.key32(Game.plain(name)) == key) return Game.item(name);
+        return 0;
+    }
 
     private static void money() {
         boolean give = all(Game.receive, Game.remove, Game.itemTable, Game.itemId, Game.itemName, Game.itemById);
         flag(MONEY, "free_building", true, null, on -> Hooks.freeBuilding = on, null, "canPay", "pay");
         flag(MONEY, "free_crafting", give, null, on -> Hooks.freeCrafting = on, null, "canCraft", "craft");
+        // The ones used most have a row of their own; the list reaches all of them.
         for (String name : MATERIALS) {
+            if (!OWN_ROW.contains(Game.plain(name))) continue;
             number(MONEY, "has_" + Game.plain(name), Host.Kind.INT, give, () -> Game.item(name) != 0, () -> count(Game.item(name)), v -> have(Game.item(name), (int) v));
         }
+        choice(MONEY, "res_choice", give, null);
+        number(MONEY, "res_amount", Host.Kind.INT, give, () -> chosenMaterial() != 0, () -> count(chosenMaterial()), v -> have(chosenMaterial(), (int) v));
         Host.Entry each = setting(MONEY, "each_amount", Host.Kind.INT, 100, give, null, null);
         button(MONEY, "give_each", give, null, () -> {
             for (String name : MATERIALS) give(Game.item(name), (int) Math.max(1, each.value));
@@ -496,10 +488,8 @@ final class Cheats {
     private static void items() {
         boolean give = all(Game.receive, Game.itemTable, Game.itemId, Game.itemName);
         setting(ITEMS, "give_amount", Host.Kind.INT, 10, give, null, null);
-        for (String[] k : new String[][] {{"material", "a material"}, {"part", "a part"}, {"advanced", "an advanced part"}, {"gear", "a piece of gear"}}) {
-            choice(ITEMS, k[0] + "_choice", give, null);
-            button(ITEMS, "give_" + k[0], give, null, () -> giveChosen(k[0] + "_choice", k[1]));
-        }
+        choice(ITEMS, "item_choice", give, null);
+        button(ITEMS, "give_item", give, null, () -> giveChosen("item_choice", "an item"));
         button(ITEMS, "fill_stacks", give && all(Game.itemById, Game.stackable), null, Cheats::fillStacks);
         setting(ITEMS, "stack_size", Host.Kind.INT, 0, true, null, v -> {
             if (v > 0) Hooks.stack = (int) v;
@@ -531,8 +521,6 @@ final class Cheats {
         boolean machines = all(Game.itemTable, Game.itemMade, Game.itemId, Game.itemName);
         flag(WORLD, "free_power", machines, HOST, on -> powerFree = on, null);
         flag(WORLD, "free_water", machines, HOST, on -> waterFree = on, null);
-        times(WORLD, "power_output", machines, HOST, v -> powerTimes = v);
-        times(WORLD, "water_output", machines, HOST, v -> waterTimes = v);
         times(WORLD, "machine_speed", true, HOST, v -> Hooks.machines = (float) v, "craftTime", "produceTime");
         times(WORLD, "miner_speed", true, HOST, v -> Hooks.miners = (float) v, "mineTime");
         flag(WORLD, "keep_materials", true, HOST, on -> {
@@ -543,12 +531,6 @@ final class Cheats {
         number(WORLD, "hour", Host.Kind.FLOAT, true, HOST, () -> world("idTIME") % 24, Cheats::hour);
         flag(WORLD, "stop_time", true, HOST, on -> clockStopped = on, null);
         times(WORLD, "time_speed", true, HOST, v -> clockTimes = v);
-        double[] hours = {7, 12, 19, 0};
-        String[] named = {"dawn", "noon", "dusk", "midnight"};
-        for (int i = 0; i < 4; i++) {
-            double h = hours[i];
-            button(WORLD, named[i], true, HOST, () -> hour(h));
-        }
         boolean weather = Game.setWeather != null && Game.weather.size() >= 6;
         choice(WORLD, "weather_choice", weather, HOST);
         button(WORLD, "change_weather", weather, HOST, () -> {
@@ -581,12 +563,7 @@ final class Cheats {
         progress("oxygen_made", "oxygen", Host.Kind.FLOAT, 1);
         progress("water_cleaned", "water", Host.Kind.FLOAT, 1);
         progress("radiation_cleaned", "radiation", Host.Kind.FLOAT, 1);
-        statistic("cold_fixed", 23);
-        statistic("heat_fixed", 24);
-        progress("birds", "birds", Host.Kind.INT, 1);
-        progress("population", "population", Host.Kind.INT, 1);
         flag(WORLD, "no_disasters", true, HOST, null, null);
-        number(WORLD, "disaster_in", Host.Kind.INT, true, HOST, () -> Game.number(progress, "vagueDist") / DISASTER_PACE, v -> Game.number(progress, "vagueDist", v * DISASTER_PACE));
     }
 
     private static void game() {
@@ -647,9 +624,6 @@ final class Cheats {
             tunedFrom.clear();
             Hooks.forgetMaterials();
         }
-        part("full_health", () -> {
-            if (Host.on("full_health") && Game.number(me, Game.life) < 100) Game.number(me, Game.life, 100);
-        });
         part("vehicle_speed", Cheats::tune);
         if (!host) return;
         part("free_power", Cheats::machines);

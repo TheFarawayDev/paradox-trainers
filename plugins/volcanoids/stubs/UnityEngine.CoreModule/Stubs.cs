@@ -70,7 +70,6 @@ namespace UnityEngine
     public class Time
     {
         public Time() { }
-        public static global::System.Single @time { get => throw null; }
         public static global::System.Single @unscaledTime { get => throw null; }
         public static global::System.Single @timeScale { get => throw null; set { } }
     }

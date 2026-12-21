@@ -73,7 +73,7 @@ COMBOS: dict[tuple[str, str], tuple[tuple[str, ...], tuple[str, ...]]] = {
 for _c in CONTROLS:
     COMBOS[(_c, "plugin")] = (("plugin_command",), ("args",))
 CHEAT_BASE = ("id", "name", "category", "control", "action")
-CHEAT_OPTIONAL = ("description", "hotkey", "requires", "warning")
+CHEAT_OPTIONAL = ("description", "hotkey", "part_of", "requires", "warning")
 # key order of a cheat written by the tools
 CHEAT_ORDER = CHEAT_BASE + ("value", "to", "on", "off", "mask", "site", "bytes", "original", "cave", "min", "max",
                             "step", "amount", "options", "plugin_command", "args") + CHEAT_OPTIONAL
@@ -771,6 +771,7 @@ def _structure_cheat(ck: _Checker, c, w: str) -> None:
     ck.text(c, "description", w)
     ck.text(c, "warning", w)
     ck.string(c, "hotkey", w, RE_HOTKEY, "a hotkey like F1, Ctrl+F2 or Shift+Num5")
+    ck.string(c, "part_of", w, RE_ID, "a cheat id")
     ck.string(c, "value", w, RE_NAME, "a value name")
     ck.string(c, "site", w, RE_NAME, "a signature name")
     ck.string(c, "bytes", w, RE_BYTES, "hex bytes like \"90 90\"")
@@ -931,6 +932,17 @@ def validate(doc, sigs=None, *, sigs_error: str | None = None) -> list[Problem]:
                     ck.err(w, "requires cheat %s, which does not exist" % r)
                 elif ids[r].get("control") != "toggle":
                     ck.err(w, "requires cheat %s, which is not a toggle (only toggles are on or off)" % r)
+        part = c.get("part_of")
+        if isinstance(part, str):
+            lead = ids.get(part)
+            if lead is None:
+                ck.err(w, "part of cheat %s, which does not exist" % part)
+            elif lead.get("control") != "toggle" or c.get("control") != "toggle":
+                ck.err(w, "part of cheat %s, but both must be toggles" % part)
+            elif "part_of" in lead:
+                ck.err(w, "part of cheat %s, which is a part itself" % part)
+            if "hotkey" in c or "requires" in c:
+                ck.err(w, "a part has no \"hotkey\" or \"requires\" of its own")
         _semantic_cheat(ck, c, w, vals, trainer, sig_names, sigs)
     # requires cycles
     graph = {cid: [r for r in (c.get("requires") or []) if r in ids] if isinstance(c.get("requires"), list) else []
@@ -1097,6 +1109,7 @@ def json_schema() -> dict:
     base_props = {"id": {"$ref": "#/$defs/id"}, "name": {"$ref": "#/$defs/text"},
                   "category": {"$ref": "#/$defs/id"}, "description": {"$ref": "#/$defs/text"},
                   "hotkey": {"$ref": "#/$defs/hotkey"},
+                  "part_of": {"$ref": "#/$defs/id", "description": "The toggle this one follows; it has no row of its own."},
                   "requires": {"type": "array", "items": {"$ref": "#/$defs/id"}, "uniqueItems": True},
                   "warning": {"$ref": "#/$defs/text"}}
     extra_props = {"value": {"$ref": "#/$defs/name"}, "to": {"$ref": "#/$defs/number"},

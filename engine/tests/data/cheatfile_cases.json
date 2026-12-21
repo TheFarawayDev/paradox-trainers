@@ -1798,6 +1798,77 @@
    ]
   },
   {
+   "name": "part of nothing",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=flag_bit",
+      "part_of"
+     ],
+     "value": "nobody"
+    }
+   ],
+   "expect": [
+    "error: cheat flag_bit: part of cheat nobody, which does not exist",
+    "error: cheat flag_bit: a part has no \"hotkey\" or \"requires\" of its own"
+   ]
+  },
+  {
+   "name": "part of a number",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=flag_bit",
+      "part_of"
+     ],
+     "value": "pick_flags"
+    }
+   ],
+   "expect": [
+    "error: cheat flag_bit: part of cheat pick_flags, but both must be toggles",
+    "error: cheat flag_bit: a part has no \"hotkey\" or \"requires\" of its own"
+   ]
+  },
+  {
+   "name": "part of itself",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=god",
+      "part_of"
+     ],
+     "value": "god"
+    }
+   ],
+   "expect": [
+    "error: cheat god: part of cheat god, which is a part itself",
+    "error: cheat god: a part has no \"hotkey\" or \"requires\" of its own"
+   ]
+  },
+  {
+   "name": "part of not an id",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=god",
+      "part_of"
+     ],
+     "value": 3
+    }
+   ],
+   "expect": [
+    "error: cheat god: \"part_of\" must be a string"
+   ]
+  },
+  {
    "name": "requires empty",
    "edits": [
     {

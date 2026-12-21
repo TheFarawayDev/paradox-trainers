@@ -23,6 +23,13 @@ namespace ParadoxRimWorld
 
         private static ThingDef ResourceDef(string name) => DefDatabase<ThingDef>.GetNamedSilentFail(name);
 
+        private static ThingDef ChosenResource()
+        {
+            uint h = Host.Find("res_choice").Picked;
+            string name = h == 0 ? null : Array.Find(Resources, r => Host.Key32(r) == h);
+            return name == null ? null : ResourceDef(name);
+        }
+
         private static int Count(ThingDef def)
         {
             int n = 0;
@@ -79,16 +86,18 @@ namespace ParadoxRimWorld
 
         private static void RegisterMoney()
         {
-            foreach (string resource in Resources)
+            // The ones used most have a row of their own; the list reaches all of them.
+            foreach (string resource in new[] { "Silver", "Gold", "Steel", "Plasteel", "Uranium", "WoodLog", "Cloth", "ComponentIndustrial", "ComponentSpacer", "Chemfuel", "MedicineIndustrial", "MealSurvivalPack" })
             {
                 string name = resource;
                 Number(MONEY, "res_" + name.ToLowerInvariant(), Kind.Int, () => Count(ResourceDef(name)), v => SetCount(ResourceDef(name), (int)v),
                     () => OnMap() && ResourceDef(name) != null);
             }
+            Choice(MONEY, "res_choice");
+            Number(MONEY, "res_amount", Kind.Int, () => Count(ChosenResource()), v => SetCount(ChosenResource(), (int)v), () => OnMap() && ChosenResource() != null);
 
             Flag(MONEY, "resources_never_drop", KeepResources, on => kept.Clear());
             Flag(MONEY, "unlimited_power", null, on => DebugSettings.unlimitedPower = on);
-            Flag(MONEY, "full_batteries", () => { foreach (Building b in OurBuildings()) b.TryGetComp<CompPowerBattery>()?.SetStoredEnergyPct(1f); });
             Flag(MONEY, "unlimited_fuel", () =>
             {
                 foreach (Building b in OurBuildings())
@@ -98,7 +107,6 @@ namespace ParadoxRimWorld
                 }
             });
             Fixed(Flag(MONEY, "best_prices"), Who.People, 0.395f, "TradePriceImprovement");
-            Times(MONEY, "sell_price", Who.Anything, "SellPriceFactor");
 
             Button(MONEY, "trader_silver", () =>
             {

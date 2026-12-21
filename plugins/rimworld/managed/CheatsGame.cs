@@ -21,11 +21,6 @@ namespace ParadoxRimWorld
 
             Flag(GAME, "free_building", null, on => DebugSettings.godMode = on);
             Flag(GAME, "instant_building", FinishBuildings);
-            Button(GAME, "finish_buildings", () =>
-            {
-                FinishBuildings();
-                Tell("Everything you ordered on this map is built.");
-            }, OnMap);
 
             Button(GAME, "finish_research", () =>
             {
@@ -65,30 +60,26 @@ namespace ParadoxRimWorld
                 Tell("Your dark study projects moved ahead.");
             }, Anomaly);
 
-            Flag(GAME, "fast_learning", null, on => DebugSettings.fastLearning = on);
             Button(GAME, "belief_points", () =>
             {
                 Ideo ideo = Faction.OfPlayer.ideos.FluidIdeo;
                 ideo.development.TryAddDevelopmentPoints(ideo.development.NextReformationDevelopmentPoints);
                 Tell("Your fluid ideoligion can be reformed now.");
             }, () => Ideology() && Faction.OfPlayer.ideos?.FluidIdeo != null);
-            Flag(GAME, "no_permit_cooldowns", () =>
+            Flag(GAME, "no_ritual_cooldowns", () =>
             {
                 if (!Host.Every(4)) return;
                 foreach (Pawn p in People())
                     if (p.royalty != null)
                         foreach (FactionPermit f in p.royalty.AllFactionPermits)
                             if (f.OnCooldown) f.ResetCooldown();
-            }).When = Royalty;
-            Flag(GAME, "no_ritual_cooldowns", () =>
-            {
-                if (!Host.Every(4) || Faction.OfPlayer.ideos == null) return;
+                if (Faction.OfPlayer.ideos == null) return;
                 foreach (Ideo i in Faction.OfPlayer.ideos.AllIdeos)
                     foreach (Precept p in i.PreceptsListForReading)
                     {
                         if (p is Precept_Ritual r && r.lastFinishedTick > 0) r.lastFinishedTick = -1;
                     }
-            }).When = Ideology;
+            }).When = () => Ideology() || Royalty();
 
             bool devWas = false;
             Flag(GAME, "dev_mode", null, on =>

@@ -58,18 +58,6 @@ namespace ParadoxVolcanoids
             Tell("Your drillship is at " + site.Name + ".");
         }
 
-        private static void Next(int step)
-        {
-            LandingSite site = ship.Train.Location != null ? ship.Train.Location : ship.Train.ClosestLandingSite;
-            if (site == null) site = Every<LandingSite>().FirstOrDefault();
-            for (int tries = 0; site != null && tries < 300; tries++)
-            {
-                site = LandingSite.FindNext(site, step);
-                if (site != null && site.Train == null) break;
-            }
-            Land(site);
-        }
-
         private static void NewDrillship()
         {
             Train model = Every<ClaimDrillshipSpawner>().SelectMany(s => s.Prefabs.ToArray()).FirstOrDefault(t => t != null);
@@ -87,25 +75,18 @@ namespace ParadoxVolcanoids
             Tell("Your drillship is at " + site.Name + ".");
         }
 
-        private static TrainWagons NearestStranger(bool cogsOnly) =>
-            Every<TrainWagons>().Where(w => w.Crew != null && w != ship && !w.Crew.CanUse(Me) && (!cogsOnly || w.Crew.IsAiOwned)).OrderBy(Far).FirstOrDefault();
-
         private static void RegisterUnits()
         {
             Flag(UNITS, "infinite_energy", null, () =>
             {
                 if (HasShip() && power.Energy < power.MaxEnergy) Hidden.Energy.SetValue(power, power.MaxEnergy);
             });
-            Number(UNITS, "energy", Kind.Int, () => power.Energy, v => Hidden.Energy.SetValue(power, Mathf.Clamp((float)v, 0f, power.MaxEnergy)), HasShip);
             Flag(UNITS, "infinite_fuel", () =>
             {
                 if (!HasShip()) return;
                 foreach (PowerPlant p in power.EnergyProducers)
                     if (p != null && p.StoredFuelEnergy < 2f * Math.Max(50f, p.EnergyPerSecond)) p.StoredFuelEnergy = 2f * Math.Max(50f, p.EnergyPerSecond);
             });
-            Entry battery = Setting(UNITS, "battery_size", 1);
-            new Held<int>(() => HasShip() ? parts.Core : null, o => ((TrainCoreItemDefinition)o).MaxEnergy, (o, v) => ((TrainCoreItemDefinition)o).MaxEnergy = v,
-                () => battery.Value != 1, v => Math.Max(1, (int)(v * battery.Value)));
 
             Entry tough = Flag(UNITS, "invulnerable_drillship", null, () =>
             {
@@ -113,10 +94,10 @@ namespace ParadoxVolcanoids
             });
             new HeldAll<int>(() => HasShip() ? Modules(power) : new List<Health>(), o => ((Health)o).MaxHP, (o, v) => { if (((Health)o).MaxHP != v) ((Health)o).MaxHP = v; },
                 () => tough.On, v => 1000000000);
-            Button(UNITS, "repair_drillship", () => Fix(power), HasShip);
-            Button(UNITS, "clear_breaches", () =>
+            Button(UNITS, "repair_drillship", () =>
             {
                 foreach (DestroyedModule m in ship.GetComponentsInChildren<DestroyedModule>(true)) UnityEngine.Object.Destroy(m.gameObject);
+                Fix(power);
             }, HasShip);
             Flag(UNITS, "no_overheating", null, () =>
             {
@@ -126,12 +107,11 @@ namespace ParadoxVolcanoids
 
             Entry any = Flag(UNITS, "travel_anywhere");
             new Held<int>(() => HasShip() ? parts : null, o => (int)Hidden.PassableArea.GetValue(o), (o, v) => Hidden.PassableArea.SetValue(o, v), () => any.On, v => 0x7FFFFFFF);
-            Times(UNITS, "surface_speed", r => r.SurfaceSpeed, (r, v) => r.SurfaceSpeed = v);
-            Times(UNITS, "underground_speed", r => r.UndergroundSpeed, (r, v) => r.UndergroundSpeed = v);
+            Entry pace = Setting(UNITS, "surface_speed", 1);
+            new Held<float>(Rules, o => ((DevSettings)o).SurfaceSpeed, (o, v) => ((DevSettings)o).SurfaceSpeed = v, () => pace.Value != 1, v => v * (float)pace.Value);
+            new Held<float>(Rules, o => ((DevSettings)o).UndergroundSpeed, (o, v) => ((DevSettings)o).UndergroundSpeed = v, () => pace.Value != 1, v => v * (float)pace.Value);
             Button(UNITS, "arrive_now", () => Land(ship.Train.Target as LandingSite ?? ship.Train.ClosestLandingSite), () => HasShip() && !ship.Train.IsOnSurface);
             Button(UNITS, "bring_drillship", () => Land(Free().OrderBy(Far).FirstOrDefault()), HasShip);
-            Button(UNITS, "next_site", () => Next(1), HasShip);
-            Button(UNITS, "previous_site", () => Next(-1), HasShip);
 
             Level("drill_level", drills, () => parts.Drill, v => parts.Drill = v);
             Level("hull_level", hulls, () => parts.Hull, v => parts.Hull = v);
@@ -144,7 +124,6 @@ namespace ParadoxVolcanoids
                 if (want < ship.WagonCount) Tell("Segments can only be added.", false);
                 for (int n = ship.WagonCount; n < want; n++) ship.AddWagon();
             }, HasShip);
-            Number(UNITS, "radar_range", Kind.Int, () => parts.Radar, v => parts.Radar = (float)Math.Max(0, v), HasShip);
             Entry room = Flag(UNITS, "no_module_limit");
             new Held<int>(() => HasShip() ? parts.Core : null, o => ((TrainCoreItemDefinition)o).SlotCount, (o, v) => ((TrainCoreItemDefinition)o).SlotCount = v, () => room.On, v => 100000);
             Button(UNITS, "install_upgrades", () =>
@@ -162,23 +141,8 @@ namespace ParadoxVolcanoids
                 foreach (HelperDroneManufacturing m in ship.GetComponentsInChildren<HelperDroneManufacturing>())
                     if (m.IsManufacturing && m.Progress < 1f) m.SetProgress(1f);
             });
-            Entry drones = Setting(UNITS, "drone_mining", 1);
-            new HeldAll<int>(() => Every<MiningDrone>(), o => (int)Hidden.DroneMining.GetValue(o), (o, v) => Hidden.DroneMining.SetValue(o, v),
-                () => drones.Value != 1, v => Math.Max(1, (int)(v * drones.Value)));
 
             Button(UNITS, "get_drillship", NewDrillship, NoShip);
-            Button(UNITS, "claim_nearest", () =>
-            {
-                TrainWagons w = NearestStranger(false);
-                if (w == null || w.Train.Location == null)
-                {
-                    Tell("There is no other drillship around.", false);
-                    return;
-                }
-                w.Train.Teleport(w.Train.Location, TrainState.Deploy, true);
-                w.Crew.Claim(Me);
-                Tell("That drillship is yours now.");
-            });
         }
     }
 }

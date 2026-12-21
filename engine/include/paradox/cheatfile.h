@@ -106,6 +106,7 @@ struct Cheat {
     Control control = Control::Toggle;
     Action action = Action::Set;
     std::vector<std::string> requiredCheats;   // "requires"
+    std::string partOf;                 // "part_of": the toggle this one follows; it has no row of its own
     std::string value;                  // value name (all actions but patch and plugin)
     // Numbers as written in the file (JSON numbers; absent = null).
     json::Value to, on, off, min, max, step, amount;

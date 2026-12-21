@@ -14,9 +14,8 @@ namespace ParadoxRimWorld
         private static void RegisterUnits()
         {
             // Animals
-            Fixed(Flag(UNITS, "animal_god_mode"), Who.Animals, 0f, "IncomingDamageFactor");
+            Fixed(Flag(UNITS, "animal_god_mode", () => { if (Host.Every(4)) foreach (Pawn p in Animals()) { HealInjuries(p, true); CureDiseases(p); } }), Who.Animals, 0f, "IncomingDamageFactor");
             Flag(UNITS, "animal_needs", () => { foreach (Pawn p in Animals()) FillNeeds(p); });
-            Flag(UNITS, "animal_heal", () => { if (Host.Every(4)) foreach (Pawn p in Animals()) { HealInjuries(p, true); CureDiseases(p); } });
             Flag(UNITS, "animal_products", () =>
             {
                 foreach (Pawn p in Animals())
@@ -26,17 +25,12 @@ namespace ParadoxRimWorld
                         else if (c is CompEggLayer e) Hidden.EggProgress.SetValue(e, 1f);
                     }
             });
-            Times(UNITS, "animal_speed", Who.Animals, "MoveSpeed");
-            Times(UNITS, "animal_damage", Who.Animals, "MeleeDamageFactor");
-            Times(UNITS, "animal_carry", Who.Animals, "CarryingCapacity");
             Times(UNITS, "tame_chance", Who.People, "TameAnimalChance", "TrainAnimalChance");
             Button(UNITS, "train_all", () =>
             {
                 foreach (Pawn p in Animals()) Train(p);
                 Tell("Every animal of yours knows all it can learn.");
             });
-            Button(UNITS, "sel_tame", () => InteractionWorker_RecruitAttempt.DoRecruit(Worker, Sel), () => HasPawn() && Sel.RaceProps.Animal && Sel.Faction != Faction.OfPlayer && Worker != null);
-            Button(UNITS, "sel_train", () => Train(Sel), () => HasPawn() && Sel.RaceProps.Animal && Sel.Faction == Faction.OfPlayer);
             Button(UNITS, "tame_all", () =>
             {
                 int n = 0;
@@ -50,15 +44,11 @@ namespace ParadoxRimWorld
             }, OnMap);
 
             // Mechanoids
-            Entry mechGod = Flag(UNITS, "mech_god_mode");
+            Entry mechGod = Flag(UNITS, "mech_god_mode", () => { foreach (Pawn p in Mechs()) HealInjuries(p, true); });
             mechGod.When = Biotech;
             Fixed(mechGod, Who.Mechs, 0f, "IncomingDamageFactor");
             Flag(UNITS, "mech_energy", () => { foreach (Pawn p in Mechs()) FillNeeds(p, n => n is Need_MechEnergy); }).When = Biotech;
-            Flag(UNITS, "mech_repair", () => { foreach (Pawn p in Mechs()) HealInjuries(p, true); }).When = Biotech;
-            Times(UNITS, "mech_speed", Who.Mechs, "MoveSpeed");
-            Times(UNITS, "mech_work_speed", Who.Mechs, "WorkSpeedGlobal");
             Plus(UNITS, "mech_bandwidth", Who.People, "MechBandwidth");
-            Plus(UNITS, "mech_groups", Who.People, "MechControlGroups");
             Flag(UNITS, "instant_gestation", () =>
             {
                 foreach (Building b in OurBuildings())
@@ -74,13 +64,11 @@ namespace ParadoxRimWorld
 
             // Enemies
             Times(UNITS, "enemy_damage_taken", Who.Enemies, "IncomingDamageFactor");
-            Times(UNITS, "enemy_speed", Who.Enemies, "MoveSpeed");
             Entry blind = Flag(UNITS, "enemies_miss");
             Fixed(blind, Who.Enemies, 0f, "ShootingAccuracyPawn", "MeleeHitChance");
             Flag(UNITS, "enemies_frozen", () => { if (OnMap()) foreach (Pawn p in Enemies()) p.stances?.stunner?.StunFor(300, null, false, false); });
             Button(UNITS, "down_enemies", () => ForEnemies("Enemies knocked down: ", p => { if (!p.Downed) HealthUtility.DamageUntilDowned(p, false); }), OnMap);
             Button(UNITS, "kill_enemies", () => ForEnemies("Enemies killed: ", p => p.Kill(null)), OnMap);
-            Button(UNITS, "disarm_enemies", () => ForEnemies("Enemies disarmed: ", p => p.equipment?.DropAllEquipment(p.Position)), OnMap);
             Button(UNITS, "scare_enemies", () =>
             {
                 ForEnemies("Enemies running away: ", p =>
@@ -121,7 +109,6 @@ namespace ParadoxRimWorld
                 }
                 Tell(n == 0 ? "There are no prisoners on this map." : "Prisoners recruited: " + n + ".", n > 0);
             }, () => OnMap() && Worker != null);
-            Flag(UNITS, "instant_recruit", null, on => DebugSettings.instantRecruit = on);
             Flag(UNITS, "entities_contained", () =>
             {
                 foreach (Building b in OurBuildings())
@@ -133,22 +120,28 @@ namespace ParadoxRimWorld
             }).When = Anomaly;
 
             // Buildings that fight
-            Flag(UNITS, "buildings_no_damage", () => { foreach (Building b in OurBuildings()) Mend(b); });
+            Flag(UNITS, "buildings_no_damage", () =>
+            {
+                foreach (Building b in OurBuildings())
+                {
+                    Mend(b);
+                    CompBreakdownable c = b.TryGetComp<CompBreakdownable>();
+                    if (c != null && c.BrokenDown) c.Notify_Repaired();
+                }
+            });
             Flag(UNITS, "turret_rapid_fire", () =>
             {
                 foreach (Building b in OurBuildings())
                     if (b is Building_TurretGun t && (int)Hidden.TurretCooldown.GetValue(t) > 1) Hidden.TurretCooldown.SetValue(t, 1);
             });
-            Flag(UNITS, "no_breakdowns", () => { if (Host.Every(4)) foreach (Building b in OurBuildings()) { CompBreakdownable c = b.TryGetComp<CompBreakdownable>(); if (c != null && c.BrokenDown) c.Notify_Repaired(); } });
 
             // Travel
             Flag(UNITS, "fast_caravans", null, on => DebugSettings.fastCaravans = on);
-            Flag(UNITS, "gravship_range", null, on => DebugSettings.ignoreGravshipRange = on).When = Odyssey;
-            Flag(UNITS, "gravship_no_cooldown", () =>
+            Flag(UNITS, "gravship_range", () =>
             {
                 foreach (Building b in OurBuildings())
                     if (b is Building_GravEngine g && g.cooldownCompleteTick > Find.TickManager.TicksGame) g.cooldownCompleteTick = Find.TickManager.TicksGame;
-            }).When = Odyssey;
+            }, on => DebugSettings.ignoreGravshipRange = on).When = Odyssey;
         }
 
         private static void Train(Pawn p)

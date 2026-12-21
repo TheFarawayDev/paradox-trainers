@@ -50,7 +50,7 @@ MenuModel MenuModel::build(const CheatFile& file)
         card.name = cat.name;
         for (size_t i = 0; i < file.cheats.size(); ++i) {
             const Cheat& c = file.cheats[i];
-            if (c.category != cat.id) continue;
+            if (c.category != cat.id || !c.partOf.empty()) continue;   // a part goes on and off with its lead
             RowModel r;
             r.cheatIndex = i;
             r.id = c.id;

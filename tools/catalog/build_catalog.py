@@ -214,6 +214,7 @@ def entry_from_trainer(path: Path, root: Path) -> dict:
 
     categories = doc.get("categories") if isinstance(doc.get("categories"), list) else []
     cheats = doc.get("cheats") if isinstance(doc.get("cheats"), list) else []
+    cheats = [c for c in cheats if not (isinstance(c, dict) and "part_of" in c)]   # what the player sees
     names = [c.get("name", "") for c in cheats if isinstance(c, dict)]
     return _check_entry({
         "id": game.get("id"),

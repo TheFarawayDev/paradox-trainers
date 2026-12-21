@@ -23,9 +23,7 @@ namespace ParadoxTerraria
             new Held<double>(() => World, o => Main.time, (o, v) => Main.time = v, () => freeze.On, v => v);
 
             Button(WORLD, "start_rain", () => Main.StartRain());
-            Button(WORLD, "stop_rain", () => Main.StopRain());
             Button(WORLD, "start_sandstorm", () => Hidden.Sandstorm(true));
-            Button(WORLD, "stop_sandstorm", () => Hidden.Sandstorm(false));
             Button(WORLD, "start_slime_rain", () => Main.StartSlimeRain());
             Button(WORLD, "blood_moon", () =>
             {
@@ -58,6 +56,9 @@ namespace ParadoxTerraria
                 Main.bloodMoon = false;
                 Main.eclipse = false;
                 Main.stopMoonEvent();
+                Main.StopRain();
+                Main.StopSlimeRain();
+                Hidden.Sandstorm(false);
                 Tell("Every event is over.");
             });
             Button(WORLD, "party", () => BirthdayParty.ToggleManualParty());

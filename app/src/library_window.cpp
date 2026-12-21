@@ -2793,6 +2793,7 @@ HelpContext LibraryWindow::helpContext(const std::string& gameId) const
         if (const CheatFile* cf = trainer_.cheatFile()) {
             if (c.multiplayer.empty()) c.multiplayer = multiplayerName(cf->trainer.multiplayer);
             for (size_t i = 0; i < cf->cheats.size(); ++i) {
+                if (!cf->cheats[i].partOf.empty()) continue;
                 HelpCheat h;
                 h.id = cf->cheats[i].id;
                 h.name = cf->cheats[i].name;

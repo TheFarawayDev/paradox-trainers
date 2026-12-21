@@ -37,7 +37,6 @@ namespace Terraria
         public static global::System.Boolean dayTime;
         public static global::System.Double time;
         public static void StartRain(global::System.Boolean instant = false, global::System.Single? strengthOverride = default, global::System.Boolean guaranteeCoinRain = false) => throw null;
-        public static void StopRain(global::System.Boolean instant = false) => throw null;
         public static void StartSlimeRain(global::System.Boolean announce = true) => throw null;
         public static global::System.Boolean bloodMoon;
         public static global::System.Boolean eclipse;
@@ -47,6 +46,8 @@ namespace Terraria
         public static global::System.Int32 invasionType;
         public static global::System.Int32 invasionSize;
         public static void stopMoonEvent() => throw null;
+        public static void StopRain(global::System.Boolean instant = false) => throw null;
+        public static void StopSlimeRain(global::System.Boolean announce = true) => throw null;
         public static global::Terraria.Map.WorldMap Map;
         public static global::System.Int32 maxTilesY;
         public static global::System.Int32 maxTilesX;
@@ -123,10 +124,8 @@ namespace Terraria
         public void AddBuff(global::System.Int32 type, global::System.Int32 time, global::System.Boolean fromNetPvP = false) => throw null;
         public global::System.Int32 statLifeMax;
         public global::System.Int32 statManaMax;
-        public global::System.Int32 anglerQuestsFinished;
         public void RemoveAllGrapplingHooks() => throw null;
         public void Spawn(global::Terraria.PlayerSpawnContext context) => throw null;
-        public void Shellphone_Spawn() => throw null;
         public global::System.Boolean extraAccessory;
         public global::System.Boolean usedAmbrosia;
         public global::System.Boolean usedGummyWorm;

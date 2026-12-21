@@ -19,14 +19,6 @@ namespace ParadoxVolcanoids
             return Island.Current != null ? Island.Current.GetComponentInChildren<MapMemory>(true) : null;
         }
 
-        private static void Show(bool all)
-        {
-            MapMemory m = Map();
-            if (m == null) return;
-            if (all) m.RevealAll();
-            else m.ClearAll();
-        }
-
         private static void RegisterWorld()
         {
             // The phase before an eruption never ends, so no eruption follows.
@@ -47,23 +39,19 @@ namespace ParadoxVolcanoids
                     }
             }, OnIsland);
             Button(WORLD, "next_phase", () => Island.Current.SetState(Island.Current.NextStateIndex), OnIsland);
-            Button(WORLD, "restart_phase", () => SetTime(0f), OnIsland);
             Number(WORLD, "phase_time", Kind.Int, () => Island.Current.StateRemainingTime, v => SetTime(1f - (float)v / Island.Current.State.LengthSeconds), OnIsland);
-            Entry stop = Flag(WORLD, "freeze_island"), speed = Setting(WORLD, "island_speed", 1);
+            Entry stop = Flag(WORLD, "freeze_island");
             new Held<float>(Rules, o => ((DevSettings)o).IslandTimeMultiplier, (o, v) => ((DevSettings)o).IslandTimeMultiplier = v,
-                () => stop.On || speed.Value != 1, v => stop.On ? 0f : v * (float)speed.Value);
+                () => stop.On, v => 0f);
 
             Number(WORLD, "threat", Kind.Int, () => 100 * CogThreatLevel.Instance.Level, v => CogThreatLevel.Instance.Level = Mathf.Clamp01((float)v / 100f), HasThreat);
             Flag(WORLD, "no_threat", () =>
             {
                 if (HasThreat() && CogThreatLevel.Instance.Level > 0f) CogThreatLevel.Instance.Level = 0f;
             });
-            Button(WORLD, "start_hunt", () => CogHunt.Instance.SetStartTime(Time.time), () => CogHunt.Instance != null && !CogHunt.IsActive);
-            Button(WORLD, "end_hunt", () => CogHunt.Instance.Expire(), () => CogHunt.Instance != null && CogHunt.IsActive);
 
             Button(WORLD, "regrow_deposits", () => IslandDepositRegeneration.RegenerateCycle(), OnIsland);
-            Button(WORLD, "reveal_map", () => Show(true), () => Map() != null);
-            Button(WORLD, "hide_map", () => Show(false), () => Map() != null);
+            Button(WORLD, "reveal_map", () => Map().RevealAll(), () => Map() != null);
 
             Choice(WORLD, "story_choice");
             Button(WORLD, "set_story", () =>

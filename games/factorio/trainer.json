@@ -73,55 +73,20 @@
       "address": "[[[[g_global]+0x70]+0x3E8]+8]+0x450",
       "x_note": "ForceData of force 1 (player), reachDistanceBonus (SimpleModifierTarget, value at +8)"
     },
-    "resource_reach": {
-      "type": "f64",
-      "address": "[[[[g_global]+0x70]+0x3E8]+8]+0x468",
-      "x_note": "ForceData of force 1 (player), resourceReachDistanceBonus (SimpleModifierTarget, value at +8)"
-    },
-    "drop_distance": {
-      "type": "f64",
-      "address": "[[[[g_global]+0x70]+0x3E8]+8]+0x438",
-      "x_note": "ForceData of force 1 (player), itemDropDistanceBonus (SimpleModifierTarget, value at +8)"
-    },
     "pickup_distance": {
       "type": "f64",
       "address": "[[[[g_global]+0x70]+0x3E8]+8]+0x480",
       "x_note": "ForceData of force 1 (player), itemPickupDistanceBonus (SimpleModifierTarget, value at +8)"
-    },
-    "loot_distance": {
-      "type": "f64",
-      "address": "[[[[g_global]+0x70]+0x3E8]+8]+0x498",
-      "x_note": "ForceData of force 1 (player), lootPickupDistanceBonus (SimpleModifierTarget, value at +8)"
-    },
-    "lab_productivity": {
-      "type": "f64",
-      "address": "[[[[g_global]+0x70]+0x3E8]+8]+0x378",
-      "x_note": "ForceData of force 1 (player), laboratoryProductivityBonus (SimpleModifierTarget, value at +8)"
     },
     "robot_speed": {
       "type": "f64",
       "address": "[[[[g_global]+0x70]+0x3E8]+8]+0x318",
       "x_note": "ForceData of force 1 (player), workerRobotsSpeedModifier (SimpleModifierTarget, value at +8)"
     },
-    "robot_battery": {
-      "type": "f64",
-      "address": "[[[[g_global]+0x70]+0x3E8]+8]+0x330",
-      "x_note": "ForceData of force 1 (player), workerRobotsBatteryModifier (SimpleModifierTarget, value at +8)"
-    },
     "robot_storage": {
       "type": "f64",
       "address": "[[[[g_global]+0x70]+0x3E8]+8]+0x348",
       "x_note": "ForceData of force 1 (player), workerRobotsStorageBonus (SimpleModifierTarget, value at +8)"
-    },
-    "follower_limit": {
-      "type": "f64",
-      "address": "[[[[g_global]+0x70]+0x3E8]+8]+0x570",
-      "x_note": "ForceData of force 1 (player), maximumFollowingRobotsCount (SimpleModifierTarget, value at +8)"
-    },
-    "friendly_fire": {
-      "type": "u8",
-      "address": "[[[[g_global]+0x70]+0x3E8]+8]+0x49",
-      "x_note": "ForceData.friendlyFireEnabled"
     },
     "robot_energy": {
       "type": "f64",
@@ -227,19 +192,7 @@
       "description": "Your current health. Type a number and press Enter or Apply.",
       "warning": "Single player only. In a multiplayer session your game stops matching the other players'."
     },
-    {
-      "id": "max_health_bonus",
-      "name": "Extra Maximum Health",
-      "category": "player",
-      "control": "number",
-      "action": "set",
-      "value": "max_health_bonus",
-      "min": 0,
-      "max": 1000000,
-      "step": 100,
-      "description": "Added to your normal maximum health. 0 is normal without research.",
-      "warning": "Single player only. In a multiplayer session your game stops matching the other players'."
-    },
+    {"id": "max_health_bonus", "name": "Extra Max Health", "category": "player", "control": "number", "action": "set", "value": "max_health_bonus", "min": 0, "max": 1000000, "step": 100, "description": "Added to your normal maximum health. 0 is normal without research.", "warning": "Single player only. In a multiplayer session your game stops matching the other players'."},
     {
       "id": "running_speed",
       "name": "Running Speed Bonus",
@@ -319,32 +272,6 @@
       "warning": "Single player only. In a multiplayer session your game stops matching the other players'."
     },
     {
-      "id": "resource_reach",
-      "name": "Extra Mining Reach",
-      "category": "player",
-      "control": "number",
-      "action": "set",
-      "value": "resource_reach",
-      "min": 0,
-      "max": 1000,
-      "step": 10,
-      "description": "How many tiles farther away you can mine ore, trees and rocks by hand.",
-      "warning": "Single player only. In a multiplayer session your game stops matching the other players'."
-    },
-    {
-      "id": "drop_distance",
-      "name": "Extra Drop Distance",
-      "category": "player",
-      "control": "number",
-      "action": "set",
-      "value": "drop_distance",
-      "min": 0,
-      "max": 1000,
-      "step": 10,
-      "description": "How many tiles farther away you can drop items.",
-      "warning": "Single player only. In a multiplayer session your game stops matching the other players'."
-    },
-    {
       "id": "pickup_distance",
       "name": "Extra Item Pickup Distance",
       "category": "player",
@@ -355,19 +282,6 @@
       "max": 20,
       "step": 1,
       "description": "How many tiles farther away you pick up items from the ground and belts.",
-      "warning": "Single player only. In a multiplayer session your game stops matching the other players'."
-    },
-    {
-      "id": "loot_distance",
-      "name": "Extra Loot Pickup Distance",
-      "category": "player",
-      "control": "number",
-      "action": "set",
-      "value": "loot_distance",
-      "min": 0,
-      "max": 20,
-      "step": 1,
-      "description": "How many tiles farther away you pick up loot.",
       "warning": "Single player only. In a multiplayer session your game stops matching the other players'."
     },
     {
@@ -460,19 +374,7 @@
       "description": "The current research finishes as soon as one lab works on it. The lab still needs power and the right science packs.",
       "warning": "Single player only. In a multiplayer session your game stops matching the other players'."
     },
-    {
-      "id": "free_science",
-      "name": "Science Packs Are Not Used Up",
-      "category": "money",
-      "control": "toggle",
-      "action": "patch",
-      "site": "free_science",
-      "bytes": "C3 66 90",
-      "original": "48 8B C4",
-      "hotkey": "F8",
-      "description": "Labs keep their science packs. Each lab still needs one of every kind the research asks for.",
-      "warning": "Single player only. In a multiplayer session your game stops matching the other players'."
-    },
+    {"id": "free_science", "name": "Unlimited Science Packs", "category": "money", "control": "toggle", "action": "patch", "site": "free_science", "bytes": "C3 66 90", "original": "48 8B C4", "hotkey": "F8", "description": "Labs keep their science packs. Each lab still needs one of every kind the research asks for.", "warning": "Single player only. In a multiplayer session your game stops matching the other players'."},
     {
       "id": "research_cost",
       "name": "Research Cost Multiplier",
@@ -484,19 +386,6 @@
       "max": 1000,
       "step": 0.1,
       "description": "How many science packs each research needs. 1 is normal, 0.1 is a tenth. It counts from the next research you start.",
-      "warning": "Single player only. In a multiplayer session your game stops matching the other players'."
-    },
-    {
-      "id": "lab_productivity",
-      "name": "Lab Productivity Bonus",
-      "category": "money",
-      "control": "number",
-      "action": "set",
-      "value": "lab_productivity",
-      "min": 0,
-      "max": 100,
-      "step": 0.5,
-      "description": "Free research progress on top of what your labs do. 0 is none, 1 is twice the progress.",
       "warning": "Single player only. In a multiplayer session your game stops matching the other players'."
     },
     {
@@ -538,70 +427,9 @@
       "description": "Anything you, your turrets or your robots hit on the enemy side takes 10,000 times the damage.",
       "warning": "Single player only. In a multiplayer session your game stops matching the other players'."
     },
-    {
-      "id": "buildings_safe",
-      "name": "Buildings And Vehicles Take No Damage",
-      "category": "items",
-      "control": "toggle",
-      "action": "patch",
-      "site": "buildings_safe",
-      "original": "48 8B 84 24 80 00 00 00",
-      "cave": "80 B9 90 00 00 00 01 75 0B 41 0F 2F 39 77 05 E9 site-11 48 8B 84 24 80 00 00 00 E9 site+8",
-      "hotkey": "F11",
-      "description": "Everything that belongs to you stays whole: walls, machines, rails, vehicles, trains and robots.",
-      "warning": "Single player only. In a multiplayer session your game stops matching the other players'."
-    },
-    {
-      "id": "no_friendly_fire",
-      "name": "No Friendly Fire",
-      "category": "items",
-      "control": "toggle",
-      "action": "set",
-      "value": "friendly_fire",
-      "on": 0,
-      "off": 1,
-      "description": "Your own weapons do not hurt you or anything you built.",
-      "warning": "Single player only. In a multiplayer session your game stops matching the other players'."
-    },
-    {
-      "id": "follower_limit",
-      "name": "Combat Robot Limit",
-      "category": "items",
-      "control": "number",
-      "action": "set",
-      "value": "follower_limit",
-      "min": 0,
-      "max": 10000,
-      "step": 10,
-      "description": "How many combat robots can follow you at once.",
-      "warning": "Single player only. In a multiplayer session your game stops matching the other players'."
-    },
-    {
-      "id": "fast_machines",
-      "name": "Machines Craft 10 Times As Fast",
-      "category": "units",
-      "control": "toggle",
-      "action": "patch",
-      "site": "fast_machines",
-      "original": "F2 41 0F 59 80 20 07 00 00",
-      "cave": "F2 41 0F 59 80 20 07 00 00 48 B8 00 00 00 00 00 00 24 40 66 48 0F 6E D0 F2 0F 59 C2 E9 site+9",
-      "hotkey": "Ctrl+F1",
-      "description": "Assembling machines, furnaces, chemical plants, refineries and rocket silos work at 10 times their speed.",
-      "warning": "Single player only. In a multiplayer session your game stops matching the other players'."
-    },
-    {
-      "id": "fast_drills",
-      "name": "Mining Drills Work 10 Times As Fast",
-      "category": "units",
-      "control": "toggle",
-      "action": "patch",
-      "site": "fast_drills",
-      "original": "F2 0F 59 9D 28 07 00 00",
-      "cave": "F2 0F 59 9D 28 07 00 00 48 B8 00 00 00 00 00 00 24 40 66 48 0F 6E C8 F2 0F 59 D9 E9 site+8",
-      "hotkey": "Ctrl+F2",
-      "description": "Mining drills and pumpjacks dig at 10 times their speed.",
-      "warning": "Single player only. In a multiplayer session your game stops matching the other players'."
-    },
+    {"id": "buildings_safe", "name": "Buildings Take No Damage", "category": "items", "control": "toggle", "action": "patch", "site": "buildings_safe", "original": "48 8B 84 24 80 00 00 00", "cave": "80 B9 90 00 00 00 01 75 0B 41 0F 2F 39 77 05 E9 site-11 48 8B 84 24 80 00 00 00 E9 site+8", "hotkey": "F11", "description": "Everything that belongs to you stays whole: walls, machines, rails, vehicles, trains and robots.", "warning": "Single player only. In a multiplayer session your game stops matching the other players'."},
+    {"id": "fast_machines", "name": "Machines 10x Faster", "category": "units", "control": "toggle", "action": "patch", "site": "fast_machines", "original": "F2 41 0F 59 80 20 07 00 00", "cave": "F2 41 0F 59 80 20 07 00 00 48 B8 00 00 00 00 00 00 24 40 66 48 0F 6E D0 F2 0F 59 C2 E9 site+9", "hotkey": "Ctrl+F1", "description": "Assembling machines, furnaces, chemical plants, refineries and rocket silos work at 10 times their speed.", "warning": "Single player only. In a multiplayer session your game stops matching the other players'."},
+    {"id": "fast_drills", "name": "Mining Drills 10x Faster", "category": "units", "control": "toggle", "action": "patch", "site": "fast_drills", "original": "F2 0F 59 9D 28 07 00 00", "cave": "F2 0F 59 9D 28 07 00 00 48 B8 00 00 00 00 00 00 24 40 66 48 0F 6E C8 F2 0F 59 D9 E9 site+8", "hotkey": "Ctrl+F2", "description": "Mining drills and pumpjacks dig at 10 times their speed.", "warning": "Single player only. In a multiplayer session your game stops matching the other players'."},
     {
       "id": "robot_speed",
       "name": "Robot Speed Bonus",
@@ -626,19 +454,6 @@
       "max": 1000,
       "step": 1,
       "description": "How many more items each robot carries.",
-      "warning": "Single player only. In a multiplayer session your game stops matching the other players'."
-    },
-    {
-      "id": "robot_battery",
-      "name": "Robot Battery Bonus",
-      "category": "units",
-      "control": "number",
-      "action": "set",
-      "value": "robot_battery",
-      "min": 0,
-      "max": 100,
-      "step": 1,
-      "description": "How much longer the batteries of your robots last. 0 is normal, 1 is twice as long.",
       "warning": "Single player only. In a multiplayer session your game stops matching the other players'."
     },
     {
@@ -820,50 +635,6 @@
       "description": "Shows enemies and changes on every part of the map you have uncovered, on the planet you are on.",
       "warning": "Single player only. In a multiplayer session your game stops matching the other players'."
     },
-    {
-      "id": "game_speed_preset",
-      "name": "Game Speed",
-      "category": "game",
-      "control": "select",
-      "action": "set",
-      "value": "game_speed",
-      "options": [
-        {
-          "name": "Normal",
-          "value": 1
-        },
-        {
-          "name": "Half speed",
-          "value": 0.5
-        },
-        {
-          "name": "Double speed",
-          "value": 2
-        },
-        {
-          "name": "4 times",
-          "value": 4
-        },
-        {
-          "name": "10 times",
-          "value": 10
-        }
-      ],
-      "description": "How fast the whole game runs. Your computer may not reach the highest speeds in a big factory.",
-      "warning": "Single player only. In a multiplayer session your game stops matching the other players'."
-    },
-    {
-      "id": "game_speed",
-      "name": "Exact Game Speed",
-      "category": "game",
-      "control": "number",
-      "action": "set",
-      "value": "game_speed",
-      "min": 0.1,
-      "max": 100,
-      "step": 0.5,
-      "description": "The same speed as a number. 1 is normal.",
-      "warning": "Single player only. In a multiplayer session your game stops matching the other players'."
-    }
+    {"id": "game_speed", "name": "Game Speed", "category": "game", "control": "number", "action": "set", "value": "game_speed", "min": 0.1, "max": 100, "step": 0.5, "description": "The same speed as a number. 1 is normal.", "warning": "Single player only. In a multiplayer session your game stops matching the other players'."}
   ]
 }

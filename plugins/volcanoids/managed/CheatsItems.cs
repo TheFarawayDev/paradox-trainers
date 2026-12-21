@@ -38,15 +38,24 @@ namespace ParadoxVolcanoids
                 Tell("There is no room for more " + item.Name + ".", false);
         }
 
+        // The resource picked in the list, or nothing yet.
+        private static ItemDefinition Chosen()
+        {
+            uint picked = Host.Find("res_choice").Picked;
+            string name = picked == 0 ? null : resources.FirstOrDefault(r => Host.Key32(r) == picked);
+            return name != null ? Item(name) : null;
+        }
+
         private static void RegisterMoney()
         {
             Choice(MONEY, "resources_where");
-            foreach (string r in resources)
-            {
-                string name = r;
+            // The ones used most have a row of their own; the list reaches all of them.
+            foreach (string name in new[] { "CoalOre", "CopperIngot", "IronIngot", "TitaniumIngot", "CrystalIngot", "DiamondIngot", "AlloyT1Ingot", "AlloyT2Ingot", "AlloyT3Ingot", "BlackPowder" })
                 Number(MONEY, "res_" + name.ToLowerInvariant(), Kind.Int, () => Store().GetAmount(Item(name), int.MaxValue), v => SetAmount(Item(name), (int)Math.Max(0, v)),
                     () => pack != null && Item(name) != null);
-            }
+            Choice(MONEY, "res_choice");
+            Number(MONEY, "res_amount", Kind.Int, () => Store().GetAmount(Chosen(), int.MaxValue), v => SetAmount(Chosen(), (int)Math.Max(0, v)),
+                () => pack != null && Chosen() != null);
             Button(MONEY, "fill_resources", () =>
             {
                 foreach (string r in resources)
@@ -59,10 +68,10 @@ namespace ParadoxVolcanoids
 
         // ------------------------------------------------------------ the weapon in the player's hands
         private static WeaponStatsModification tuning;
-        private static Entry damage, fireRate, range, projectiles, bulletSpeed, oneHit, noRecoil, accurate;
+        private static Entry damage, fireRate, oneHit, noRecoil, accurate;
 
         private static bool Tuned() =>
-            oneHit.On || noRecoil.On || accurate.On || damage.Value != 1 || fireRate.Value != 1 || range.Value != 1 || projectiles.Value != 1 || bulletSpeed.Value != 1;
+            oneHit.On || noRecoil.On || accurate.On || damage.Value != 1 || fireRate.Value != 1;
 
         // Every weapon reads its numbers through a list of changes (the game uses it for attachments), so one
         // more on the weapon in hand changes the player's shots and nobody else's.
@@ -86,9 +95,6 @@ namespace ParadoxVolcanoids
                 if (weapon == null) return;
                 tuning.DamageMultiplier = oneHit.On ? 100000f : (float)damage.Value;
                 tuning.RateOfFireMultiplier = (float)fireRate.Value;
-                tuning.RangeMultiplier = tuning.EffectiveRangeMultiplier = (float)range.Value;
-                tuning.ProjectileCountMultiplier = (float)projectiles.Value;
-                tuning.MuzzleVelocityMultiplier = (float)bulletSpeed.Value;
                 tuning.RecoilVerticalMultiplier = tuning.RecoilHorizontalMultipler = tuning.RecoilFirstShotMultiplier = noRecoil.On ? 0f : 1f;
                 tuning.SpreadMultiplier = tuning.HipConeMultiplier = tuning.AimConeMultiplier = accurate.On ? 0f : 1f;
             }
@@ -132,25 +138,12 @@ namespace ParadoxVolcanoids
                 var r = Gun != null ? Gun.Reloader as WeaponReloaderDefault : null;
                 if (r != null && !r.IsReloading && r.LoadedAmmoItem != null && r.LoadedAmmoAmount < r.AmmoCapacity) r.SetLoadedAmmo(r.LoadedAmmoItem, r.AmmoCapacity);
             });
-            Flag(ITEMS, "instant_reload", null, () =>
-            {
-                if (Gun != null && Gun.Reloader != null && Gun.Reloader.IsReloading && Gun.Reloader.ReloadCooldown > 0.05f) Hidden.ReloadCooldown.SetValue(Gun.Reloader, 0.05f);
-            });
             oneHit = Flag(ITEMS, "one_hit_kills");
             noRecoil = Flag(ITEMS, "no_recoil");
             accurate = Flag(ITEMS, "perfect_accuracy");
-            Entry steady = Flag(ITEMS, "no_weapon_sway");
-            new Held<float>(Rules, o => ((DevSettings)o).ToolMovementSpring, (o, v) => ((DevSettings)o).ToolMovementSpring = v, () => steady.On, v => 0f);
-            new Held<float>(Rules, o => ((DevSettings)o).ToolRotationSpring, (o, v) => ((DevSettings)o).ToolRotationSpring = v, () => steady.On, v => 0f);
             damage = Setting(ITEMS, "weapon_damage", 1);
             fireRate = Setting(ITEMS, "fire_rate", 1);
-            range = Setting(ITEMS, "weapon_range", 1);
-            projectiles = Setting(ITEMS, "projectiles", 1);
-            bulletSpeed = Setting(ITEMS, "bullet_speed", 1);
             new WeaponTuning();
-            Number(ITEMS, "loaded_ammo", Kind.Int, () => Gun.Reloader.LoadedAmmoAmount,
-                v => Gun.Reloader.SetLoadedAmmo(Gun.Reloader.LoadedAmmoItem, (int)Math.Max(0, v)),
-                () => Gun != null && Gun.Reloader is WeaponReloaderDefault && Gun.Reloader.LoadedAmmoItem != null);
 
             Times(ITEMS, "mining_speed", Pick, m => m.MiningAmount, (m, v) => m.MiningAmount = v);
             Times(ITEMS, "mining_yield", Pick, m => m.MiningEfficiency, (m, v) => m.MiningEfficiency = v);
@@ -165,19 +158,15 @@ namespace ParadoxVolcanoids
             }, HasShip);
 
             Setting(ITEMS, "give_amount", 1, Kind.Int);
-            foreach (string g in new[] { "weapon", "ammo", "tool", "module", "station", "furniture", "upgrade", "schematic", "cog" })
+            Choice(ITEMS, "item_choice");
+            Button(ITEMS, "give_item", () =>
             {
-                string group = g;
-                Choice(ITEMS, group + "_choice");
-                Button(ITEMS, "give_" + group, () =>
-                {
-                    ItemDefinition d = Picked(group + "_choice");
-                    if (d == null) return;
-                    int want = (int)Math.Max(1, Math.Min(100000, Host.Find("give_amount").Value));
-                    int got = Give(d, want, false);
-                    Tell(got == want ? "You got " + d.Name + " x" + got + "." : got > 0 ? "There was only room for " + got + "." : "There is no room for that.", got > 0);
-                }, () => pack != null);
-            }
+                ItemDefinition d = Picked("item_choice");
+                if (d == null) return;
+                int want = (int)Math.Max(1, Math.Min(100000, Host.Find("give_amount").Value));
+                int got = Give(d, want, false);
+                Tell(got == want ? "You got " + d.Name + " x" + got + "." : got > 0 ? "There was only room for " + got + "." : "There is no room for that.", got > 0);
+            }, () => pack != null);
         }
     }
 }

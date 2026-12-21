@@ -15,9 +15,9 @@ namespace ParadoxTerraria
 
         private static void RegisterMoney()
         {
-            for (int i = coins.Length - 1; i >= 0; i--)
+            foreach (string c in new[] { "PlatinumCoin", "GoldCoin" })
             {
-                string coin = coins[i];
+                string coin = c;
                 Number(MONEY, "coins_" + coin.Replace("Coin", "").ToLowerInvariant(), Kind.Int, () => Count(me, Id("ItemID", coin)),
                     v => SetCount(me, Id("ItemID", coin), Math.Max(0, (int)v)), Alive);
             }

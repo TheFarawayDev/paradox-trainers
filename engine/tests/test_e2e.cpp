@@ -1094,6 +1094,45 @@ TEST(e2e_set_up_ahead_of_time)
     t.stop();
 }
 
+// One switch, two cheats: the part follows its lead both ways and never needs a click of its own.
+TEST(e2e_parts_follow_their_lead)
+{
+    const auto exe = test::targetExe();
+    REQUIRE(!exe.empty());
+    const auto whole = writeCheatFile(exe, true);
+    REQUIRE(!whole.empty());
+    std::string text = test::readText(whole);
+    const std::string at = "\"id\":\"no_gold_tick\",";
+    const std::string spaced = "\"id\": \"no_gold_tick\",";
+    const std::string& found = text.find(at) != std::string::npos ? at : spaced;
+    const size_t pos = text.find(found);
+    REQUIRE(pos != std::string::npos);
+    text.insert(pos + found.size(), "\"part_of\": \"god\",");
+    const auto file = whole.parent_path() / "trainer-parts.json";
+    test::writeText(file, text);
+    Target t;
+    REQUIRE(t.start(exe, test::workDir() / "e2e" / "truth-parts.json"));
+    EngineOptions opt;
+    opt.cheatFile = file;
+    opt.pid = t.pid();
+    opt.hotkeys = false;
+    Engine eng(opt);
+    REQUIRE(eng.start());
+    CHECK_MSG(waitFor([&] { const auto c = cheat(eng.status(), "no_gold_tick"); return c && c->available; }), describe(eng.status()));
+    CHECK(eng.toggle("god", true).ok);
+    CHECK(cheat(eng.status(), "no_gold_tick")->on);
+    CHECK(eng.toggle("god", false).ok);
+    CHECK(!cheat(eng.status(), "no_gold_tick")->on);
+    // set up ahead of time, both come on together
+    eng.detach();
+    CHECK(eng.arm("god").ok);
+    eng.attach();
+    CHECK(waitFor([&] { const auto c = cheat(eng.status(), "god"); return c && c->on; }));
+    CHECK(cheat(eng.status(), "no_gold_tick")->on);
+    eng.stop();
+    t.stop();
+}
+
 // A file with errors that still has values and cheats (the app shows them with the problems).
 TEST(e2e_bad_cheat_file_with_cheats)
 {

@@ -34,7 +34,7 @@ const std::vector<std::string> kTrainerOptional = {"updated", "multiplayer", "pl
 const std::vector<std::string> kBuildRequired = {"pe_timestamp", "size_of_image"};
 const std::vector<std::string> kBuildOptional = {"label"};
 const std::vector<std::string> kCheatBase = {"id", "name", "category", "control", "action"};
-const std::vector<std::string> kCheatOptional = {"description", "hotkey", "requires", "warning"};
+const std::vector<std::string> kCheatOptional = {"description", "hotkey", "part_of", "requires", "warning"};
 const std::vector<std::string> kCheatExtras = {"value", "to", "on", "off", "mask", "site", "bytes", "original", "min",
                                                "max", "step", "amount", "options", "plugin_command", "args", "cave"};
 const std::vector<std::string> kNumberKeys = {"to", "on", "off", "min", "max", "step", "amount"};
@@ -442,6 +442,7 @@ void structureCheat(Checker& ck, const Value& c, const std::string& w)
     ck.text(c, "description", w);
     ck.text(c, "warning", w);
     ck.string(c, "hotkey", w, [](std::string_view s) { return isHotkeyText(s); }, "a hotkey like F1, Ctrl+F2 or Shift+Num5");
+    ck.string(c, "part_of", w, reId, "a cheat id");
     ck.string(c, "value", w, reName, "a value name");
     ck.string(c, "site", w, reName, "a signature name");
     ck.string(c, "bytes", w, reBytes, "hex bytes like \"90 90\"");
@@ -1116,6 +1117,14 @@ std::vector<Problem> validate(const Value& doc, const SigsFile* sigs, const std:
                 }
             }
         }
+        if (const Value* part = c.find("part_of"); part && part->isString()) {
+            const Value* lead = findId(part->asString());
+            const auto isToggle = [](const Value& v) { const std::string* ctl = str(v.find("control")); return ctl && *ctl == "toggle"; };
+            if (!lead) ck.err(w, "part of cheat " + part->asString() + ", which does not exist");
+            else if (!isToggle(*lead) || !isToggle(c)) ck.err(w, "part of cheat " + part->asString() + ", but both must be toggles");
+            else if (lead->has("part_of")) ck.err(w, "part of cheat " + part->asString() + ", which is a part itself");
+            if (c.has("hotkey") || c.has("requires")) ck.err(w, "a part has no \"hotkey\" or \"requires\" of its own");
+        }
         semanticCheat(ck, c, w, vals, trainer, sigNames, sigs);
     }
     // requires cycles
@@ -1216,6 +1225,7 @@ void buildModel(CheatFile& cf)
             ch.description = s("description");
             ch.warning = s("warning");
             ch.hotkey = s("hotkey");
+            ch.partOf = s("part_of");
             const std::string ctl = s("control"), act = s("action");
             for (size_t i = 0; i < kControls.size(); ++i)
                 if (kControls[i] == ctl) ch.control = static_cast<Control>(i);

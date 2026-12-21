@@ -44,7 +44,6 @@ public class ActorData : global::BaseObjectData
     public global::System.Int32 @renown { get => throw null; set { } }
     public global::System.Int32 @kills { get => throw null; set { } }
     public global::System.Int32 @age_overgrowth { get => throw null; set { } }
-    public global::System.Int32 @loot { get => throw null; set { } }
     public global::System.Int32 @money { get => throw null; set { } }
     public global::System.Int32 @level { get => throw null; set { } }
     public global::System.Int32 @experience { set { } }
@@ -162,7 +161,6 @@ public class CityManager : global::MetaSystemManager<global::City, global::CityD
 }
 public class Config
 {
-    public static global::System.Boolean @autosaves;
     public static global::System.Boolean @game_loaded;
     public static global::WorldTimeScaleAsset @time_scale_asset;
     public Config() { }
@@ -336,7 +334,6 @@ public class WorldAgeManager
     public WorldAgeManager() { }
     public global::System.Int32 @getCurrentSlotIndex() => throw null;
     public void @setAgeToSlot(global::WorldAgeAsset @pAsset, global::System.Int32 @pSlotIndex) => throw null;
-    public void @startNextAge(global::System.Single @pStartProgress = 0f) => throw null;
 }
 public class WorldLog
 {

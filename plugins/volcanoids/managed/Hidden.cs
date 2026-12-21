@@ -25,7 +25,6 @@ namespace ParadoxVolcanoids
         internal static readonly FieldInfo TableInputs = Field<Worktable>("m_loadedInputs", typeof(Recipe));
         internal static readonly FieldInfo TableInputAmount = Field<Worktable>("m_loadedInputAmount", typeof(int));
         internal static readonly FieldInfo TableManual = Field<Worktable>("m_manual", typeof(bool));
-        internal static readonly FieldInfo DroneMining = Field<MiningDrone>("m_miningAmount", typeof(int));
         internal static readonly FieldInfo MissionTime = Field<DrillshipMissionInfo>("m_remainingTime", typeof(float));
         internal static readonly FieldInfo WorkTime = Field<CogWorkMission>("m_remainingTime", typeof(float));
         internal static readonly FieldInfo IslandTime = Field<Island>("m_normalizedTime", typeof(float));
@@ -46,6 +45,6 @@ namespace ParadoxVolcanoids
             return m;
         }
 
-        public static bool AllFound => all.Count == 19 && all.All(m => m != null);
+        public static bool AllFound => all.Count == 18 && all.All(m => m != null);
     }
 }

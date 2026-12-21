@@ -8,13 +8,11 @@ public class Armor : global::HealthFilter
 {
     public Armor() { }
     public global::ArmorDefinition @Definition { get => throw null; }
-    public global::System.Single @HP { get => throw null; }
     public global::System.Single @Level { get => throw null; }
     public void @SetArmor(global::ArmorDefinition @armor, global::System.Single @level) => throw null;
 }
 public class ArmorDefinition : global::Definition
 {
-    public global::System.Single @MaxHP;
     public ArmorDefinition() { }
 }
 public class CharacterActuator : global::UnityEngine.MonoBehaviour
@@ -22,7 +20,6 @@ public class CharacterActuator : global::UnityEngine.MonoBehaviour
     public CharacterActuator() { }
     public struct Constants
     {
-        public global::System.Single @GravityMultiplier;
         public global::System.Single @JumpSpeed;
     }
 }
@@ -34,14 +31,6 @@ public class ClaimDrillshipSpawner : global::UnityEngine.MonoBehaviour
 public class CogHealth : global::Health
 {
     public CogHealth() { }
-}
-public class CogHunt : global::UnityEngine.Networking.NetworkBehaviour
-{
-    public CogHunt() { }
-    public static global::CogHunt @Instance { get => throw null; }
-    public static global::System.Boolean @IsActive { get => throw null; }
-    public void @Expire() => throw null;
-    public void @SetStartTime(global::System.Single @startTime) => throw null;
 }
 public abstract class CogMission : global::TrackingBehaviour<global::CogMission>
 {
@@ -56,7 +45,6 @@ public class CogThreatLevel : global::UnityEngine.Networking.NetworkBehaviour
 public class CogWorkMission : global::CogMission
 {
     public CogWorkMission() { }
-    public global::System.Single @RemainingTime { get => throw null; }
 }
 public class CommonStats : global::RuntimeAssetCache<global::CommonStats>
 {
@@ -71,15 +59,11 @@ public class DestroyedModule : global::UnityEngine.Networking.NetworkBehaviour
 }
 public class DevSettings
 {
-    public global::System.Single @AIEffectiveRangeMultiplier;
-    public global::System.Single @AIMaxRangeMultiplier;
     public global::System.Boolean @DisableAI;
     public global::System.Boolean @DisableAgentSpawner;
     public global::System.Boolean @DisableBlastDeath;
-    public global::System.Boolean @DisableCrewChecks;
     public global::System.Boolean @DisableDrillshipSpawner;
     public global::System.Boolean @DisableTurrets;
-    public global::System.Boolean @FullHelp;
     public global::System.Single @HackSpeed;
     public global::System.Boolean @InfiniteAmmo;
     public global::System.Boolean @InfiniteBuilding;
@@ -88,8 +72,6 @@ public class DevSettings
     public global::System.Single @IslandTimeMultiplier;
     public global::System.Single @ProductionMultiplier;
     public global::System.Single @SurfaceSpeed;
-    public global::System.Single @ToolMovementSpring;
-    public global::System.Single @ToolRotationSpring;
     public global::System.Single @UndergroundSpeed;
     public global::System.Boolean @UnlockQuests;
     public DevSettings() { }
@@ -102,18 +84,12 @@ public abstract class Drillship : global::UnityEngine.MonoBehaviour
 public class DrillshipMissionInfo : global::UnityEngine.MonoBehaviour
 {
     public DrillshipMissionInfo() { }
-    public global::System.Single @RemainingTime { get => throw null; }
-    public void @Expire() => throw null;
 }
 public class DrillshipTemperature : global::UnityEngine.MonoBehaviour
 {
     public DrillshipTemperature() { }
     public global::System.Single @Temperature { get => throw null; }
     public global::System.Single @Redline { get => throw null; }
-}
-public class DropCrate : global::UnityEngine.Networking.NetworkBehaviour
-{
-    public DropCrate() { }
 }
 public class FactoryStation : global::Producer
 {
@@ -126,17 +102,11 @@ public static class GameProgression
 }
 public class GameSettings : global::SettingsBase<global::GameSettings>
 {
-    public global::System.Single @AttackGroupSize;
-    public global::System.Single @DefenseGroupSize;
     public global::System.Single @DepositRichness;
-    public global::System.Single @DrillshipDifficulty;
     public global::System.Single @EnemyIncomingDamage;
     public global::System.Single @EnemyRespawnRate;
     public global::System.Single @EruptionFrequency;
-    public global::System.Single @GroupSizePerExtraPlayer;
     public global::System.Single @PlayerIncomingDamage;
-    public global::System.Single @RespawnRatePerExtraPlayer;
-    public global::System.Single @WorkGroupSize;
     public GameSettings() { }
     public static global::GameSettings @Current { get => throw null; }
 }
@@ -250,17 +220,11 @@ public class LandingSite : global::TrackingBehaviour<global::LandingSite>, globa
     public LandingSite() { }
     public global::System.String @Name { get => throw null; }
     public global::Train @Train { get => throw null; }
-    public static global::LandingSite @FindNext(global::LandingSite @current, global::System.Int32 @offset) => throw null;
 }
 public class MapMemory : global::UnityEngine.Networking.NetworkBehaviour
 {
     public MapMemory() { }
-    public void @ClearAll() => throw null;
     public void @RevealAll() => throw null;
-}
-public class MiningDrone : global::UnityEngine.Networking.NetworkBehaviour
-{
-    public MiningDrone() { }
 }
 public abstract class NetworkInterpolationBase : global::UnityEngine.MonoBehaviour
 {
@@ -292,12 +256,6 @@ public class PlayerMovement : global::NetworkPlayerTransform<global::PlayerInput
 public struct PlayerMovementState : global::UnityEngine.Networking.INetworkSerializable
 {
 }
-public class PlayerRespawn : global::UnityEngine.Networking.NetworkBehaviour
-{
-    public PlayerRespawn() { }
-    public global::System.Boolean @CanRevive { get => throw null; }
-    public void @Revive(global::System.Single @healthLevel, global::UnityEngine.Networking.NetworkIdentity @reviver) => throw null;
-}
 public class PlayerSafeGuard : global::UnityEngine.MonoBehaviour
 {
     public PlayerSafeGuard() { }
@@ -306,7 +264,6 @@ public class PlayerSafeGuard : global::UnityEngine.MonoBehaviour
 public class PlayerSaving : global::UnityEngine.MonoBehaviour
 {
     public PlayerSaving() { }
-    public global::System.Double @LastAutoSaveTime { set { } }
     public global::System.Boolean @CanSave { get => throw null; }
     public void @QuickSave() => throw null;
 }
@@ -316,10 +273,6 @@ public class PowerPlant : global::UnityEngine.Networking.NetworkBehaviour
     public global::System.Single @StoredFuelEnergy;
     public PowerPlant() { }
 }
-public abstract class PreciseColliderBase : global::UnityEngine.MonoBehaviour
-{
-    public PreciseColliderBase() { }
-}
 public abstract class Producer : global::UnityEngine.Networking.NetworkBehaviour
 {
     public Producer() { }
@@ -328,10 +281,6 @@ public abstract class Producer : global::UnityEngine.Networking.NetworkBehaviour
     public global::System.Single @Progress { get => throw null; }
     public virtual global::System.Int32 @LoadedInputAmount { get => throw null; }
     public virtual global::InventoryBase @GetPullInventory() => throw null;
-}
-public class Ragdoll : global::PreciseColliderBase
-{
-    public Ragdoll() { }
 }
 public class Recipe : global::Definition
 {
@@ -356,9 +305,7 @@ public abstract class SettingsBase<T> : global::SettingsBase where T : class, ne
 public class Stamina : global::UnityEngine.MonoBehaviour
 {
     public Stamina() { }
-    public global::System.Single @MaxStamina { get => throw null; set { } }
     public global::System.Single @Level { set { } }
-    public global::System.Single @Recharge { get => throw null; set { } }
 }
 public class SurfaceMapReveal : global::UnityEngine.MonoBehaviour
 {
@@ -390,7 +337,6 @@ public class Tools : global::ToolUser
 public class Train : global::UnityEngine.Networking.NetworkBehaviour
 {
     public Train() { }
-    public global::LandingSite @Location { get => throw null; }
     public global::LandingSite @ClosestLandingSite { get => throw null; }
     public global::ITrainTarget @Target { get => throw null; }
     public global::System.Boolean @IsOnSurface { get => throw null; }
@@ -398,7 +344,6 @@ public class Train : global::UnityEngine.Networking.NetworkBehaviour
 }
 public class TrainCoreItemDefinition : global::ItemDefinition
 {
-    public global::System.Int32 @MaxEnergy;
     public global::System.Int32 @SlotCount;
     public TrainCoreItemDefinition() { }
 }
@@ -406,7 +351,6 @@ public class TrainCrew : global::UnityEngine.Networking.NetworkBehaviour
 {
     public TrainCrew() { }
     public global::System.Boolean @IsAiOwned { get => throw null; }
-    public global::System.Boolean @CanUse(global::UnityEngine.GameObject @user) => throw null;
 }
 public static class TrainCrewExtensions
 {
@@ -450,7 +394,6 @@ public class TrainUpgrades : global::InventoryBase
     public global::TrainDrillItemDefinition @Drill { get => throw null; set { } }
     public global::TrainTracksItemDefinition @Tracks { get => throw null; set { } }
     public global::TrainHullItemDefinition @Hull { get => throw null; set { } }
-    public global::System.Single @Radar { get => throw null; set { } }
     public global::System.Boolean @IsInstalled(global::ItemDefinition @upgradeItem) => throw null;
 }
 public static class TrainWagonExtensions
@@ -493,7 +436,6 @@ public abstract class WeaponReloader : global::UnityEngine.Networking.NetworkBeh
     public virtual global::System.Int32 @AmmoCapacity { get => throw null; }
     public virtual global::System.Int32 @LoadedAmmoAmount { get => throw null; }
     public virtual global::ItemDefinition @LoadedAmmoItem { get => throw null; }
-    public global::System.Single @ReloadCooldown { get => throw null; }
     public global::System.Boolean @IsReloading { get => throw null; }
     public virtual void @SetLoadedAmmo(global::ItemDefinition @ammo, global::System.Int32 @amount) => throw null;
 }
@@ -516,11 +458,7 @@ public class WeaponStatsModification : global::WeaponModification
 {
     public global::System.Single @AimConeMultiplier;
     public global::System.Single @DamageMultiplier;
-    public global::System.Single @EffectiveRangeMultiplier;
     public global::System.Single @HipConeMultiplier;
-    public global::System.Single @MuzzleVelocityMultiplier;
-    public global::System.Single @ProjectileCountMultiplier;
-    public global::System.Single @RangeMultiplier;
     public global::System.Single @RateOfFireMultiplier;
     public global::System.Single @RecoilFirstShotMultiplier;
     public global::System.Single @RecoilHorizontalMultipler;

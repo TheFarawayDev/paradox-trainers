@@ -45,10 +45,6 @@ namespace RimWorld
     {
         public Bill_Production() { }
     }
-    public class Blight : global::Verse.Thing
-    {
-        public Blight() { }
-    }
     public abstract class Blueprint : global::Verse.ThingWithComps
     {
         public Blueprint() { }
@@ -128,15 +124,6 @@ namespace RimWorld
     {
         public CompOverseerSubject() { }
     }
-    public abstract class CompPower : global::Verse.ThingComp
-    {
-        public CompPower() { }
-    }
-    public class CompPowerBattery : global::RimWorld.CompPower
-    {
-        public CompPowerBattery() { }
-        public void @SetStoredEnergyPct(global::System.Single @pct) => throw null;
-    }
     public class CompProperties_Refuelable : global::Verse.CompProperties
     {
         public global::System.Single @fuelCapacity;
@@ -178,23 +165,12 @@ namespace RimWorld
     {
         public global::System.Boolean @allowBigThreats;
         public global::System.Boolean @allowIntroThreats;
-        public global::System.Single @butcherYieldFactor;
         public global::System.Single @colonistMoodOffset;
         public global::System.Single @cropYieldFactor;
-        public global::System.Single @deepDrillInfestationChanceFactor;
-        public global::System.Single @diseaseIntervalFactor;
-        public global::System.Single @enemyDeathOnDownedChanceFactor;
-        public global::System.Single @foodPoisonChanceFactor;
-        public global::System.Single @friendlyFireChanceFactor;
-        public global::System.Single @maintenanceCostFactor;
-        public global::System.Single @manhunterChanceOnDamageFactor;
         public global::System.Single @mineYieldFactor;
-        public global::System.Single @playerPawnInfectionChanceFactor;
         public global::System.Single @questRewardValueFactor;
         public global::System.Single @raidLootPointsFactor;
-        public global::System.Single @researchSpeedFactor;
         public global::System.Single @threatScale;
-        public global::System.Single @tradePriceFactorLoss;
         public Difficulty() { }
     }
     public class DifficultyDef : global::Verse.Def
@@ -245,10 +221,6 @@ namespace RimWorld
         public global::System.Boolean @OnCooldown { get => throw null; }
         public void @ResetCooldown() => throw null;
     }
-    public static class FactionUtility
-    {
-        public static global::System.Boolean @HostileTo(this global::RimWorld.Faction @fac, global::RimWorld.Faction @other) => throw null;
-    }
     public static class ForbidUtility
     {
         public static void @SetForbidden(this global::Verse.Thing @t, global::System.Boolean @value, global::System.Boolean @warnOnFail = true) => throw null;
@@ -283,10 +255,6 @@ namespace RimWorld
         public const global::System.Int32 @TicksPerDay = 60000;
         public const global::System.Int32 @TicksPerHour = 2500;
         public const global::System.Int32 @TicksPerQuadrum = 900000;
-    }
-    public static class GenGuest
-    {
-        public static void @EnslavePrisoner(global::Verse.Pawn @warden, global::Verse.Pawn @prisoner) => throw null;
     }
     public static class GenHostility
     {
@@ -421,7 +389,6 @@ namespace RimWorld
         public Need() { }
         public virtual global::System.Single @MaxLevel { get => throw null; }
         public virtual global::System.Single @CurLevel { set { } }
-        public global::System.Single @CurLevelPercentage { get => throw null; set { } }
     }
     public class NeedDef : global::Verse.Def
     {
@@ -497,9 +464,6 @@ namespace RimWorld
     public class Pawn_IdeoTracker
     {
         public Pawn_IdeoTracker() { }
-        public global::RimWorld.Ideo @Ideo { get => throw null; }
-        public global::System.Single @Certainty { get => throw null; }
-        public void @OffsetCertainty(global::System.Single @offset) => throw null;
         public void @SetIdeo(global::RimWorld.Ideo @ideo) => throw null;
     }
     public class Pawn_NeedsTracker
@@ -531,7 +495,6 @@ namespace RimWorld
     {
         public global::System.Collections.Generic.List<global::RimWorld.SkillRecord> @skills;
         public Pawn_SkillTracker() { }
-        public global::RimWorld.SkillRecord @GetSkill(global::RimWorld.SkillDef @skillDef) => throw null;
     }
     public class Pawn_StoryTracker
     {
@@ -553,7 +516,6 @@ namespace RimWorld
         public global::System.Boolean @sown;
         public Plant() { }
         public virtual global::System.Single @Growth { get => throw null; set { } }
-        public global::RimWorld.Blight @Blight { get => throw null; }
         public virtual void @PlantCollected(global::Verse.Pawn @by, global::RimWorld.PlantDestructionMode @plantDestructionMode) => throw null;
         public virtual global::System.Int32 @YieldNow() => throw null;
     }
@@ -613,6 +575,7 @@ namespace RimWorld
     public class SkillRecord
     {
         public const global::System.Int32 @MaxLevel = 20;
+        public global::RimWorld.SkillDef @def;
         public global::System.Int32 @levelInt;
         public global::RimWorld.Passion @passion;
         public global::System.Single @xpSinceLastLevel;
@@ -839,11 +802,9 @@ namespace Verse
         public static global::System.Boolean @enableStoryteller;
         public static global::System.Boolean @fastCaravans;
         public static global::System.Boolean @fastCrafting;
-        public static global::System.Boolean @fastLearning;
         public static global::System.Boolean @fastResearch;
         public static global::System.Boolean @godMode;
         public static global::System.Boolean @ignoreGravshipRange;
-        public static global::System.Boolean @instantRecruit;
         public static global::System.Boolean @unlimitedPower;
     }
     public static class DebugViewSettings
@@ -859,7 +820,6 @@ namespace Verse
     public static class DefDatabase<T> where T : global::Verse.Def
     {
         public static global::System.Collections.Generic.List<T> @AllDefsListForReading { get => throw null; }
-        public static T @GetNamed(global::System.String @defName, global::System.Boolean @errorOnFail = true) => throw null;
         public static T @GetNamedSilentFail(global::System.String @defName) => throw null;
     }
     public class Designation
@@ -919,11 +879,6 @@ namespace Verse
         public global::System.Boolean @permadeathMode;
         public global::System.String @permadeathModeUniqueName;
         public GameInfo() { }
-    }
-    public class GasGrid
-    {
-        public GasGrid() { }
-        public void @Debug_ClearAll() => throw null;
     }
     public static class GenCollection
     {
@@ -1048,7 +1003,6 @@ namespace Verse
         public global::Verse.DesignationManager @designationManager;
         public global::Verse.FogGrid @fogGrid;
         public global::RimWorld.GameConditionManager @gameConditionManager;
-        public global::Verse.GasGrid @gasGrid;
         public global::Verse.ListerBuildings @listerBuildings;
         public global::RimWorld.ListerBuildingsRepairable @listerBuildingsRepairable;
         public global::RimWorld.ListerFilthInHomeArea @listerFilthInHomeArea;
@@ -1056,8 +1010,6 @@ namespace Verse
         public global::Verse.MapPawns @mapPawns;
         public global::RimWorld.PassingShipManager @passingShipManager;
         public global::Verse.PollutionGrid @pollutionGrid;
-        public global::Verse.SandGrid @sandGrid;
-        public global::Verse.SnowGrid @snowGrid;
         public global::RimWorld.WaterBodyTracker @waterBodyTracker;
         public global::RimWorld.WeatherManager @weatherManager;
         public Map() { }
@@ -1135,7 +1087,6 @@ namespace Verse
         public Pawn_AgeTracker() { }
         public global::System.Int32 @AgeBiologicalYears { get => throw null; }
         public global::System.Int64 @AgeBiologicalTicks { get => throw null; set { } }
-        public global::System.Int64 @AdultMinAgeTicks { get => throw null; }
         public global::System.Boolean @Adult { get => throw null; }
         public global::System.Boolean @AtMaxGrowthTier { get => throw null; }
     }
@@ -1149,7 +1100,6 @@ namespace Verse
         public global::Verse.Pawn @pawn;
         public Pawn_EquipmentTracker() { }
         public global::System.Collections.Generic.List<global::Verse.ThingWithComps> @AllEquipmentListForReading { get => throw null; }
-        public void @DropAllEquipment(global::Verse.IntVec3 @pos, global::System.Boolean @forbid = true, global::System.Boolean @rememberPrimary = false) => throw null;
     }
     public class Pawn_HealthTracker
     {
@@ -1212,19 +1162,9 @@ namespace Verse
     public struct Rot4
     {
     }
-    public class SandGrid
-    {
-        public SandGrid() { }
-        public void @SetDepth(global::Verse.IntVec3 @c, global::System.Single @newDepth) => throw null;
-    }
     public class SimpleCurve
     {
         public SimpleCurve() { }
-    }
-    public class SnowGrid
-    {
-        public SnowGrid() { }
-        public void @SetDepth(global::Verse.IntVec3 @c, global::System.Single @newDepth) => throw null;
     }
     public class StuffProperties
     {

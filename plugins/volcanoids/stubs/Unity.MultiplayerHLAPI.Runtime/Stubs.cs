@@ -9,10 +9,6 @@ namespace UnityEngine.Networking
     {
         public NetworkBehaviour() { }
     }
-    public class NetworkIdentity : global::UnityEngine.MonoBehaviour
-    {
-        public NetworkIdentity() { }
-    }
     public class NetworkServer
     {
         public NetworkServer() { }

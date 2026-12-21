@@ -76,9 +76,12 @@ namespace ParadoxWorldBox
         private static Entry Switch(int list, string id, DebugOption option)
         {
             Entry e = Flag(list, id);
-            new Held<bool>(() => Game, o => DebugConfig.isOn(option), (o, v) => DebugConfig.setOption(option, v, false), () => e.On, v => true);
+            Hold(e, option);
             return e;
         }
+
+        private static void Hold(Entry e, DebugOption option) =>
+            new Held<bool>(() => Game, o => DebugConfig.isOn(option), (o, v) => DebugConfig.setOption(option, v, false), () => e.On, v => true);
 
         // ------------------------------------------------------------ the game, looked up once a frame
         internal static bool InWorld { get; private set; }
