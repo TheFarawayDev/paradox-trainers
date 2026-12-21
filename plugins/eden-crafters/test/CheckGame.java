@@ -9,11 +9,29 @@ import java.util.Map;
 // Every hidden name must be found, every hook must fit, and Java must accept each changed class.
 //   java -cp <classes> paradox.eden.CheckGame <a copy of the game's jar, named *.jar>
 public final class CheckGame {
+    // The stand-ins of the other test live in the same folder; here only the game's own classes count.
+    private static final class Own extends ClassLoader {
+        Own() {
+            super(CheckGame.class.getClassLoader());
+        }
+
+        @Override
+        protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+            if (name.startsWith("net.osaris.") || name.startsWith("com.badlogic.")) throw new ClassNotFoundException(name);
+            return super.loadClass(name, resolve);
+        }
+
+        @Override
+        public URL getResource(String name) {
+            return name.startsWith("net/osaris/") || name.startsWith("com/badlogic/") ? null : super.getResource(name);
+        }
+    }
+
     private static final class Changed extends URLClassLoader {
         private final Map<String, byte[]> code;
 
         Changed(URL[] jars, Map<String, byte[]> code) {
-            super(jars, CheckGame.class.getClassLoader());
+            super(jars, new Own());
             this.code = code;
         }
 
@@ -27,7 +45,7 @@ public final class CheckGame {
     public static void main(String[] a) throws Exception {
         URL[] jars = {Path.of(a[0]).toUri().toURL()};
         int bad = 0;
-        try (URLClassLoader game = new URLClassLoader(jars, CheckGame.class.getClassLoader())) {
+        try (URLClassLoader game = new URLClassLoader(jars, new Own())) {
             if (!Game.find(game)) throw new IllegalStateException("the game was not recognized");
             Map<String, byte[]> code = Game.changed();
             Game.names.types.forEach((k, v) -> System.out.println(k + " = " + v.replace(Names.G, "")));

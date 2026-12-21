@@ -28,7 +28,10 @@
     "money": { "type": "f32", "address": "player + off_money + ([player + off_pawn_controller] - [[[[[[g_engine]+off_game_viewport]+0x80]+0x38]]+0x30]) * 0x1000000000000",
       "x_note": "SCharacter.PlayerMoney of the captured character. The last term is 0 when that character's controller is the local player's (engine object -> GameViewport -> GameInstance +0x80 -> LocalPlayers data +0x38 -> first local player -> PlayerController +0x30) and pushes the address out of the usable range when it is not; see sigs.ini" },
     "xp": { "type": "i32", "address": "player + off_xp + ([player + off_pawn_controller] - [[[[[[g_engine]+off_game_viewport]+0x80]+0x38]]+0x30]) * 0x1000000000000",
-      "x_note": "SCharacter.PlayerXP of the captured character, with the same check that it is the local player's" }
+      "x_note": "SCharacter.PlayerXP of the captured character, with the same check that it is the local player's" },
+    "walk_speed": {"type": "f32", "address": "player + off_money + 0x100 + ([player + off_pawn_controller] - [[[[[[g_engine]+off_game_viewport]+0x80]+0x38]]+0x30]) * 0x1000000000000", "x_note": "SCharacter field at +0xC1C, 0x100 after the money"},
+    "run_speed": {"type": "f32", "address": "player + off_money + 0xFC + ([player + off_pawn_controller] - [[[[[[g_engine]+off_game_viewport]+0x80]+0x38]]+0x30]) * 0x1000000000000", "x_note": "SCharacter field at +0xC18, 0xFC after the money"},
+    "jump_strength": {"type": "f32", "address": "[player + 0x328] + 0x178 + ([player + off_pawn_controller] - [[[[[[g_engine]+off_game_viewport]+0x80]+0x38]]+0x30]) * 0x1000000000000", "x_note": "Character.CharacterMovement (+0x328) -> JumpZVelocity (+0x178), both from the reflection tables"}
   },
   "categories": [
     { "id": "player", "name": "Player" },
@@ -44,6 +47,9 @@
       "value": "xp", "amount": 1000, "hotkey": "F4",
       "description": "Adds 1,000 experience. Your level follows the next time you earn experience in the game.",
       "warning": "Single player only. In a multiplayer session your game stops matching the host's." },
+    {"id": "walk_speed", "name": "Walking Speed", "category": "player", "control": "number", "action": "set", "value": "walk_speed", "min": 50, "max": 5000, "step": 50, "description": "How fast you walk, in centimeters per second. Look at the number first to see what is normal.", "warning": "Single player only. In a multiplayer session your game stops matching the host's."},
+    {"id": "run_speed", "name": "Running Speed", "category": "player", "control": "number", "action": "set", "value": "run_speed", "min": 50, "max": 10000, "step": 100, "description": "How fast you run, in centimeters per second.", "warning": "Single player only. In a multiplayer session your game stops matching the host's."},
+    {"id": "jump_strength", "name": "Jump Strength", "category": "player", "control": "number", "action": "set", "value": "jump_strength", "min": 100, "max": 5000, "step": 100, "description": "How hard you jump. Look at the number first to see what is normal.", "warning": "Single player only. In a multiplayer session your game stops matching the host's."},
     { "id": "money", "name": "Money", "category": "money", "control": "number", "action": "set",
       "value": "money", "min": 0, "max": 10000000, "step": 1000,
       "description": "Your money. Type an amount and press Enter or Apply. It can be changed while you walk around in a game; if the amount on screen does not follow at once, it does the next time you earn or spend money.",
