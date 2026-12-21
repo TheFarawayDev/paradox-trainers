@@ -3,7 +3,7 @@
   "x_note": "WorldBox is a Unity game whose code is made while it runs, so there are no fixed places in memory: this trainer works through an in-game helper (plugins/worldbox), and every value below is a slot of the block it shares. The key in an address is the 64-bit FNV-1a hash of the value's name, the value of an option the 32-bit one of the id the game knows it by. Every game member the helper uses was checked against the game's own code (build 19962337); nothing has been tried in the running game yet. The game has no multiplayer.",
   "x_catalog": {"status": "ready", "hidden": false, "summary": "Edit any creature you select, from health and level to age, traits and gear, make it a ruler, fill city storage, stop all damage, wars and hunger, build cities at once, unlock every trait and creature, change the age of the world, and run time at any speed."},
   "game": {"id": "worldbox", "name": "WorldBox - God Simulator", "process": "worldbox.exe", "steam_appid": 1206560, "builds": []},
-  "trainer": {"version": "0.1.0", "author": "thefarawaydev", "updated": "2026-12-17", "multiplayer": "blocked", "plugin": "paradox_worldbox"},
+  "trainer": {"version": "0.2.0", "author": "thefarawaydev", "updated": "2026-12-21", "multiplayer": "blocked", "plugin": "paradox_worldbox"},
   "signatures": "sigs.ini",
   "categories": [
     {"id": "player", "name": "Player"},

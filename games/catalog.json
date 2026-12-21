@@ -1,7 +1,58 @@
 {
   "format": 1,
-  "updated": "2026-12-17",
+  "updated": "2026-12-21",
   "games": [
+    {
+      "id": "ages-of-conflict",
+      "name": "Ages of Conflict: World War Simulator",
+      "process": "Ages of Conflict.exe",
+      "stores": {
+        "steam": 2186320,
+        "epic": null,
+        "gog": null
+      },
+      "trainer": {
+        "version": "0.1.0",
+        "updated": "2026-12-21",
+        "author": "thefarawaydev",
+        "cheats": 27,
+        "categories": 5,
+        "multiplayer": "blocked"
+      },
+      "path": "games/ages-of-conflict/trainer.json",
+      "status": "ready",
+      "hidden": false,
+      "summary": "Pick a nation and make it win: edit its gold, income and army, keep every piece of land it takes, stop its revolts, annex or puppet anyone, end wars, and set your own rules for the rest of the world.",
+      "cheat_names": [
+        "Make This My Nation",
+        "Land Always Comes Back",
+        "No Revolts In Your Nation",
+        "Make Occupied Land Yours",
+        "Annex Selected Nation",
+        "Annex All Neighbors",
+        "Make Selected Your Puppet",
+        "Ally With Selected Nation",
+        "Puppet Loyalty",
+        "Puppet Autonomy",
+        "Gold",
+        "Add 10,000 Gold",
+        "Unlimited Gold",
+        "Extra Income",
+        "Empty Rival Treasuries",
+        "Army Strength",
+        "Strongest Army",
+        "Weak Enemies",
+        "Fast Conquest",
+        "End My Wars",
+        "End All Wars",
+        "No New Wars",
+        "No Revolts Anywhere",
+        "No New Alliances",
+        "Winner Takes All",
+        "Game Speed",
+        "Nuke Size"
+      ]
+    },
     {
       "id": "creeper-world-4",
       "name": "Creeper World 4",
@@ -12,8 +63,8 @@
         "gog": null
       },
       "trainer": {
-        "version": "0.1.0",
-        "updated": "2026-12-15",
+        "version": "0.2.0",
+        "updated": "2026-12-21",
         "author": "thefarawaydev",
         "cheats": 50,
         "categories": 6,
@@ -86,8 +137,8 @@
         "gog": null
       },
       "trainer": {
-        "version": "0.3.0",
-        "updated": "2026-12-15",
+        "version": "0.4.0",
+        "updated": "2026-12-21",
         "author": "thefarawaydev",
         "cheats": 39,
         "categories": 4,
@@ -149,8 +200,8 @@
         "gog": null
       },
       "trainer": {
-        "version": "0.1.0",
-        "updated": "2026-12-15",
+        "version": "0.2.0",
+        "updated": "2026-12-21",
         "author": "thefarawaydev",
         "cheats": 29,
         "categories": 5,
@@ -234,8 +285,8 @@
         "gog": null
       },
       "trainer": {
-        "version": "0.1.0",
-        "updated": "2026-12-17",
+        "version": "0.2.0",
+        "updated": "2026-12-21",
         "author": "thefarawaydev",
         "cheats": 72,
         "categories": 6,
@@ -330,8 +381,8 @@
         "gog": null
       },
       "trainer": {
-        "version": "0.1.0",
-        "updated": "2026-12-15",
+        "version": "0.2.0",
+        "updated": "2026-12-21",
         "author": "thefarawaydev",
         "cheats": 40,
         "categories": 6,
@@ -443,6 +494,81 @@
       ]
     },
     {
+      "id": "hacknet",
+      "name": "Hacknet",
+      "process": "Hacknet.exe",
+      "stores": {
+        "steam": 365450,
+        "epic": null,
+        "gog": null
+      },
+      "trainer": {
+        "version": "0.1.0",
+        "updated": "2026-12-21",
+        "author": "thefarawaydev",
+        "cheats": 12,
+        "categories": 4,
+        "multiplayer": "blocked"
+      },
+      "path": "games/hacknet/trainer.json",
+      "status": "ready",
+      "hidden": false,
+      "summary": "Hack at your own pace: stop every trace, open all ports, take admin rights at once, see admin passwords, run programs with unlimited memory and at any speed, get every program, and finish contract goals. For single player.",
+      "cheat_names": [
+        "No Traces",
+        "Trace Time Left",
+        "Open All Ports Here",
+        "Take Admin Rights Here",
+        "Show Admin Password",
+        "Leave No Logs",
+        "Unlimited Memory",
+        "Program Speed",
+        "Get Every Program",
+        "Show Every Computer",
+        "Finish Contract Goals",
+        "Faction Points"
+      ]
+    },
+    {
+      "id": "paint-the-town-red",
+      "name": "Paint the Town Red",
+      "process": "PaintTheTownRed.exe",
+      "stores": {
+        "steam": 337320,
+        "epic": null,
+        "gog": null
+      },
+      "trainer": {
+        "version": "0.1.0",
+        "updated": "2026-12-21",
+        "author": "thefarawaydev",
+        "cheats": 15,
+        "categories": 4,
+        "multiplayer": "blocked"
+      },
+      "path": "games/paint-the-town-red/trainer.json",
+      "status": "ready",
+      "hidden": false,
+      "summary": "Take no damage, use powers for free, kill in one hit, never run out of ammo, keep your weapons whole, and set your gold, energy, speed and jump in single player.",
+      "cheat_names": [
+        "No Damage",
+        "Unlimited Power",
+        "No Kick Cooldown",
+        "One-Hit Kills",
+        "Damage Multiplier",
+        "Attack Speed",
+        "Movement Speed",
+        "Jump Strength",
+        "Gravity",
+        "Gold",
+        "Energy",
+        "Unlimited Ammo",
+        "Unbreakable Weapons",
+        "Free Exit Doors",
+        "No Pursuer"
+      ]
+    },
+    {
       "id": "test-target",
       "name": "Paradox Test Target",
       "process": "target.exe",
@@ -514,6 +640,58 @@
       ]
     },
     {
+      "id": "railroader",
+      "name": "Railroader",
+      "process": "Railroader.exe",
+      "stores": {
+        "steam": 1683150,
+        "epic": null,
+        "gog": null
+      },
+      "trainer": {
+        "version": "0.1.0",
+        "updated": "2026-12-21",
+        "author": "thefarawaydev",
+        "cheats": 28,
+        "categories": 5,
+        "multiplayer": "blocked"
+      },
+      "path": "games/railroader/trainer.json",
+      "status": "ready",
+      "hidden": false,
+      "summary": "Run your railroad without the worries: edit your money, loan and reputation, never run out of coal, water or diesel, stop wear and derailing, repair and rerail trains, set engine and brake power, and finish milestones. For single player.",
+      "cheat_names": [
+        "Walk Speed",
+        "Run Speed",
+        "Jump Strength",
+        "Money",
+        "Add $10,000",
+        "Unlimited Money",
+        "Loan",
+        "Free AI Engineers",
+        "Reputation",
+        "Perfect Reputation",
+        "Unlimited Fuel",
+        "Fill Selected Train",
+        "Repair Selected Train",
+        "Repair Everything",
+        "No Wear",
+        "No Oiling Needed",
+        "No Derailing",
+        "Rerail Selected Train",
+        "Train Speed",
+        "Stop Selected Train",
+        "Engine Power",
+        "Brake Power",
+        "Finish Next Milestone Step",
+        "Best Contracts",
+        "Clear Weather",
+        "Skip One Hour",
+        "Clock Speed",
+        "Game Speed"
+      ]
+    },
+    {
       "id": "railroads-online",
       "name": "Railroads Online",
       "process": "arr-Win64-Shipping.exe",
@@ -523,20 +701,23 @@
         "gog": null
       },
       "trainer": {
-        "version": "0.1.0",
-        "updated": "2026-12-15",
+        "version": "0.2.0",
+        "updated": "2026-12-21",
         "author": "thefarawaydev",
-        "cheats": 9,
+        "cheats": 12,
         "categories": 3,
         "multiplayer": "blocked"
       },
       "path": "games/railroads-online/trainer.json",
       "status": "ready",
       "hidden": false,
-      "summary": "Edit and freeze your money, add experience, and keep steam locomotives in fuel, water, steam and sand in single player.",
+      "summary": "Edit and freeze your money, add experience, set how fast you walk, run and jump, and keep steam locomotives in fuel, water, steam and sand in single player.",
       "cheat_names": [
         "Experience",
         "Add 1,000 Experience",
+        "Walking Speed",
+        "Running Speed",
+        "Jump Strength",
         "Money",
         "Add 10,000 Money",
         "Freeze Money",
@@ -556,8 +737,8 @@
         "gog": null
       },
       "trainer": {
-        "version": "0.1.0",
-        "updated": "2026-12-16",
+        "version": "0.2.0",
+        "updated": "2026-12-21",
         "author": "thefarawaydev",
         "cheats": 173,
         "categories": 6,
@@ -753,21 +934,25 @@
         "gog": null
       },
       "trainer": {
-        "version": "0.2.0",
-        "updated": "2026-12-15",
+        "version": "0.3.0",
+        "updated": "2026-12-21",
         "author": "thefarawaydev",
-        "cheats": 24,
+        "cheats": 33,
         "categories": 4,
         "multiplayer": "blocked"
       },
       "path": "games/schedule1/trainer.json",
       "status": "ready",
       "hidden": false,
-      "summary": "Edit and freeze your cash and bank balance, shop for free, take no damage, keep the police away, set your rank, and speed up plants, mixing, cooking and drying in single player.",
+      "summary": "Edit and freeze your cash and bank balance, shop for free, take no damage, kill in one hit, keep the police away, make customers always say yes, set your rank and speed, and finish plants, mixing, cooking, drying and deliveries fast in single player.",
       "cheat_names": [
         "Health",
         "Take No Damage",
+        "One-Hit Kills",
         "Infinite Stamina",
+        "Move Speed",
+        "Jump Strength",
+        "Gravity",
         "Never Wanted",
         "Lose The Police",
         "Rank",
@@ -780,15 +965,20 @@
         "Bank Balance",
         "Add $10,000 To The Bank",
         "Freeze Bank Balance",
+        "No Deposit Limit",
+        "Instant Laundering",
+        "Free Workers",
+        "Customers Always Say Yes",
         "Free Shop Goods",
+        "Unlimited Ammo",
+        "Best Product Quality",
         "Clock Speed",
         "Time Of Day",
         "Fast Plant Growth",
-        "Fast Mixing",
-        "Fast Chemistry Station",
-        "Fast Lab Oven",
-        "Fast Cauldron",
-        "Fast Drying"
+        "Plants Need No Water",
+        "Instant Deliveries",
+        "Max Relationships",
+        "Fast Stations"
       ]
     },
     {
@@ -801,17 +991,17 @@
         "gog": null
       },
       "trainer": {
-        "version": "0.3.0",
-        "updated": "2026-12-15",
+        "version": "0.4.0",
+        "updated": "2026-12-21",
         "author": "thefarawaydev",
-        "cheats": 8,
+        "cheats": 10,
         "categories": 3,
         "multiplayer": "blocked"
       },
       "path": "games/empire-at-war/trainer.json",
       "status": "ready",
       "hidden": false,
-      "summary": "Edit, add and freeze your credits, build everything for free in seconds, lift your population limit, bring heroes back fast and set your technology level in single player, for the base game and Forces of Corruption.",
+      "summary": "Edit, add and freeze your credits, make your units invincible, win fights in one hit, build everything for free in seconds, lift your population limit, bring heroes back fast and set your technology level in single player, for the base game and Forces of Corruption.",
       "cheat_names": [
         "Credits",
         "Add 10,000 Credits",
@@ -820,6 +1010,8 @@
         "Instant Construction",
         "No Population Limit",
         "Fast Hero Respawn",
+        "Invincible Units",
+        "One-Hit Kills",
         "Technology Level"
       ]
     },
@@ -887,8 +1079,8 @@
         "gog": null
       },
       "trainer": {
-        "version": "0.1.0",
-        "updated": "2026-12-17",
+        "version": "0.2.0",
+        "updated": "2026-12-21",
         "author": "thefarawaydev",
         "cheats": 64,
         "categories": 6,
@@ -975,8 +1167,8 @@
         "gog": null
       },
       "trainer": {
-        "version": "0.1.0",
-        "updated": "2026-12-17",
+        "version": "0.2.0",
+        "updated": "2026-12-21",
         "author": "thefarawaydev",
         "cheats": 92,
         "categories": 6,
@@ -1091,8 +1283,8 @@
         "gog": null
       },
       "trainer": {
-        "version": "0.1.0",
-        "updated": "2026-12-17",
+        "version": "0.2.0",
+        "updated": "2026-12-21",
         "author": "thefarawaydev",
         "cheats": 59,
         "categories": 6,

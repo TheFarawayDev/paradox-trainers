@@ -4,7 +4,7 @@
   "x_catalog": {
     "status": "ready",
     "hidden": false,
-    "summary": "Edit and freeze your money, add experience, and keep steam locomotives in fuel, water, steam and sand in single player."
+    "summary": "Edit and freeze your money, add experience, set how fast you walk, run and jump, and keep steam locomotives in fuel, water, steam and sand in single player."
   },
   "game": {
     "id": "railroads-online",
@@ -17,9 +17,9 @@
     ]
   },
   "trainer": {
-    "version": "0.1.0",
+    "version": "0.2.0",
     "author": "thefarawaydev",
-    "updated": "2026-12-15",
+    "updated": "2026-12-21",
     "multiplayer": "blocked",
     "plugin": null
   },

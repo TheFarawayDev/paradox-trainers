@@ -2,6 +2,7 @@
 # builds this one on its own (see paradox_x86 in ../CMakeLists.txt) and the files land next to the
 # 64-bit ones:
 #   paradox_terraria   the in-game helper's loader of the Terraria trainer (../plugins/terraria/native)
+#   paradox_hacknet    the same for the Hacknet trainer (../plugins/hacknet/native)
 #   with tests on:     a 32-bit stand-in game and helper for the engine's helper test (../engine/tests/helper)
 cmake_minimum_required(VERSION 3.20)
 project(ParadoxX86 LANGUAGES CXX)
@@ -23,6 +24,12 @@ add_library(paradox_terraria SHARED "${PARADOX_ROOT}/plugins/terraria/native/loa
 target_compile_definitions(paradox_terraria PRIVATE ${X86_DEFINES})
 target_compile_options(paradox_terraria PRIVATE ${X86_FLAGS})
 set_target_properties(paradox_terraria PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${PARADOX_BIN}/$<CONFIG>/games/terraria"
+    PDB_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/pdb/$<CONFIG>")
+
+add_library(paradox_hacknet SHARED "${PARADOX_ROOT}/plugins/hacknet/native/loader.cpp")
+target_compile_definitions(paradox_hacknet PRIVATE ${X86_DEFINES})
+target_compile_options(paradox_hacknet PRIVATE ${X86_FLAGS})
+set_target_properties(paradox_hacknet PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${PARADOX_BIN}/$<CONFIG>/games/hacknet"
     PDB_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/pdb/$<CONFIG>")
 
 if(PARADOX_BUILD_TESTS)

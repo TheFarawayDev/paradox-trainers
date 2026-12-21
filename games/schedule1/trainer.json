@@ -4,7 +4,7 @@
   "x_catalog": {
     "status": "ready",
     "hidden": false,
-    "summary": "Edit and freeze your cash and bank balance, shop for free, take no damage, keep the police away, set your rank, and speed up plants, mixing, cooking and drying in single player."
+    "summary": "Edit and freeze your cash and bank balance, shop for free, take no damage, kill in one hit, keep the police away, make customers always say yes, set your rank and speed, and finish plants, mixing, cooking, drying and deliveries fast in single player."
   },
   "game": {
     "id": "schedule1",
@@ -17,9 +17,9 @@
     ]
   },
   "trainer": {
-    "version": "0.2.0",
+    "version": "0.3.0",
     "author": "thefarawaydev",
-    "updated": "2026-12-15",
+    "updated": "2026-12-21",
     "multiplayer": "blocked",
     "plugin": null
   },

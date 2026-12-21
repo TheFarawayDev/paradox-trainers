@@ -408,6 +408,9 @@ Trainers write to other processes' memory, so antivirus products often flag them
    the members the helper uses when built against the stubs and against the installed game. Single
    player only. Tested with a stand-in of our own that loads the game's code without starting it;
    nothing has been tried in the running game yet.
+   Ages of Conflict, Railroader (both Unity on Mono) and Hacknet (32-bit, .NET Framework) are the sixth to
+   eighth, built from the same parts. Hacknet's helper finds every member of the game by name, so it needs
+   no stubs. Checked against the installed games' files; nothing has been tried in the running games yet.
 4. M5: Supreme Ruler 2030 moved onto the engine.
 5. M6: CI, release repo, signed manifest.
 6. The second game, picked to prove "no C++ per game". A single-player Unity title is a good

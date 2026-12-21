@@ -3,7 +3,7 @@
   "x_note": "Terraria is a 32-bit .NET game whose code is made while it runs, so there are no fixed places in memory: this trainer works through an in-game helper (plugins/terraria) that Paradox loads into the game, and every value below is a slot of the block it shares. The key in an address is the 64-bit FNV-1a hash of the value's name, the value of an option the 32-bit one of the name the game gives the thing in its id tables (Terraria.ID). Every game member the helper uses was checked against the game's own code (version 1.4.6.2, Steam build 27049944); nothing has been tried in the running game yet. In a multiplayer game the helper turns every cheat off.",
   "x_catalog": {"status": "ready", "hidden": false, "summary": "God mode, unlimited health, mana, flight, ammo and items, set your coins, give any of over 5000 items with the best modifier, add any buff, kill or freeze every enemy, spawn any creature or boss, set the time, weather and events, reveal the map and change difficulty."},
   "game": {"id": "terraria", "name": "Terraria", "process": "Terraria.exe", "steam_appid": 105600, "builds": []},
-  "trainer": {"version": "0.1.0", "author": "thefarawaydev", "updated": "2026-12-17", "multiplayer": "blocked", "plugin": "paradox_terraria"},
+  "trainer": {"version": "0.2.0", "author": "thefarawaydev", "updated": "2026-12-21", "multiplayer": "blocked", "plugin": "paradox_terraria"},
   "signatures": "sigs.ini",
   "categories": [
     {"id": "player", "name": "Player"},

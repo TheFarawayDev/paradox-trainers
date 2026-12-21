@@ -14,9 +14,9 @@
     "builds": []
   },
   "trainer": {
-    "version": "0.1.0",
+    "version": "0.2.0",
     "author": "thefarawaydev",
-    "updated": "2026-12-16",
+    "updated": "2026-12-21",
     "multiplayer": "blocked",
     "plugin": "paradox_rimworld"
   },

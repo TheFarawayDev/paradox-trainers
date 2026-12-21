@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "x_note": "Hacknet is a 32-bit .NET game whose code is made while it runs, so there are no fixed places in memory: this trainer works through an in-game helper (plugins/hacknet), and every value below is a slot of the block it shares. The key in an address is the 64-bit FNV-1a hash of the value's name. The helper keeps every cheat off in a match against another player. Every game member it uses was checked against the game's own code; nothing has been tried in the running game yet.",
+  "x_catalog": {"status": "ready", "hidden": false, "summary": "Hack at your own pace: stop every trace, open all ports, take admin rights at once, see admin passwords, run programs with unlimited memory and at any speed, get every program, and finish contract goals. For single player."},
+  "game": {"id": "hacknet", "name": "Hacknet", "process": "Hacknet.exe", "steam_appid": 365450, "builds": []},
+  "trainer": {"version": "0.1.0", "author": "thefarawaydev", "updated": "2026-12-21", "multiplayer": "blocked", "plugin": "paradox_hacknet"},
+  "signatures": "sigs.ini",
+  "categories": [
+    {"id": "player", "name": "Player"},
+    {"id": "items", "name": "Items and equipment"},
+    {"id": "world", "name": "World"},
+    {"id": "game", "name": "Game"}
+  ],
+  "values": {
+    "no_trace": {"type": "u32", "address": "find([paradox_hacknet.dll+0x28]+0xC0, 8, 0, 0xFFFFFFFFFFFFFFFF, 0xC2EF60D300F5555C)+8"},
+    "trace_time": {"type": "f32", "address": "find([paradox_hacknet.dll+0x28]+0xC0, 8, 0, 0xFFFFFFFFFFFFFFFF, 0x858758E920C1039A)+8"},
+    "open_ports": {"type": "u32", "address": "find([paradox_hacknet.dll+0x28]+0xC0, 8, 0, 0xFFFFFFFFFFFFFFFF, 0xFC66655975B4679A)+8"},
+    "take_admin": {"type": "u32", "address": "find([paradox_hacknet.dll+0x28]+0xC0, 8, 0, 0xFFFFFFFFFFFFFFFF, 0xC50AE0D98520F75A)+8"},
+    "show_password": {"type": "u32", "address": "find([paradox_hacknet.dll+0x28]+0xC0, 8, 0, 0xFFFFFFFFFFFFFFFF, 0x143B7ED2BDDEA4C4)+8"},
+    "no_logs": {"type": "u32", "address": "find([paradox_hacknet.dll+0x28]+0xC0, 8, 0, 0xFFFFFFFFFFFFFFFF, 0x81D7038FD73656D4)+8"},
+    "unlimited_ram": {"type": "u32", "address": "find([paradox_hacknet.dll+0x28]+0xE0, 8, 0, 0xFFFFFFFFFFFFFFFF, 0x5980136B60395BEB)+8"},
+    "program_speed": {"type": "i32", "address": "find([paradox_hacknet.dll+0x28]+0xE0, 8, 0, 0xFFFFFFFFFFFFFFFF, 0xA7F90CEE4E974A37)+8"},
+    "all_programs": {"type": "u32", "address": "find([paradox_hacknet.dll+0x28]+0xE0, 8, 0, 0xFFFFFFFFFFFFFFFF, 0xD7ACDDB84F10AE1C)+8"},
+    "show_all": {"type": "u32", "address": "find([paradox_hacknet.dll+0x28]+0x100, 8, 0, 0xFFFFFFFFFFFFFFFF, 0xA53C9FB96975EB80)+8"},
+    "finish_goals": {"type": "u32", "address": "find([paradox_hacknet.dll+0x28]+0x110, 8, 0, 0xFFFFFFFFFFFFFFFF, 0x9293B0D33D9770D1)+8"},
+    "faction_points": {"type": "i32", "address": "find([paradox_hacknet.dll+0x28]+0x110, 8, 0, 0xFFFFFFFFFFFFFFFF, 0x364BFBCAB45A81C3)+8"}
+  },
+  "cheats": [
+    {"id": "no_trace", "name": "No Traces", "category": "player", "control": "toggle", "action": "set", "value": "no_trace", "on": 1, "off": 0, "hotkey": "F1", "description": "The trace timer stands still, and nobody follows you home after you disconnect."},
+    {"id": "trace_time", "name": "Trace Time Left", "category": "player", "control": "number", "action": "set", "value": "trace_time", "min": 1, "max": 9999, "step": 10, "description": "Seconds until the trace that is running finds you."},
+    {"id": "open_ports", "name": "Open All Ports Here", "category": "player", "control": "button", "action": "set", "value": "open_ports", "to": 1, "hotkey": "F2", "description": "Opens every port of the computer you are connected to, and gets past its proxy and firewall."},
+    {"id": "take_admin", "name": "Take Admin Rights Here", "category": "player", "control": "button", "action": "set", "value": "take_admin", "to": 1, "hotkey": "F3", "description": "Makes you the admin of the computer you are connected to."},
+    {"id": "show_password", "name": "Show Admin Password", "category": "player", "control": "button", "action": "set", "value": "show_password", "to": 1, "hotkey": "F4", "description": "Writes the admin password of the computer you are connected to into your terminal."},
+    {"id": "no_logs", "name": "Leave No Logs", "category": "player", "control": "toggle", "action": "set", "value": "no_logs", "on": 1, "off": 0, "hotkey": "F5", "description": "Log entries that name you are deleted from the computer you are connected to, as they are made."},
+    {"id": "unlimited_ram", "name": "Unlimited Memory", "category": "items", "control": "toggle", "action": "set", "value": "unlimited_ram", "on": 1, "off": 0, "hotkey": "F6", "description": "You can run as many programs at once as you like. Those that do not fit on the screen still run."},
+    {"id": "program_speed", "name": "Program Speed", "category": "items", "control": "number", "action": "set", "value": "program_speed", "min": 1, "max": 50, "step": 1, "description": "How many times faster your programs work. 1 is normal."},
+    {"id": "all_programs", "name": "Get Every Program", "category": "items", "control": "button", "action": "set", "value": "all_programs", "to": 1, "hotkey": "F7", "description": "Puts every program of the game into your bin folder."},
+    {"id": "show_all", "name": "Show Every Computer", "category": "world", "control": "button", "action": "set", "value": "show_all", "to": 1, "warning": "This is saved with the game and gives away parts of the story.", "description": "Puts every computer of the game on your map, also those the story has not led you to yet."},
+    {"id": "finish_goals", "name": "Finish Contract Goals", "category": "game", "control": "button", "action": "set", "value": "finish_goals", "to": 1, "hotkey": "F8", "description": "Counts every goal of your current contract as done. Then reply to its email as usual."},
+    {"id": "faction_points", "name": "Faction Points", "category": "game", "control": "number", "action": "set", "value": "faction_points", "min": 0, "max": 100, "step": 1, "description": "How far you have come with the group you work for. At its goal, the story moves on."}
+  ]
+}

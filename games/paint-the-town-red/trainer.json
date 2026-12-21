@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "x_note": "Made by static analysis of GameAssembly.dll and global-metadata.dat (Steam build 15837486): the class layouts and method addresses come from paradox-re il2cpp, every site was read in the disassembly of the file on disk, and nothing in this file has been tried in the running game yet.",
+  "x_catalog": {"status": "ready", "hidden": false, "summary": "Take no damage, use powers for free, kill in one hit, never run out of ammo, keep your weapons whole, and set your gold, energy, speed and jump in single player."},
+  "game": {"id": "paint-the-town-red", "name": "Paint the Town Red", "process": "PaintTheTownRed.exe", "module": "GameAssembly.dll", "steam_appid": 337320, "builds": [{"label": "Steam build 15837486", "pe_timestamp": "0x641B91D5", "size_of_image": "0x03184000"}]},
+  "trainer": {"version": "0.1.0", "author": "thefarawaydev", "updated": "2026-12-21", "multiplayer": "blocked", "plugin": null},
+  "signatures": "sigs.ini",
+  "categories": [
+    {"id": "player", "name": "Player"},
+    {"id": "money", "name": "Money and resources"},
+    {"id": "items", "name": "Items and equipment"},
+    {"id": "world", "name": "World"}
+  ],
+  "values": {
+    "speed": {"type": "f32", "address": "[[[[g_entity]+0xB8]+0x10]+0x610]+0x2C", "x_note": "PTTRPlayer.playerClassObj -> speedMultiplier"},
+    "attack_speed": {"type": "f32", "address": "[[[[g_entity]+0xB8]+0x10]+0x610]+0x30", "x_note": "playerClassObj -> attackSpeedMultiplier"},
+    "damage": {"type": "f32", "address": "[[[[g_entity]+0xB8]+0x10]+0x610]+0x34", "x_note": "playerClassObj -> damageMultiplier"},
+    "jump": {"type": "f32", "address": "[[[[g_entity]+0xB8]+0x10]+0x720]+0x38", "x_note": "fpCharacterController -> m_JumpSpeed"},
+    "gravity": {"type": "f32", "address": "[[[[g_entity]+0xB8]+0x10]+0x720]+0x40", "x_note": "fpCharacterController -> m_GravityMultiplier"},
+    "gold": {"type": "i32", "address": "[[g_beneath]+0xB8]+0xB4", "x_note": "Beneath.Gold, static"},
+    "energy": {"type": "i32", "address": "[[g_beneath]+0xB8]+0xB8", "x_note": "Beneath.Energy, static"}
+  },
+  "cheats": [
+    {"id": "no_damage", "name": "No Damage", "category": "player", "control": "toggle", "action": "patch", "site": "subtract_health", "original": "40 53", "bytes": "C3 90", "hotkey": "F1", "description": "Hits, falls and fire take no health from you. Falling out of the level still ends it.", "warning": "Single player only. In a game with other people your game stops matching theirs."},
+    {"id": "unlimited_power", "name": "Unlimited Power", "category": "player", "control": "toggle", "action": "patch", "site": "subtract_power", "original": "48 89 5C 24 08", "bytes": "C3 90 90 90 90", "hotkey": "F2", "description": "Your class powers cost nothing and work with an empty bar.", "warning": "Single player only. In a game with other people your game stops matching theirs."},
+    {"id": "power_free", "name": "Powers Ignore Cost", "category": "player", "control": "toggle", "action": "patch", "site": "power_enough", "original": "0F 82 BD 00 00 00", "bytes": "66 0F 1F 44 00 00", "part_of": "unlimited_power", "description": "Powers can be used with an empty bar.", "warning": "Single player only. In a game with other people your game stops matching theirs."},
+    {"id": "no_cooldowns", "name": "No Kick Cooldown", "category": "player", "control": "toggle", "action": "patch", "site": "kick_ready", "original": "48 83 EC 78 48 8B 81 F8 00 00", "bytes": "B8 00 00 80 3F 66 0F 6E C0 C3", "hotkey": "F3", "description": "Your kick and the attacks that use stamina are always ready.", "warning": "Single player only. In a game with other people your game stops matching theirs."},
+    {"id": "stamina_free", "name": "Stamina Always Ready", "category": "player", "control": "toggle", "action": "patch", "site": "stamina_ready", "original": "48 83 EC 78 48 8B 81 40 01 00", "bytes": "B8 00 00 80 3F 66 0F 6E C0 C3", "part_of": "no_cooldowns", "description": "Stamina attacks are always ready.", "warning": "Single player only. In a game with other people your game stops matching theirs."},
+    {"id": "one_hit_kills", "name": "One-Hit Kills", "category": "player", "control": "toggle", "action": "patch", "site": "damage_upgrade", "original": "48 83 EC 28 33 D2 E8 55 F6 FF", "bytes": "B8 00 00 7A 44 66 0F 6E C0 C3", "hotkey": "F4", "description": "Your hits, throws and shots do a thousand times the damage.", "warning": "Single player only. In a game with other people your game stops matching theirs."},
+    {"id": "damage", "name": "Damage Multiplier", "category": "player", "control": "number", "action": "set", "value": "damage", "min": 0.1, "max": 100, "step": 0.5, "description": "How much damage your class does. 1 is normal for most classes. Goes back when you restart the game.", "warning": "Single player only. In a game with other people your game stops matching theirs."},
+    {"id": "attack_speed", "name": "Attack Speed", "category": "player", "control": "number", "action": "set", "value": "attack_speed", "min": 0.1, "max": 10, "step": 0.1, "description": "How fast your class swings and punches. 1 is normal for most classes.", "warning": "Single player only. In a game with other people your game stops matching theirs."},
+    {"id": "speed", "name": "Movement Speed", "category": "player", "control": "number", "action": "set", "value": "speed", "min": 0.1, "max": 10, "step": 0.1, "description": "How fast your class walks and runs. 1 is normal for most classes.", "warning": "Single player only. In a game with other people your game stops matching theirs."},
+    {"id": "jump", "name": "Jump Strength", "category": "player", "control": "number", "action": "set", "value": "jump", "min": 1, "max": 100, "step": 1, "description": "How hard you jump. Look at the number first to see what is normal.", "warning": "Single player only. In a game with other people your game stops matching theirs."},
+    {"id": "gravity", "name": "Gravity", "category": "player", "control": "number", "action": "set", "value": "gravity", "min": 0.1, "max": 10, "step": 0.1, "description": "How fast you fall. Lower it to float. Look at the number first to see what is normal.", "warning": "Single player only. In a game with other people your game stops matching theirs."},
+    {"id": "gold", "name": "Gold", "category": "money", "control": "number", "action": "set", "value": "gold", "min": 0, "max": 999999, "step": 100, "hotkey": "F5", "description": "The gold of your run in Beneath. Freeze it to spend without losing any.", "warning": "Single player only. In a game with other people your game stops matching theirs."},
+    {"id": "energy", "name": "Energy", "category": "money", "control": "number", "action": "set", "value": "energy", "min": 0, "max": 999999, "step": 10, "description": "The energy you have collected in Beneath, for permanent upgrades.", "warning": "Single player only. In a game with other people your game stops matching theirs."},
+    {"id": "unlimited_ammo", "name": "Unlimited Ammo", "category": "items", "control": "toggle", "action": "patch", "site": "ammo_used", "original": "FF 8E B8 04 00 00", "bytes": "66 0F 1F 44 00 00", "hotkey": "F6", "description": "Guns, bows and staffs do not use up ammo when they fire.", "warning": "Single player only. In a game with other people your game stops matching theirs."},
+    {"id": "unbreakable", "name": "Unbreakable Weapons", "category": "items", "control": "toggle", "action": "patch", "site": "weapon_wear", "original": "F3 41 0F 59 70 3C", "bytes": "0F 57 F6 0F 1F 00", "hotkey": "F7", "description": "The weapon in your hands never wears out. Thrown weapons can still break.", "warning": "Single player only. In a game with other people your game stops matching theirs."},
+    {"id": "free_exits", "name": "Free Exit Doors", "category": "world", "control": "toggle", "action": "patch", "site": "exit_cost", "original": "40 57 48", "bytes": "31 C0 C3", "hotkey": "F8", "description": "Opening the exit of a level in Beneath costs no gold.", "warning": "Single player only. In a game with other people your game stops matching theirs."},
+    {"id": "no_pursuer", "name": "No Pursuer", "category": "world", "control": "toggle", "action": "patch", "site": "pursuer_due", "original": "0F 82", "bytes": "90 E9", "hotkey": "F9", "description": "The Pursuer in Beneath never arrives, however long you take.", "warning": "Single player only. In a game with other people your game stops matching theirs."}
+  ]
+}

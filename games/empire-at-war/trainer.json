@@ -4,7 +4,7 @@
   "x_catalog": {
     "status": "ready",
     "hidden": false,
-    "summary": "Edit, add and freeze your credits, build everything for free in seconds, lift your population limit, bring heroes back fast and set your technology level in single player, for the base game and Forces of Corruption."
+    "summary": "Edit, add and freeze your credits, make your units invincible, win fights in one hit, build everything for free in seconds, lift your population limit, bring heroes back fast and set your technology level in single player, for the base game and Forces of Corruption."
   },
   "game": {
     "id": "empire-at-war",
@@ -18,9 +18,9 @@
     ]
   },
   "trainer": {
-    "version": "0.3.0",
+    "version": "0.4.0",
     "author": "thefarawaydev",
-    "updated": "2026-12-15",
+    "updated": "2026-12-21",
     "multiplayer": "blocked",
     "plugin": null
   },

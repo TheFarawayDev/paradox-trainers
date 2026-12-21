@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Built against the stubs. To build against an installed game instead: dotnet build -p:GameFolder="..." -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <TargetFramework Condition="'$(GameFolder)' != ''">net10.0</TargetFramework>
+    <LangVersion>9</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors Condition="'$(GameFolder)' == ''">true</TreatWarningsAsErrors>
+    <DebugType>none</DebugType>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <Deterministic>true</Deterministic>
+    <PathMap>$(MSBuildProjectDirectory)=managed</PathMap>
+    <Company>thefarawaydev</Company>
+    <Product>Paradox</Product>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(GameFolder)' == ''">
+    <ProjectReference Include="../stubs/Assembly-CSharp/Assembly-CSharp.csproj" Private="false" />
+    <ProjectReference Include="../stubs/Definition/Definition.csproj" Private="false" />
+    <ProjectReference Include="../stubs/KeyValue.Runtime/KeyValue.Runtime.csproj" Private="false" />
+    <ProjectReference Include="../stubs/UnityEngine.CoreModule/UnityEngine.CoreModule.csproj" Private="false" />
+    <ProjectReference Include="../stubs/UnityEngine.UIModule/UnityEngine.UIModule.csproj" Private="false" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(GameFolder)' != ''">
+    <Reference Include="$(GameFolder)/*.dll" Exclude="$(GameFolder)/System*.dll;$(GameFolder)/mscorlib.dll;$(GameFolder)/netstandard.dll;$(GameFolder)/Mono.*.dll;$(GameFolder)/Microsoft.*.dll" Private="false" />
+  </ItemGroup>
+</Project>

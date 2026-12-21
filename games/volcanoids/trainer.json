@@ -3,7 +3,7 @@
   "x_note": "Volcanoids is a Unity game whose code is made while it runs, so there are no fixed places in memory: this trainer works through an in-game helper (plugins/volcanoids), and every value below is a slot of the block it shares. The key in an address is the 64-bit FNV-1a hash of the value's name, the value of an option the 32-bit one of the name the game knows it by. Every game member the helper uses was checked against the game's own code (build 23320293); nothing has been tried in the running game yet. The game keeps its world on the host, so in co-op the cheats work for the host only.",
   "x_catalog": {"status": "ready", "hidden": false, "summary": "Take no damage, survive eruptions, shoot without reloading, set every resource, give any item, build and craft for free, make your drillship unbreakable, upgrade it and send it anywhere, stop cogs and eruptions, and control time, threat and difficulty. Works alone and for the host in co-op."},
   "game": {"id": "volcanoids", "name": "Volcanoids", "process": "Volcanoids.exe", "steam_appid": 951440, "builds": []},
-  "trainer": {"version": "0.1.0", "author": "thefarawaydev", "updated": "2026-12-17", "multiplayer": "local", "plugin": "paradox_volcanoids"},
+  "trainer": {"version": "0.2.0", "author": "thefarawaydev", "updated": "2026-12-21", "multiplayer": "local", "plugin": "paradox_volcanoids"},
   "signatures": "sigs.ini",
   "categories": [
     {"id": "player", "name": "Player"},
