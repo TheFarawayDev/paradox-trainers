@@ -1045,6 +1045,55 @@ TEST(e2e_cave_patch)
     t.stop();
 }
 
+// Cheats set up before the game is there come on by themselves, once, when it is.
+TEST(e2e_set_up_ahead_of_time)
+{
+    const auto exe = test::targetExe();
+    REQUIRE(!exe.empty());
+    const auto cheatFile = writeCheatFile(exe, true);
+    REQUIRE(!cheatFile.empty());
+    Target t;
+    REQUIRE(t.start(exe, test::workDir() / "e2e" / "truth-arm.json"));
+    EngineOptions opt;
+    opt.cheatFile = cheatFile;
+    opt.pid = t.pid();
+    opt.hotkeys = false;
+    Engine eng(opt);
+    REQUIRE(eng.start());
+    eng.detach();   // as before the game runs: nothing can be read or written
+
+    const auto god = cheat(eng.status(), "god");
+    REQUIRE(god);
+    CHECK(!god->available && god->armable && !god->armed);
+    CHECK(!eng.toggle("god", true).ok);
+    CHECK(eng.arm("god").ok);
+    CHECK(eng.armNumber("treasury", 4321).ok);
+    CHECK(!eng.arm("treasury").ok);      // a number is not a switch
+    CHECK(!eng.arm("resync").ok);        // needs a plugin
+    CHECK(!eng.armNumber("god", 1).ok);
+    CHECK(cheat(eng.status(), "god")->armed);
+    CHECK_EQ(cheat(eng.status(), "treasury")->armedNumber.value_or(0), 4321.0);
+    // taken back, and set up again
+    CHECK(eng.arm("god", false).ok);
+    CHECK(!cheat(eng.status(), "god")->armed);
+    CHECK(eng.arm("god").ok);
+
+
+    eng.attach();
+    CHECK_MSG(waitFor([&] { const auto c = cheat(eng.status(), "god"); return c && c->on; }), describe(eng.status()));
+    CHECK(waitFor([&] { return !cheat(eng.status(), "treasury")->armed; }));
+    CHECK(!cheat(eng.status(), "god")->armed);
+    CHECK(approx(t.getD("treasury"), 4321));
+    CHECK_EQ(engineBits(eng, "god"), uint64_t{1});
+    // once only: a later change in the game stays
+    t.cmd("set treasury 77");
+    std::this_thread::sleep_for(1200ms);
+    CHECK(approx(t.getD("treasury"), 77));
+    CHECK(!cheat(eng.status(), "god")->armable);   // it runs now, so it is used directly
+    eng.stop();
+    t.stop();
+}
+
 // A file with errors that still has values and cheats (the app shows them with the problems).
 TEST(e2e_bad_cheat_file_with_cheats)
 {

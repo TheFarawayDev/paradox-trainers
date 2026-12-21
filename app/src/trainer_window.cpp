@@ -125,6 +125,7 @@ void TrainerWindow::close()
     settingsError_.clear();
     pending_ = Pending{};
     wasAttached_ = false;
+    armedPeak_ = 0;
     restoreNote_.clear();
     pinnedCard_ = CardModel{};
     pinFlip_.clear();
@@ -169,6 +170,8 @@ void TrainerWindow::loadSettings()
                 if (cf.cheats[i].id == id) setRowError(i, "Your saved hotkey " + key + " is not used: " + r.message, 12.0);
     }
     syncPinned();
+    status_ = engine_->status();
+    armRemembered();
 }
 
 void TrainerWindow::syncPinned() { pinnedCard_ = menu_.pinnedCard(settings_.pinned); }
@@ -189,44 +192,59 @@ void TrainerWindow::setRememberCheats(bool on)
         for (size_t i = 0; i < status_.cheats.size(); ++i) {
             const CheatState& c = status_.cheats[i];
             const RowModel* row = menu_.findRow(c.id);
-            if (row && row->control == Control::Toggle && c.available && c.on) settings_.restore[c.id] = "on";
+            if (row && row->control == Control::Toggle && isOn(c)) settings_.restore[c.id] = "on";
         }
     }
     saveSettings();
 }
 
-void TrainerWindow::syncRemember()
+bool TrainerWindow::isOn(const CheatState& c) { return (c.available && c.on) || (c.armable && c.armed); }
+
+// Sets the remembered switches up again; the engine turns each on as soon as its cheat can run.
+void TrainerWindow::armRemembered()
 {
-    const bool attached = status_.state == EngineState::Attached && !status_.cheatsBlocked;
-    const bool justAttached = attached && !wasAttached_;
-    wasAttached_ = attached;
-    if (!settings_.rememberCheats || !attached || !engine_) return;
-    if (justAttached) {
-        // Turn the remembered switches back on (skipping cheats with a warning not accepted for good).
-        int turned = 0;
+    if (!engine_ || !settings_.rememberCheats) return;
+    bool again = true;
+    while (again) {   // again: a cheat that needs another one goes after it
+        again = false;
         for (const auto& [id, v] : settings_.restore) {
-            if (v != "on") continue;
-            const RowModel* row = menu_.findRow(id);
-            if (!row || row->control != Control::Toggle) continue;
-            const CheatState* cs = cheatState(row->cheatIndex);
-            if (!cs || !cs->available || cs->on) continue;
+            const RowModel* row = v == "on" ? menu_.findRow(id) : nullptr;
+            const CheatState* cs = row && row->control == Control::Toggle ? cheatState(row->cheatIndex) : nullptr;
+            if (!cs || isOn(*cs) || (!cs->available && !cs->armable)) continue;
             const auto acc = settings_.warningsAccepted.find(id);
             if (!row->warning.empty() && (acc == settings_.warningsAccepted.end() || !acc->second)) continue;
-            if (engine_->toggle(id, true).ok) ++turned;
+            if (cs->available ? engine_->toggle(id, true).ok : engine_->arm(id, true).ok) again = true;
         }
+        if (again) status_ = engine_->status();
+    }
+    muteSound();
+}
+
+void TrainerWindow::syncRemember()
+{
+    if (!engine_) return;
+    const bool attached = status_.state == EngineState::Attached && !status_.cheatsBlocked;
+    const bool changed = attached != wasAttached_;
+    wasAttached_ = attached;
+    // Say it once when the last of the cheats set up beforehand has come on.
+    const auto armed = static_cast<int>(std::count_if(status_.cheats.begin(), status_.cheats.end(), [](const CheatState& c) { return c.armed; }));
+    if (attached) armedPeak_ = std::max(armedPeak_, armed);
+    if (attached && armed == 0 && armedPeak_ > 0) {
+        restoreNote_ = "Ready: " + std::to_string(armedPeak_) + (armedPeak_ == 1 ? " cheat" : " cheats") + " you set up before " + (armedPeak_ == 1 ? "is" : "are") + " in the game now.";
+        restoreNoteUntil_ = ImGui::GetTime() + 8.0;
         muteSound();
-        if (turned) {
-            status_ = engine_->status();
-            restoreNote_ = "Remembered cheats: turned " + std::to_string(turned) + (turned == 1 ? " switch" : " switches") + " back on.";
-            restoreNoteUntil_ = ImGui::GetTime() + 8.0;
-        }
+    }
+    if (armed == 0 || !attached) armedPeak_ = attached ? 0 : armed;
+    if (!settings_.rememberCheats) return;
+    if (changed) {   // the game came or went, which turns every switch off
+        armRemembered();
         return;   // the list follows the switches from the next poll on
     }
     std::map<std::string, std::string> next = settings_.restore;
     for (const CheatState& c : status_.cheats) {
         const RowModel* row = menu_.findRow(c.id);
-        if (!row || row->control != Control::Toggle || !c.available) continue;   // unavailable ones keep their entry
-        if (c.on) next[c.id] = "on";
+        if (!row || row->control != Control::Toggle || (!c.available && !c.armable)) continue;   // unavailable ones keep their entry
+        if (isOn(c)) next[c.id] = "on";
         else next.erase(c.id);
     }
     if (next != settings_.restore) {
@@ -288,6 +306,10 @@ void TrainerWindow::setRowError(size_t cheatIndex, const std::string& msg, doubl
 std::string TrainerWindow::liveText(const RowModel& row, const CheatState* cs, bool* ok) const
 {
     *ok = false;
+    if (cs && cs->armed && cs->armable) {
+        *ok = true;
+        return "Ready";
+    }
     // A switch with no value behind it says "Active" while it is on and nothing otherwise: the
     // switch itself already shows off.
     if (row.action == Action::Patch) {
@@ -324,7 +346,7 @@ void TrainerWindow::request(const RowModel& row, PendingKind kind, int option, d
     p.number = number;
     p.text = text;
     const CheatState* cs = cheatState(row.cheatIndex);
-    const bool turningOff = kind == PendingKind::Toggle && cs && cs->on;
+    const bool turningOff = kind == PendingKind::Toggle && cs && isOn(*cs);
     const auto acc = settings_.warningsAccepted.find(row.id);
     const bool accepted = acc != settings_.warningsAccepted.end() && acc->second;
     if (!row.warning.empty() && !turningOff && !accepted) {
@@ -340,18 +362,19 @@ void TrainerWindow::execute(const Pending& p)
     const RowModel* row = rowByIndex(p.row);
     if (!row || !engine_) return;
     const CheatState* cs = cheatState(row->cheatIndex);
+    const bool later = cs && cs->armable;   // it cannot run yet: set it up, and the engine does it when it can
     CommandResult r{true, {}};
     switch (p.kind) {
     case PendingKind::None: return;
-    case PendingKind::Toggle: r = engine_->toggle(row->id, !(cs && cs->on)); break;
+    case PendingKind::Toggle: r = later ? engine_->arm(row->id, !cs->armed) : engine_->toggle(row->id, !(cs && cs->on)); break;
     case PendingKind::Press: r = engine_->press(row->id); break;
-    case PendingKind::Select: r = engine_->select(row->id, p.option); break;
+    case PendingKind::Select: r = later ? engine_->armSelect(row->id, p.option) : engine_->select(row->id, p.option); break;
     case PendingKind::Number:
         if (!p.text.empty()) {
             applyNumberText(*row, p.text);
             return;
         }
-        r = engine_->setNumber(row->id, p.number);
+        r = later ? engine_->armNumber(row->id, p.number) : engine_->setNumber(row->id, p.number);
         break;
     }
     if (!r.ok) setRowError(row->cheatIndex, capitalized(r.message));
@@ -379,7 +402,8 @@ void TrainerWindow::applyNumberText(const RowModel& row, const std::string& text
         setRowError(row.cheatIndex, "Enter a value from " + formatControlValue(row, row.min) + " to " + formatControlValue(row, row.max));
         return;
     }
-    const CommandResult r = isInt ? engine_->setNumber(row.id, iv) : engine_->setNumber(row.id, dv);
+    const CheatState* cs = cheatState(row.cheatIndex);
+    const CommandResult r = cs && cs->armable ? engine_->armNumber(row.id, check) : isInt ? engine_->setNumber(row.id, iv) : engine_->setNumber(row.id, dv);
     muteSound();
     if (!r.ok) {
         setRowError(row.cheatIndex, capitalized(r.message));
@@ -398,7 +422,7 @@ std::string TrainerWindow::harnessToggle(const std::string& id)
     const CheatState* cs = nullptr;
     for (const CheatState& c : status_.cheats)
         if (c.id == id) cs = &c;
-    const CommandResult r = engine_->toggle(id, !(cs && cs->on));
+    const CommandResult r = cs && cs->armable ? engine_->arm(id, !cs->armed) : engine_->toggle(id, !(cs && cs->on));
     muteSound();
     poll(true);
     return r.ok ? std::string() : r.message;
@@ -894,7 +918,7 @@ void TrainerWindow::drawHero(float width)
                 if (click || flip) setRememberCheats(!on);
                 if (hov || ImGui::IsItemHovered()) {
                     ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-                    w::Tooltip(on ? "On: the switches you turn on come back on the next time Paradox attaches to this game. Click to stop remembering."
+                    w::Tooltip(on ? "On: the switches you turn on come back on every time you play this game. Click to stop remembering."
                                   : "Turn on to have the switches you use come back on the next time Paradox attaches to this game.");
                 }
                 ImGui::PopID();
@@ -946,6 +970,9 @@ void TrainerWindow::drawBanner(float width)
                    : "Start " + (cf.game.name.empty() ? cf.game.process : cf.game.name) + ". Paradox attaches as soon as " +
                          cf.game.process + " is running.";
         if (st.message.find(": ") != std::string::npos) detail = st.message;
+        if (const auto n = std::count_if(st.cheats.begin(), st.cheats.end(), [](const CheatState& c) { return c.armed; }); n > 0)
+            text += " " + std::to_string(n) + (n == 1 ? " cheat is" : " cheats are") + " set up and will start with it.";
+        else text += " Set your cheats up now if you like; they start with the game.";
         break;
     case EngineState::Refused:
         dot = th::Bad();
@@ -1140,7 +1167,7 @@ void TrainerWindow::drawCard(const CardModel& card, float width)
         dl->AddText(hf, hpx, ImVec2(nameX, ty), w::Col(th::Text()), card.name.c_str());
         int on = 0;
         for (const RowModel& r : card.rows)
-            if (const CheatState* cs = cheatState(r.cheatIndex); cs && cs->on && r.control == Control::Toggle) ++on;
+            if (const CheatState* cs = cheatState(r.cheatIndex); cs && isOn(*cs) && r.control == Control::Toggle) ++on;
         const std::string count = std::to_string(card.rows.size()) + (card.rows.size() == 1 ? " cheat" : " cheats");
         float hx = nameX + w::TextW(hf, card.name.c_str()) + w::Px(12);
         const float sy = std::floor(o.y + (hh - spx) * 0.5f) + w::Px(1);
@@ -1179,7 +1206,9 @@ void TrainerWindow::drawRow(const RowModel& row, float iw, bool first)
 {
     const CheatState* cs = cheatState(row.cheatIndex);
     RowUi& ui = rows_[row.cheatIndex];
-    const bool available = cs && cs->available;
+    // Usable: it runs now, or it can be set up to run when the game is ready for it.
+    const bool available = cs && (cs->available || cs->armable);
+    const bool armed = cs && cs->armed && cs->armable;
     const bool capturingThis = captureIndex_ == static_cast<int>(row.cheatIndex);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 o = ImGui::GetCursorScreenPos();
@@ -1221,7 +1250,7 @@ void TrainerWindow::drawRow(const RowModel& row, float iw, bool first)
     ImGui::Dummy(ImVec2(iw, rowH));
     const ImVec2 rowMin = o, rowMax(o.x + iw, o.y + rowH);
     if (!first) w::FadeLine(dl, o.x, o.x + iw, o.y + 0.5f, w::Col(th::RowLine()));
-    const bool isOn = cs && cs->on && available;
+    const bool isOn = (cs && cs->on && available) || armed;
     const bool hovRow = ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(rowMin, rowMax);
     // A row that is on: a faint accent wash and a bar on the card's left edge.
     {
@@ -1300,7 +1329,7 @@ void TrainerWindow::drawRow(const RowModel& row, float iw, bool first)
     switch (row.control) {
     case Control::Toggle: {
         ImGui::SetCursorScreenPos(ImVec2(xCtl + ctlW - w::OnOffW(), cy));
-        if (w::OnOff("##toggle", cs && cs->on)) request(row, PendingKind::Toggle);
+        if (w::OnOff("##toggle", (cs && cs->on) || armed)) request(row, PendingKind::Toggle);
         break;
     }
     case Control::Button: {
@@ -1316,7 +1345,7 @@ void TrainerWindow::drawRow(const RowModel& row, float iw, bool first)
             std::snprintf(ui.input, sizeof(ui.input), "%s", t.c_str());
             ui.inputInit = true;
         }
-        const char* label = "Apply";
+        const char* label = armed ? "Cancel" : "Apply";
         const float bw = actW;
         const float inW = ctlW - bw - w::GapSm();
         ImFont* mf = th::F().mono;
@@ -1363,7 +1392,10 @@ void TrainerWindow::drawRow(const RowModel& row, float iw, bool first)
         }
         ImGui::SetCursorScreenPos(ImVec2(xCtl + inW + w::GapSm(), cy));
         if (w::Button(label, w::ButtonKind::Soft, ImVec2(bw, 0))) {
-            if (ui.input[0]) request(row, PendingKind::Number, 0, 0, ui.input);
+            if (armed) {
+                engine_->arm(row.id, false);
+                poll(true);
+            } else if (ui.input[0]) request(row, PendingKind::Number, 0, 0, ui.input);
             else setRowError(row.cheatIndex, "Type a value first");
         }
         break;
@@ -1461,7 +1493,7 @@ void TrainerWindow::drawRow(const RowModel& row, float iw, bool first)
     bool ok = false;
     const std::string live = liveText(row, cs, &ok);
     {
-        const bool word = (ok && (row.action == Action::Patch || live == "Active")) || (row.control == Control::Select && ok && !live.empty() && !std::isdigit(static_cast<unsigned char>(live[0])) && live[0] != '-');
+        const bool word = (ok && (row.action == Action::Patch || live == "Active" || armed)) || (row.control == Control::Select && ok && !live.empty() && !std::isdigit(static_cast<unsigned char>(live[0])) && live[0] != '-');
         ImFont* f = word ? bf : th::F().mono;
         if (!word && w::TextW(f, live.c_str()) > valW) f = th::F().monoSmall;
         const float fpx = w::FontPx(f);
@@ -1472,7 +1504,10 @@ void TrainerWindow::drawRow(const RowModel& row, float iw, bool first)
         dl->AddText(f, fpx, ImVec2(std::round(tx), std::floor(cy + (ch - fpx) * 0.5f)), w::Col(color), t.c_str());
         if ((!live.empty() || !row.valueName.empty()) && ImGui::IsMouseHoveringRect(ImVec2(xVal, cy), ImVec2(xVal + valW, cy + ch)) && ImGui::IsWindowHovered()) {
             std::string tip;
-            if (chrome_.plain) {
+            if (armed) {
+                tip = status_.state == EngineState::Attached ? "Set up. It starts as soon as the game is ready for it, for example when a save is open."
+                                                             : "Set up. It starts with the game.";
+            } else if (chrome_.plain) {
                 if (!ok) tip = "Nothing to show yet.";
                 else if (row.action == Action::Patch) tip = cs && cs->on ? "This cheat is on." : "This cheat is off.";
                 else tip = "The value in the game right now.";
@@ -1502,7 +1537,9 @@ void TrainerWindow::drawRow(const RowModel& row, float iw, bool first)
         const std::string reason = cs && !cs->reason.empty() ? cs->reason : std::string("not available");
         // Plain words for most people; the engine's own reason (value, signature, error) otherwise.
         const bool versionMiss = reason.find("signature") != std::string::npos || reason.find("pattern") != std::string::npos;
-        if (cs && cs->waiting) w::Tooltip((reason + ".").c_str());
+        if (row.control == Control::Button && (status_.state == EngineState::Waiting || status_.state == EngineState::Detached))
+            w::Tooltip("This one acts at once, so it works when the game is running.");
+        else if (cs && cs->waiting) w::Tooltip((reason + (reason.empty() || reason.back() == '.' ? "" : ".")).c_str());
         else if (chrome_.plain && versionMiss) w::Tooltip("This cheat does not match your game version, so it is turned off.");
         else w::Tooltip(("Unavailable: " + reason + ".").c_str());
     } else if (available && nameClipped && ImGui::IsMouseHoveringRect(o, ImVec2(o.x + nameMaxW, o.y + rowH)) && ImGui::IsWindowHovered()) {
@@ -1847,7 +1884,7 @@ std::vector<std::string> TrainerWindow::switchesOn() const
     std::vector<std::string> on;
     for (const CheatState& c : status_.cheats) {
         const RowModel* row = menu_.findRow(c.id);
-        if (row && row->control == Control::Toggle && c.available && c.on) on.push_back(c.id);
+        if (row && row->control == Control::Toggle && isOn(c)) on.push_back(c.id);
     }
     return on;
 }
@@ -1860,12 +1897,17 @@ void TrainerWindow::applyPreset(const CheatPreset& preset)
         const RowModel* row = menu_.findRow(c.id);
         if (!row || row->control != Control::Toggle) continue;
         const auto acc = settings_.warningsAccepted.find(c.id);
-        switches.push_back({c.id, c.on, c.available, !row->warning.empty() && (acc == settings_.warningsAccepted.end() || !acc->second)});
+        switches.push_back({c.id, isOn(c), c.available || c.armable, !row->warning.empty() && (acc == settings_.warningsAccepted.end() || !acc->second)});
     }
     const PresetPlan plan = planPreset(preset, switches);
     int on = 0, off = 0, failed = 0;
-    for (const std::string& id : plan.turnOff) (engine_->toggle(id, false).ok ? off : failed)++;
-    for (const std::string& id : plan.turnOn) (engine_->toggle(id, true).ok ? on : failed)++;
+    const auto later = [&](const std::string& id) {
+        const RowModel* row = menu_.findRow(id);
+        const CheatState* cs = row ? cheatState(row->cheatIndex) : nullptr;
+        return cs && cs->armable;
+    };
+    for (const std::string& id : plan.turnOff) ((later(id) ? engine_->arm(id, false) : engine_->toggle(id, false)).ok ? off : failed)++;
+    for (const std::string& id : plan.turnOn) ((later(id) ? engine_->arm(id, true) : engine_->toggle(id, true)).ok ? on : failed)++;
     muteSound();
     poll(true);
     std::string note = "Preset " + preset.name + ": ";
@@ -1898,7 +1940,8 @@ void TrainerWindow::drawPresetsPopup()
     ImGui::PopStyleVar();
     if (!open) return;
     w::PopupShadow();
-    const bool attached = status_.state == EngineState::Attached && !status_.cheatsBlocked;
+    // Presets work on switches that are set up as well, so the game need not run.
+    const bool usable = !status_.cheatsBlocked && (status_.state == EngineState::Attached || status_.state == EngineState::Waiting || status_.state == EngineState::Detached);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(w::GapSm(), 0.0f));
     ImGui::PushFont(th::F().heading);
     ImGui::TextUnformatted("Presets");
@@ -1946,10 +1989,10 @@ void TrainerWindow::drawPresetsPopup()
             w::Tooltip(names.c_str());
         }
         ImGui::SetCursorScreenPos(ImVec2(o.x + iw - delW - w::GapSm() - applyW, std::round(o.y + (rowH - w::ControlH()) * 0.5f)));
-        ImGui::BeginDisabled(!attached);
+        ImGui::BeginDisabled(!usable);
         if (w::Button("Apply", w::ButtonKind::Soft, ImVec2(applyW, 0))) apply = p.name;
         ImGui::EndDisabled();
-        if (!attached && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal | ImGuiHoveredFlags_AllowWhenDisabled)) w::Tooltip("Attach to the game first.");
+        if (!usable && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal | ImGuiHoveredFlags_AllowWhenDisabled)) w::Tooltip("Cheats are off for this game right now.");
         ImGui::SetCursorScreenPos(ImVec2(o.x + iw - delW, std::round(o.y + (rowH - w::ControlH()) * 0.5f)));
         if (w::IconButton("##del", w::Icon::Close, "Delete this preset", delW)) remove = p.name;
         ImGui::SetCursorScreenPos(o);
@@ -1964,7 +2007,7 @@ void TrainerWindow::drawPresetsPopup()
     const bool replaces = settings_.findPreset(typed) != nullptr;
     const bool full = !replaces && settings_.presets.size() >= kMaxPresets;
     {
-        const std::string head = !attached ? std::string("Attach to the game to save a preset")
+        const std::string head = !usable ? std::string("Cheats are off for this game right now")
                                  : (on.empty() ? std::string("Save now: every switch off") : "Save the " + std::to_string(on.size()) + (on.size() == 1 ? " switch that is on now" : " switches that are on now"));
         dl->AddText(sf, SmallPx(), ImGui::GetCursorScreenPos(), w::Col(th::TextMuted()), head.c_str());
         ImGui::Dummy(ImVec2(iw, SmallPx() + w::Px(8)));
@@ -1972,13 +2015,13 @@ void TrainerWindow::drawPresetsPopup()
     const char* saveLabel = replaces ? "Replace" : "Save";
     const float saveW = std::max(w::Px(96), w::ButtonW("Replace"));
     const ImVec2 ip = ImGui::GetCursorScreenPos();
-    ImGui::BeginDisabled(!attached);
+    ImGui::BeginDisabled(!usable);
     ImGui::SetNextItemWidth(iw - saveW - w::GapSm());
     const bool enter = ImGui::InputTextWithHint("##presetname", "Name, like: Easy start", presetName_, sizeof(presetName_), ImGuiInputTextFlags_EnterReturnsTrue);
     w::InsetItem();
     ImGui::EndDisabled();
     ImGui::SetCursorScreenPos(ImVec2(ip.x + iw - saveW, ip.y));
-    const bool canSave = attached && !typed.empty() && !full && !settingsFile_.empty();
+    const bool canSave = usable && !typed.empty() && !full && !settingsFile_.empty();
     ImGui::BeginDisabled(!canSave);
     const bool save = w::Button(saveLabel, w::ButtonKind::Primary, ImVec2(saveW, 0));
     ImGui::EndDisabled();

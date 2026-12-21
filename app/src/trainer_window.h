@@ -190,6 +190,8 @@ private:
     // follows the switches (also those turned with hotkeys).
     void setRememberCheats(bool on);
     void syncRemember();
+    void armRemembered();
+    static bool isOn(const CheatState& c);   // on in the game, or set up to be
     // Presets: named sets of switches, kept with the game's settings.
     std::vector<std::string> switchesOn() const;
     void applyPreset(const CheatPreset& preset);
@@ -224,6 +226,7 @@ private:
     std::string heroAction_;
     std::set<std::string> collapsed_;      // category cards folded by the user
     bool wasAttached_ = false;
+    int armedPeak_ = 0;            // cheats set up beforehand that the engine is turning on
     std::string restoreNote_;
     double restoreNoteUntil_ = 0;
 };

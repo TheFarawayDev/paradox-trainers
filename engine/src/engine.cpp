@@ -170,6 +170,20 @@ struct Engine::Impl {
         std::string hotkey;
         std::string hotkeyStatus = "off";
         int hotkeyId = 0;
+        // Set up before the cheat could run; applyArmed() does it when it can.
+        bool armed = false;
+        std::optional<double> armedNumber;
+        int armedOption = -1;
+        int armFailures = 0;
+
+        bool anyArmed() const { return armed || armedNumber || armedOption >= 0; }
+        void disarm()
+        {
+            armed = false;
+            armedNumber.reset();
+            armedOption = -1;
+            armFailures = 0;
+        }
     };
 
     explicit Impl(EngineOptions o) : opt(std::move(o)), file(std::make_unique<CheatFile>()) {}
@@ -180,6 +194,7 @@ struct Engine::Impl {
     bool fileOk = false;
     std::map<std::string, ValueResolver::Def> defs;
     std::vector<std::pair<std::string, std::vector<std::string>>> usedSigs;   // name -> users
+    std::vector<std::set<std::string>> cheatNeeds;   // per cheat: the signatures its value goes through
     std::set<std::string> cheatSigs;   // lower-case names of the signatures that cheats need, through their values
     int writeBudgetMs = 0;             // > 0 while an address is evaluated in order to write to it: how
                                        // long captureValue may wait for the capture site to run
@@ -531,6 +546,69 @@ struct Engine::Impl {
                 r.reason = why;
                 r.available = why.empty();
                 r.waiting = waiting;
+                bump();
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ set up ahead of time
+    static constexpr int kArmTries = 10;   // failed attempts before a setup is given up (its error stays)
+
+    bool armable(size_t i) const
+    {
+        const Cheat& c = file->cheats[i];
+        if (!fileOk || rt[i].available || blocked()) return false;
+        const bool kind = c.control == Control::Toggle ? c.action != Action::Plugin
+                                                       : c.control != Control::Button && c.action == Action::Set;
+        if (!kind) return false;
+        if (state == EngineState::Waiting || state == EngineState::Detached) return true;
+        if (state != EngineState::Attached || !session || !session->helperError.empty() || c.action == Action::Patch) return false;
+        for (const std::string& name : cheatNeeds[i]) {
+            const SigResult* r = findSig(name);
+            if (!r || !r->ok()) return false;   // this game version does not have it
+        }
+        return true;
+    }
+
+    // Before a save is open a value of a trainer without a helper can be readable already, as 0.
+    bool worthWaiting(const Cheat& c)
+    {
+        if (!file->trainer.plugin.empty()) return false;
+        if (c.action != Action::Freeze && c.control != Control::Number && c.control != Control::Slider) return false;
+        if (c.action == Action::Freeze && !c.to.isNull()) return false;
+        Scalar v;
+        ValueType t{};
+        uint64_t a = 0;
+        std::string err;
+        return !readScalar(c.value, v, t, a, err) || v.toDouble() == 0;
+    }
+
+    void applyArmed()   // mu held, attached, after refreshAvailability()
+    {
+        if (state != EngineState::Attached || !session || blocked()) return;
+        for (bool again = true; again;) {   // again: a cheat may need another one that is set up too
+            again = false;
+            for (size_t i = 0; i < rt.size(); ++i) {
+                CheatRt& r = rt[i];
+                if (!r.anyArmed() || !r.available) continue;
+                const Cheat& c = file->cheats[i];
+                const auto missing = [&](const std::string& req) {
+                    const int ri = cheatIndex(req);
+                    return ri >= 0 && !rt[static_cast<size_t>(ri)].on;
+                };
+                if (r.armed && std::any_of(c.requiredCheats.begin(), c.requiredCheats.end(), missing)) continue;
+                if (worthWaiting(c)) continue;
+                CommandResult res;
+                if (r.armed) res = toggleLocked(static_cast<int>(i), true);
+                else if (r.armedNumber) res = setNumberLocked(static_cast<int>(i), *r.armedNumber);
+                else res = selectLocked(static_cast<int>(i), r.armedOption);
+                if (res.ok) {
+                    addLog(c.id + ": set up before, now applied");
+                    r.disarm();
+                    again = true;
+                } else if (++r.armFailures >= kArmTries) {
+                    r.disarm();
+                }
                 bump();
             }
         }
@@ -1035,6 +1113,7 @@ struct Engine::Impl {
                 if (captureChanged || now - lastRefresh >= std::chrono::milliseconds(500)) {
                     lastRefresh = now;
                     refreshAvailability();
+                    applyArmed();
                 }
                 return;
             }
@@ -1206,6 +1285,9 @@ struct Engine::Impl {
         bump();
     }
 
+    CommandResult setNumberLocked(int idx, double value);   // mu held; the cheat is available
+    CommandResult selectLocked(int idx, int optionIndex);
+
     void onHotkey(const std::string& cheatId);   // defined after Engine's commands
     Engine* owner = nullptr;
 };
@@ -1261,8 +1343,17 @@ bool Engine::start()
             for (const std::string& s : it->second.expr.signatures()) m.cheatSigs.insert(detail::lower(s));
             for (const std::string& r : it->second.expr.refs()) need(r);
         };
-        for (const Cheat& c : m.file->cheats)
-            if (!c.value.empty()) need(c.value);
+        m.cheatNeeds.assign(m.file->cheats.size(), {});
+        for (size_t i = 0; i < m.file->cheats.size(); ++i) {
+            const Cheat& c = m.file->cheats[i];
+            if (c.value.empty()) continue;
+            visited.clear();
+            std::set<std::string> all;
+            all.swap(m.cheatSigs);
+            need(c.value);
+            m.cheatNeeds[i] = m.cheatSigs;
+            m.cheatSigs.insert(all.begin(), all.end());
+        }
         m.targetPid = m.opt.pid;
         m.started = true;
         m.stopping = false;
@@ -1366,7 +1457,10 @@ EngineStatus Engine::status() const
         cs.reason = r.reason;
         cs.waiting = r.waiting;
         cs.on = r.on;
-        cs.selected = r.selected;
+        cs.armable = m.armable(i);
+        cs.armed = r.anyArmed();
+        cs.armedNumber = r.armedNumber;
+        cs.selected = r.armedOption >= 0 ? r.armedOption : r.selected;
         cs.controlValue = r.controlValue;
         cs.lastError = r.lastError;
         cs.hotkey = r.hotkey;
@@ -1426,6 +1520,7 @@ CommandResult Engine::toggle(const std::string& cheatId, bool on)
         // turning off is always allowed while attached (it restores), even when the cheat became unavailable
         const int idx = m.cheatIndex(cheatId);
         if (idx < 0) return {false, "no cheat " + cheatId};
+        m.rt[static_cast<size_t>(idx)].disarm();
         if (!m.session || m.state != EngineState::Attached) {
             m.rt[static_cast<size_t>(idx)].on = false;
             m.bump();
@@ -1435,7 +1530,75 @@ CommandResult Engine::toggle(const std::string& cheatId, bool on)
     }
     const int idx = m.prepare(cheatId, res);
     if (idx < 0) return res;
+    m.rt[static_cast<size_t>(idx)].disarm();
     return m.toggleLocked(idx, true);
+}
+
+CommandResult Engine::arm(const std::string& cheatId, bool on)
+{
+    Impl& m = *impl_;
+    std::lock_guard lk(m.mu);
+    const int idx = m.cheatIndex(cheatId);
+    if (idx < 0) return {false, "no cheat " + cheatId};
+    const size_t i = static_cast<size_t>(idx);
+    const Cheat& c = m.file->cheats[i];
+    if (!on) {
+        m.rt[i].disarm();
+        for (size_t k = 0; k < m.file->cheats.size(); ++k) {   // what needs this one cannot come on without it
+            const auto& reqs = m.file->cheats[k].requiredCheats;
+            if (std::find(reqs.begin(), reqs.end(), cheatId) != reqs.end()) m.rt[k].disarm();
+        }
+        m.bump();
+        return {true, "taken back"};
+    }
+    if (c.control != Control::Toggle) return {false, cheatId + " is not a toggle"};
+    if (!m.armable(i)) return {false, m.rt[i].reason.empty() ? "it can be turned on now" : m.rt[i].reason};
+    for (const std::string& req : c.requiredCheats) {
+        const int ri = m.cheatIndex(req);
+        if (ri >= 0 && !m.rt[static_cast<size_t>(ri)].on && !m.rt[static_cast<size_t>(ri)].armed)
+            return {false, "turn on \"" + m.file->cheats[static_cast<size_t>(ri)].name + "\" first"};
+    }
+    m.rt[i].disarm();
+    m.rt[i].armed = true;
+    m.rt[i].lastError.clear();
+    m.bump();
+    return {true, "set up"};
+}
+
+CommandResult Engine::armNumber(const std::string& cheatId, double value)
+{
+    Impl& m = *impl_;
+    std::lock_guard lk(m.mu);
+    const int idx = m.cheatIndex(cheatId);
+    if (idx < 0) return {false, "no cheat " + cheatId};
+    const size_t i = static_cast<size_t>(idx);
+    const Cheat& c = m.file->cheats[i];
+    if (c.control != Control::Number && c.control != Control::Slider) return {false, cheatId + " is not a number or slider"};
+    if (!m.armable(i)) return {false, m.rt[i].reason.empty() ? "it can be set now" : m.rt[i].reason};
+    m.rt[i].disarm();
+    m.rt[i].armedNumber = clampD(value, c.min.asDouble(), c.max.asDouble());
+    m.rt[i].controlValue = m.rt[i].armedNumber;
+    m.rt[i].lastError.clear();
+    m.bump();
+    return {true, "set up"};
+}
+
+CommandResult Engine::armSelect(const std::string& cheatId, int optionIndex)
+{
+    Impl& m = *impl_;
+    std::lock_guard lk(m.mu);
+    const int idx = m.cheatIndex(cheatId);
+    if (idx < 0) return {false, "no cheat " + cheatId};
+    const size_t i = static_cast<size_t>(idx);
+    const Cheat& c = m.file->cheats[i];
+    if (c.control != Control::Select) return {false, cheatId + " is not a select"};
+    if (optionIndex < 0 || static_cast<size_t>(optionIndex) >= c.options.size()) return {false, format("option %d does not exist", optionIndex)};
+    if (!m.armable(i)) return {false, m.rt[i].reason.empty() ? "it can be chosen now" : m.rt[i].reason};
+    m.rt[i].disarm();
+    m.rt[i].armedOption = optionIndex;
+    m.rt[i].lastError.clear();
+    m.bump();
+    return {true, "set up"};
 }
 
 CommandResult Engine::setNumber(const std::string& cheatId, double value)
@@ -1445,6 +1608,13 @@ CommandResult Engine::setNumber(const std::string& cheatId, double value)
     CommandResult res;
     const int idx = m.prepare(cheatId, res);
     if (idx < 0) return res;
+    m.rt[static_cast<size_t>(idx)].disarm();
+    return m.setNumberLocked(idx, value);
+}
+
+CommandResult Engine::Impl::setNumberLocked(int idx, double value)
+{
+    Impl& m = *this;
     const Cheat& c = m.file->cheats[static_cast<size_t>(idx)];
     Impl::CheatRt& r = m.rt[static_cast<size_t>(idx)];
     if (c.control != Control::Number && c.control != Control::Slider)
@@ -1489,6 +1659,7 @@ CommandResult Engine::setNumber(const std::string& cheatId, int64_t value)
             if (exactInt) {
                 CommandResult res;
                 if (m.prepare(cheatId, res) < 0) return res;
+                m.rt[static_cast<size_t>(idx)].disarm();
                 if (c.control != Control::Number && c.control != Control::Slider)
                     return m.result(idx, false, c.id + " is not a number or slider");
                 Scalar v = Scalar::fromInt(value);
@@ -1609,6 +1780,13 @@ CommandResult Engine::select(const std::string& cheatId, int optionIndex)
     CommandResult res;
     const int idx = m.prepare(cheatId, res);
     if (idx < 0) return res;
+    m.rt[static_cast<size_t>(idx)].disarm();
+    return m.selectLocked(idx, optionIndex);
+}
+
+CommandResult Engine::Impl::selectLocked(int idx, int optionIndex)
+{
+    Impl& m = *this;
     const Cheat& c = m.file->cheats[static_cast<size_t>(idx)];
     if (c.control != Control::Select) return m.result(idx, false, c.id + " is not a select");
     if (c.action != Action::Set) return m.result(idx, false, "plugin required (plugins come in a later version)");

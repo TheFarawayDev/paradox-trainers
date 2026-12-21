@@ -64,6 +64,16 @@
 //   clears bits, restores patches).
 // - action "plugin" cheats are listed but unavailable ("plugin required: ..."): plugins come later.
 //
+// ============================================================================ setting up ahead of time
+// - arm(), armNumber() and armSelect() note what a cheat should do while it cannot run yet: before the
+//   game is started, or while no save is open. The engine applies each one by itself as soon as its
+//   cheat becomes available, once; CheatState.armed says it is still to come.
+// - CheatState.armable says a cheat can be set up now. Buttons cannot (they act on the moment), nor can
+//   anything this game version does not have, nor anything while an online session blocks the cheats.
+// - In a trainer without an in-game helper a value may be readable before a save is open, as 0. A freeze
+//   without 'to' and a number wait there until the value is not 0.
+// - A command that works on the cheat (toggle, setNumber, select) replaces what was set up for it.
+//
 // ============================================================================ capture signatures
 // A value whose address uses a kind = capture signature (sigs.h, CHEAT_FILE.md) points at an object
 // that no global leads to. On attach the engine hooks the signature's code site (only for captures
@@ -149,7 +159,10 @@ struct CheatState {
                                          // signature has not fired or is not live): show it as "waiting",
                                          // not as an error; 'reason' is a sentence for the player
     bool on = false;                     // toggles
-    int selected = -1;                   // selects: index of the option last applied
+    bool armable = false;                // it cannot run now, but can be set up to (see "setting up ahead of time")
+    bool armed = false;                  // set up: a toggle that turns on, or a number or option that is applied, later
+    std::optional<double> armedNumber;   // the number that is applied then
+    int selected = -1;                   // selects: index of the option last applied (or set up)
     std::optional<double> controlValue;  // number/slider: last value applied or set
     std::string lastError;               // last command failure ("" after a success)
     std::string hotkey;                  // active hotkey text
@@ -221,6 +234,11 @@ public:
                                                        // controlValue; select: next option
     CommandResult select(const std::string& cheatId, int optionIndex);         // select: apply option
     CommandResult setHotkey(const std::string& cheatId, const std::string& hotkeyText);   // "" removes it
+
+    // Setting up ahead of time: applied when the cheat becomes available.
+    CommandResult arm(const std::string& cheatId, bool on = true);             // toggle; false takes any setup back
+    CommandResult armNumber(const std::string& cheatId, double value);         // number/slider with action set
+    CommandResult armSelect(const std::string& cheatId, int optionIndex);
 
     // Safety hook point: an online-session detector reports here (multiplayer "blocked" games).
     void setOnlineSession(bool detected);
