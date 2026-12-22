@@ -68,7 +68,8 @@ class _Section:
 
 
 class _Game:
-    def __init__(self):
+    def __init__(self, ue51: bool = False):
+        self.ue51 = ue51        # lay the records out as Unreal Engine 5.1 does, not as 5.3
         self.code, self.ro = _Section(TEXT, 16), _Section(RDATA, 8)
         self.strings: dict[tuple[str, bool], int] = {}
 
@@ -93,6 +94,11 @@ class _Game:
     def prop(self, name: str, kind: int, offset: int = 0, flags: int = 0, dim: int = 1, set_fn: int = 0,
              gen_extra: int = 0, name_rva: int | None = None) -> int:
         n = self.text(name) if name_rva is None else name_rva
+        if self.ue51:
+            head = struct.pack("<QQQIIQQQ", BASE + n, 0, flags, kind | gen_extra, 0x45, dim, 0, 0)
+            if kind == T_BOOL:
+                return self.ro.put(head + struct.pack("<QQQ", 1, 0x60, BASE + set_fn if set_fn else 0))
+            return self.ro.put(head + struct.pack("<QQ", offset, 0))
         head = struct.pack("<QQQIIQQ", BASE + n, 0, flags, kind | gen_extra, 0x45, 0, 0)
         if kind == T_BOOL:
             return self.ro.put(head + struct.pack("<HHIQ", dim, 1, 0x60, BASE + set_fn if set_fn else 0))
@@ -123,9 +129,9 @@ class _Game:
         links = self.ro.put(b"".join(struct.pack("<QQ", BASE + f, BASE + self.text(n)) for n, f in funcs)) if funcs else 0
         info = self.ro.put(struct.pack("<Q", 0))
         counts = 2 | (len(funcs) << 4) | (len(props) << 15)
-        record = self.ro.put(struct.pack("<QQQQQQQII", BASE + reg, BASE + self.text("Game"), BASE + info, BASE + deps,
-                                         BASE + links if links else 0, BASE + prop_array if prop_array else 0, 0,
-                                         counts, 0x80))
+        tail = struct.pack("<5I", 2, len(funcs), len(props), 0, 0x80) if self.ue51 else struct.pack("<II", counts, 0x80)
+        record = self.ro.put(struct.pack("<QQQQQQQ", BASE + reg, BASE + self.text("Game"), BASE + info, BASE + deps,
+                                         BASE + links if links else 0, BASE + prop_array if prop_array else 0, 0) + tail)
         construct = self.func(lambda at: self.lea(b"\x48\x8D\x15", at, record) + b"\xC3")
         return record, construct
 
@@ -154,8 +160,8 @@ class _Game:
         return bytes(img)
 
 
-def build_game(break_property: bool = False) -> tuple[bytes, dict]:
-    g = _Game()
+def build_game(break_property: bool = False, ue51: bool = False) -> tuple[bytes, dict]:
+    g = _Game(ue51)
     ret = g.func(lambda at: b"\xC3")
     object_construct = g.func(lambda at: b"\x33\xC0\xC3")                     # the root class: no record
     set_alive = g.func(lambda at: b"\x80\x89" + struct.pack("<i", 0x51) + b"\x04\xC3")   # or byte ptr [rcx+0x51], 4
@@ -277,6 +283,25 @@ class ReaderTests(unittest.TestCase):
         game = load(bytes(image))
         self.assertEqual((game.cls("Base").prop("bAlive").offset, game.cls("Base").prop("bAlive").mask), (None, 0))
         self.assertEqual(game.cls("Base").prop("bWhole").offset, 0x52)
+
+
+class Layout51Tests(ReaderTests):
+    """The same game with the record layout of Unreal Engine 5.1: every test above again."""
+    @classmethod
+    def setUpClass(cls):
+        cls.image, cls.rvas = build_game(ue51=True)
+        cls.game = load(cls.image)
+
+    def test_a_broken_record_drops_its_class_only(self):
+        game = load(build_game(break_property=True, ue51=True)[0])
+        self.assertEqual([(c.package, c.name) for c in game.classes],
+                         [("/Script/Demo", "Hero"), ("/Script/Other", "Hero")])
+
+    def test_bool_without_a_readable_set_function(self):
+        image = bytearray(self.image)
+        fn = struct.unpack_from("<Q", image, self.game.cls("Base").prop("bAlive").rva + 0x48)[0] - BASE
+        image[fn] = 0x90
+        self.assertEqual(load(bytes(image)).cls("Base").prop("bAlive").offset, None)
 
 
 class EngineVersionTests(unittest.TestCase):

@@ -21,11 +21,11 @@ Tool generated and the compiler stored as constant data:
 
 None of these is exported, so the records are found by their shape: a pointer into the code, then
 pointers into constant data whose targets must in turn look like property records and function
-links, with the counts matching. The layouts are those of Unreal Engine 5.3 (a property record
-with setter and getter pointers and a 16-bit array size and offset); the reader was made for and
-checked against one 5.3.2 game, and other engine versions may lay the records out differently. An
-exe with another layout gives no classes, and from_file() then refuses with a message instead of
-misreading.
+links, with the counts matching. Two layouts are known, each checked against one game: Unreal
+Engine 5.3 (counts packed in one bit field, 16-bit array size and offset) and Unreal Engine 5.1
+(four 32-bit counts, 32-bit array size and offset). The reader tries both and keeps the one that
+finds properties. Other engine versions may lay the records out differently; an exe with another
+layout gives no classes, and from_file() then refuses with a message instead of misreading.
 
 Blueprint classes and Blueprint-only variables are not in the exe: they live in the game's assets.
 
@@ -62,13 +62,26 @@ VALUE_TYPES = {"Byte": "u8", "Int8": "i8", "Int16": "i16", "Int": "i32", "Int64"
 CPF_NET = 0x20
 
 # FClassParams
-_CP_NO_REGISTER, _CP_CONFIG, _CP_CPP_INFO, _CP_DEPS, _CP_FUNCS, _CP_PROPS, _CP_COUNTS, _CP_FLAGS = (
-    0x00, 0x08, 0x10, 0x18, 0x20, 0x28, 0x38, 0x3C)
-_CP_SIZE = 0x40
+_CP_NO_REGISTER, _CP_CONFIG, _CP_CPP_INFO, _CP_DEPS, _CP_FUNCS, _CP_PROPS, _CP_COUNTS = (
+    0x00, 0x08, 0x10, 0x18, 0x20, 0x28, 0x38)
 # property record
-_PR_NAME, _PR_FLAGS, _PR_GEN, _PR_OBJ_FLAGS, _PR_DIM, _PR_OFFSET = 0x00, 0x10, 0x18, 0x1C, 0x30, 0x32
-# a bool record has, in place of the offset: element size (u16), size of the class (u32), set function
-_PR_BOOL_SETBIT = 0x38
+_PR_NAME, _PR_FLAGS, _PR_GEN, _PR_OBJ_FLAGS = 0x00, 0x10, 0x18, 0x1C
+
+
+@dataclass(frozen=True)
+class _Layout:
+    """Where the records of two engine versions differ."""
+    packed_counts: bool     # 4 + 11 + 11 bits in one u32, or four u32 (dependencies, functions, properties, interfaces)
+    class_flags: int
+    dim: int                # of a property record: array size and offset, both of int_format
+    offset: int
+    int_format: str
+    bool_setbit: int        # a bool record has, in place of the offset: element size, size of the class, set function
+    prop_size: int
+
+
+_LAYOUTS = (_Layout(True, 0x3C, 0x30, 0x32, "<H", 0x38, 0x38),      # 5.3
+            _Layout(False, 0x48, 0x20, 0x38, "<I", 0x48, 0x40))     # 5.1
 
 _NAME_CHARS = frozenset(b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_")
 
@@ -266,6 +279,24 @@ class UnrealReflection:
 
     # -------------------------------------------------------------- the scan
     def _scan(self) -> None:
+        best: dict[int, UClassInfo] = {}
+        best_layout, best_score = _LAYOUTS[0], (0, 0)
+        for layout in _LAYOUTS:
+            self._layout = layout
+            found = self._scan_layout()
+            score = (sum(len(c.properties) for c in found.values()), len(found))
+            if score > best_score:
+                best, best_layout, best_score = found, layout, score
+        self._layout = best_layout
+        params_of = best
+        self.classes = sorted(params_of.values(), key=lambda c: (c.package, c.name))
+        for c in self.classes:
+            self._by_name.setdefault(c.name, []).append(c)
+        for c in self.classes:
+            c.super_name = self._super_of(c, params_of)
+
+    def _scan_layout(self) -> dict[int, UClassInfo]:
+        """The classes whose records fit the current layout, by the RVA of the record."""
         img, base, size = self.pe.img, self.pe.base, self.pe.size_of_image
         code = self._code
         lo = min(b for b, _ in code) + base if code else 0
@@ -287,19 +318,22 @@ class UnrealReflection:
                 c = self._class_at(b + i * 8)
                 if c is not None:
                     params_of[c.params_rva] = c
-        self.classes = sorted(params_of.values(), key=lambda c: (c.package, c.name))
-        for c in self.classes:
-            self._by_name.setdefault(c.name, []).append(c)
-        for c in self.classes:
-            c.super_name = self._super_of(c, params_of)
+        return params_of
 
     def _class_at(self, rva: int) -> UClassInfo | None:
         pe = self.pe
         reg = self._ptr(rva + _CP_NO_REGISTER)
         if not self._in_code(reg) or not self._in_ro(self._ptr(rva + _CP_CPP_INFO)):
             return None
-        counts = pe.u32(rva + _CP_COUNTS)
-        n_deps, n_funcs, n_props = counts & 0xF, (counts >> 4) & 0x7FF, (counts >> 15) & 0x7FF
+        if self._layout.packed_counts:
+            counts = pe.u32(rva + _CP_COUNTS)
+            n_deps, n_funcs, n_props = counts & 0xF, (counts >> 4) & 0x7FF, (counts >> 15) & 0x7FF
+        else:
+            if not self._in_ro(rva, self._layout.class_flags + 4):
+                return None
+            n_deps, n_funcs, n_props = struct.unpack_from("<3I", pe.img, rva + _CP_COUNTS)
+            if n_deps > 0xF or n_funcs > 0x7FF or n_props > 0x7FF:
+                return None
         deps, funcs, props = self._ptr(rva + _CP_DEPS), self._ptr(rva + _CP_FUNCS), self._ptr(rva + _CP_PROPS)
         if n_deps == 0 or not self._in_ro(deps, n_deps * 8):
             return None
@@ -333,10 +367,10 @@ class UnrealReflection:
         if ident is None:
             return None
         name, package, size, natives = ident
-        return UClassInfo(name, package, size, rva, reg, pe.u32(rva + _CP_FLAGS), plist, names, natives)
+        return UClassInfo(name, package, size, rva, reg, pe.u32(rva + self._layout.class_flags), plist, names, natives)
 
     def _property_at(self, rva: int) -> UProperty | None:
-        if rva <= 0 or not self._in_ro(rva, 0x38):
+        if rva <= 0 or not self._in_ro(rva, self._layout.prop_size):
             return None
         pe = self.pe
         name = self._name_at(self._ptr(rva + _PR_NAME))
@@ -346,7 +380,8 @@ class UnrealReflection:
         kind = gen & GEN_TYPE_MASK
         if gen > 0xFF or kind >= len(PROPERTY_TYPES):
             return None
-        dim, offset = struct.unpack_from("<HH", pe.img, rva + _PR_DIM)
+        dim, = struct.unpack_from(self._layout.int_format, pe.img, rva + self._layout.dim)
+        offset, = struct.unpack_from(self._layout.int_format, pe.img, rva + self._layout.offset)
         flags = pe.u64(rva + _PR_FLAGS)
         mask = 0
         if kind == TYPE_BOOL:
@@ -357,9 +392,9 @@ class UnrealReflection:
         """Offset and mask of a bool from the first instruction of its set function:
         'or byte ptr [rcx + offset], mask' for a bit field, 'mov byte ptr [rcx + offset], 1' for a
         whole bool. (None, 0) when the record has no such function (an element record)."""
-        if not self._in_ro(rva, _PR_BOOL_SETBIT + 8):
+        if not self._in_ro(rva, self._layout.bool_setbit + 8):
             return None, 0
-        fn = self._ptr(rva + _PR_BOOL_SETBIT)
+        fn = self._ptr(rva + self._layout.bool_setbit)
         if not self._in_code(fn):
             return None, 0
         x86 = self._cs.x86

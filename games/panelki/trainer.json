@@ -1,0 +1,41 @@
+{
+  "format": 1,
+  "x_note": "Made by static analysis of the exe on disk (Steam build 16552722): the class tables were read with paradox-re unreal, the two code sites in the disassembly, and nothing in this file has been tried in the running game yet. Almost all of the game itself is made in Blueprints, which are not in the exe, so its own item and order data is not covered; that the snowball counter of the player class is the one the game uses is likely (it is marked for Blueprint use) but not proven.",
+  "x_catalog": {"status": "ready", "hidden": false, "summary": "Fly where you look, run three times as fast, jump higher and more than once, change gravity and game speed, and set your snowballs."},
+  "game": {"id": "panelki", "name": "PANELKI", "process": "PanelkiProject-Win64-Shipping.exe", "steam_appid": 1836160, "builds": [{"label": "Steam build 16552722", "pe_timestamp": "0x67263EA1", "size_of_image": "0x07B80000"}]},
+  "trainer": {"version": "0.1.0", "author": "thefarawaydev", "updated": "2026-12-21", "multiplayer": "blocked", "plugin": null},
+  "signatures": "sigs.ini",
+  "categories": [
+    {"id": "player", "name": "Player"},
+    {"id": "items", "name": "Items and equipment"},
+    {"id": "game", "name": "Game"}
+  ],
+  "values": {
+    "movement": {"type": "u64", "address": "[[[[[[[g_engine]+0x9A0]+0x80]+0x38]]+0x30]+0x2E0]+0x320", "x_note": "the local player character -> CharacterMovement"},
+    "walk_speed": {"type": "f32", "address": "[[[[[[[[g_engine]+0x9A0]+0x80]+0x38]]+0x30]+0x2E0]+0x320]+0x1E8", "x_note": "CharacterMovementComponent.MaxWalkSpeed, centimeters per second"},
+    "fly_speed": {"type": "f32", "address": "[[[[[[[[g_engine]+0x9A0]+0x80]+0x38]]+0x30]+0x2E0]+0x320]+0x1F4", "x_note": "CharacterMovementComponent.MaxFlySpeed"},
+    "jump_strength": {"type": "f32", "address": "[[[[[[[[g_engine]+0x9A0]+0x80]+0x38]]+0x30]+0x2E0]+0x320]+0x178", "x_note": "CharacterMovementComponent.JumpZVelocity"},
+    "gravity": {"type": "f32", "address": "[[[[[[[[g_engine]+0x9A0]+0x80]+0x38]]+0x30]+0x2E0]+0x320]+0x170", "x_note": "CharacterMovementComponent.GravityScale"},
+    "movement_mode": {"type": "u8", "address": "[[[[[[[[g_engine]+0x9A0]+0x80]+0x38]]+0x30]+0x2E0]+0x320]+0x1A4", "x_note": "CharacterMovementComponent.MovementMode: 1 walking, 3 falling, 5 flying"},
+    "fly_flags": {"type": "u8", "address": "[[[[[[[[g_engine]+0x9A0]+0x80]+0x38]]+0x30]+0x2E0]+0x320]+0x4AD", "x_note": "the byte with CharacterMovementComponent.bCheatFlying (0x08): stop at once when no key is held"},
+    "jump_count": {"type": "i32", "address": "[[[[[[[g_engine]+0x9A0]+0x80]+0x38]]+0x30]+0x2E0]+0x424", "x_note": "Character.JumpMaxCount"},
+    "snowballs": {"type": "i32", "address": "[[[[[[[g_engine]+0x9A0]+0x80]+0x38]]+0x30]+0x2E0]+0x61C+([[[[[[[[g_engine]+0x9A0]+0x80]+0x38]]+0x30]+0x2E0]]-player_class)*0x1000000000000", "x_note": "MainCharacter.SnowballAmount"},
+    "field_of_view": {"type": "f32", "address": "[[[[[[[[g_engine]+0x9A0]+0x80]+0x38]]+0x30]+0x2E0]+0x648+([[[[[[[[g_engine]+0x9A0]+0x80]+0x38]]+0x30]+0x2E0]]-player_class)*0x1000000000000]+0x2A0", "x_note": "MainCharacter.FPSCameraComponent -> FieldOfView"},
+    "game_speed": {"type": "f32", "address": "[[[[[g_engine]+0x9A0]+0x78]+0x30]+0x298]+0x3C8", "x_note": "WorldSettings.TimeDilation"}
+  },
+  "cheats": [
+    {"id": "super_speed", "name": "Super Speed", "category": "player", "control": "toggle", "action": "patch", "site": "walk_speed_read", "value": "movement", "original": "F3 0F 10 83 E8 01 00 00", "cave": "F3 0F 10 83 E8 01 00 00 48 8B 05 slot 48 39 D8 75 0B 0F 28 C8 F3 0F 58 C0 F3 0F 58 C1 E9 site+8", "hotkey": "F1", "description": "You walk and run three times as fast. People around you keep their pace.", "warning": "Single player only. In a multiplayer session your game stops matching the host's."},
+    {"id": "fly", "name": "Fly", "category": "player", "control": "toggle", "action": "set", "value": "movement_mode", "on": 5, "off": 3, "hotkey": "F2", "description": "Fly where you look with the forward and back keys. Turn it off to drop down. If you load a game while flying, turn it off and on again.", "warning": "Single player only. In a multiplayer session your game stops matching the host's."},
+    {"id": "fly_steer", "name": "Fly Where You Look", "category": "player", "part_of": "fly", "control": "toggle", "action": "patch", "site": "forward_direction", "original": "F2 0F 10 40 08", "cave": "4C 8B 83 20 03 00 00 4D 85 C0 74 14 41 80 B8 A4 01 00 00 05 75 0A F2 0F 10 00 F2 0F 11 44 24 20 F2 0F 10 40 08 E9 site+5", "description": "Adds up and down to the direction you move in while flying."},
+    {"id": "fly_stop", "name": "Stop In The Air", "category": "player", "part_of": "fly", "control": "toggle", "action": "bits", "value": "fly_flags", "mask": 8, "description": "You stop at once when you let go of the keys while flying."},
+    {"id": "fly_speed", "name": "Flying Speed", "category": "player", "control": "number", "action": "set", "value": "fly_speed", "min": 100, "max": 20000, "step": 100, "description": "How fast you fly, in centimeters per second.", "warning": "Single player only. In a multiplayer session your game stops matching the host's."},
+    {"id": "walk_speed", "name": "Walking Speed", "category": "player", "control": "number", "action": "set", "value": "walk_speed", "min": 50, "max": 5000, "step": 50, "description": "How fast you walk, in centimeters per second. The game may set it again when you start or stop running.", "warning": "Single player only. In a multiplayer session your game stops matching the host's."},
+    {"id": "keep_walk_speed", "name": "Keep Walking Speed", "category": "player", "control": "toggle", "action": "freeze", "value": "walk_speed", "description": "Holds the walking speed you set, also when you start or stop running.", "warning": "Single player only. In a multiplayer session your game stops matching the host's."},
+    {"id": "jump_strength", "name": "Jump Strength", "category": "player", "control": "number", "action": "set", "value": "jump_strength", "min": 100, "max": 5000, "step": 50, "hotkey": "F3", "description": "How hard you jump.", "warning": "Single player only. In a multiplayer session your game stops matching the host's."},
+    {"id": "jump_count", "name": "Jumps In A Row", "category": "player", "control": "number", "action": "set", "value": "jump_count", "min": 1, "max": 100, "step": 1, "description": "How often you can jump again before you land.", "warning": "Single player only. In a multiplayer session your game stops matching the host's."},
+    {"id": "gravity", "name": "Gravity", "category": "player", "control": "number", "action": "set", "value": "gravity", "min": 0.1, "max": 5, "step": 0.1, "description": "How hard you are pulled down. 1 is normal, lower lets you float.", "warning": "Single player only. In a multiplayer session your game stops matching the host's."},
+    {"id": "snowballs", "name": "Snowballs", "category": "items", "control": "number", "action": "set", "value": "snowballs", "min": 0, "max": 999, "step": 10, "hotkey": "F4", "description": "How many snowballs you carry.", "warning": "Single player only. In a multiplayer session your game stops matching the host's."},
+    {"id": "field_of_view", "name": "Field Of View", "category": "game", "control": "number", "action": "set", "value": "field_of_view", "min": 40, "max": 150, "step": 5, "description": "How wide you see. Higher shows more at the sides.", "warning": "Single player only. In a multiplayer session your game stops matching the host's."},
+    {"id": "game_speed", "name": "Game Speed", "category": "game", "control": "number", "action": "set", "value": "game_speed", "min": 0.1, "max": 10, "step": 0.5, "hotkey": "F5", "description": "How fast time runs. 1 is normal.", "warning": "Single player only. In a multiplayer session your game stops matching the host's."}
+  ]
+}

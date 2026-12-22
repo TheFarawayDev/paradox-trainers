@@ -540,6 +540,44 @@
       ]
     },
     {
+      "id": "gang-beasts",
+      "name": "Gang Beasts",
+      "process": "Gang Beasts.exe",
+      "stores": {
+        "steam": 285900,
+        "epic": null,
+        "gog": null
+      },
+      "trainer": {
+        "version": "0.1.0",
+        "updated": "2026-12-21",
+        "author": "thefarawaydev",
+        "cheats": 14,
+        "categories": 4,
+        "multiplayer": "blocked"
+      },
+      "path": "games/gang-beasts/trainer.json",
+      "status": "ready",
+      "hidden": false,
+      "summary": "Take no damage, never tire, run faster, hit harder, knock enemies out with one punch and keep them down, and stop the round clock in local matches.",
+      "cheat_names": [
+        "No Damage",
+        "Unlimited Stamina",
+        "Wake Up At Once",
+        "Super Speed",
+        "Super Strength",
+        "One-Hit Knockouts",
+        "Punch Damage",
+        "Punch Force",
+        "Keep Punch Settings",
+        "Unlock Costumes",
+        "Enemies Stay Down",
+        "Enemies Cannot Grab",
+        "Round Time Left",
+        "Stop Round Clock"
+      ]
+    },
+    {
       "id": "hacknet",
       "name": "Hacknet",
       "process": "Hacknet.exe",
@@ -612,6 +650,41 @@
         "Unbreakable Weapons",
         "Free Exit Doors",
         "No Pursuer"
+      ]
+    },
+    {
+      "id": "panelki",
+      "name": "PANELKI",
+      "process": "PanelkiProject-Win64-Shipping.exe",
+      "stores": {
+        "steam": 1836160,
+        "epic": null,
+        "gog": null
+      },
+      "trainer": {
+        "version": "0.1.0",
+        "updated": "2026-12-21",
+        "author": "thefarawaydev",
+        "cheats": 11,
+        "categories": 3,
+        "multiplayer": "blocked"
+      },
+      "path": "games/panelki/trainer.json",
+      "status": "ready",
+      "hidden": false,
+      "summary": "Fly where you look, run three times as fast, jump higher and more than once, change gravity and game speed, and set your snowballs.",
+      "cheat_names": [
+        "Super Speed",
+        "Fly",
+        "Flying Speed",
+        "Walking Speed",
+        "Keep Walking Speed",
+        "Jump Strength",
+        "Jumps In A Row",
+        "Gravity",
+        "Snowballs",
+        "Field Of View",
+        "Game Speed"
       ]
     },
     {

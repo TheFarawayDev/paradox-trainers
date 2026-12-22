@@ -486,7 +486,8 @@ it) and the list of native functions with their script thunks. They are not expo
 finds them by their shape and takes each class's name, package and size from the function that
 returns the class. Engine classes are read the same way, so the offsets for a pointer path
 (`GameInstance.LocalPlayers`, `Player.PlayerController`, `Controller.Pawn`, ...) come from the build
-at hand. The layouts are those of Unreal Engine 5.3 (checked against one 5.3.2 game); an exe with other
+at hand. Two layouts are known, Unreal Engine 5.3 and 5.1 (each checked against one game), and the reader
+picks the one that fits; an exe with other
 layouts is refused with a message. Class names are the engine's: `SCharacter` for the C++ class `ASCharacter` (the
 `A`/`U` prefix may be given). Blueprint classes and their variables are not in the exe; they live in
 the game's assets. The thunk of a native function reads the parameters from the script stack and
@@ -495,7 +496,8 @@ calls the function, which is where reading the code usually starts.
 A pointer taken from a controller or a player state can be an object of another class in another
 level (a main menu with its own character class, for example), and an address expression cannot
 ask an object for its class. When the class at the end of a path is not certain in every state of
-the game, capture the object at the entry of one of its own member functions instead (see
+the game, compare its table of virtual functions (`[object]`) with the one the class's constructor
+stores (see `player_class` in `games/panelki/sigs.ini`), or capture the object at the entry of one of its own member functions instead (see
 [Capture signatures](../../docs/platform/CHEAT_FILE.md#capture-signatures)).
 
 ### java: the classes of a Java game
