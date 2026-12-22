@@ -316,7 +316,8 @@ def _tokens(text: str) -> list[tuple[str, object, int]]:
 class Expr:
     """A parsed address expression. Nodes are tuples: ("num", n), ("sig", name), ("module", name),
     ("ref", value name), ("deref", node), ("neg", node), (op, a, b) with op in + - *,
-    ("find", list, stride, offset, mask, key), ("map", table, key) and ("index", list, stride, key)."""
+    ("find", list, stride, offset, mask, key), ("map", table, key), ("index", list, stride, key) and
+    ("ptr32", address)."""
 
     def __init__(self, text: str, node):
         self.text = text
@@ -343,7 +344,7 @@ class Expr:
 
     def evaluate(self, env) -> int:
         """env: object with sig(name), module(name), value(name), read_ptr(address) -> int and, for
-        find(), map() and index(), read_raw(address, n) -> bytes or None."""
+        ptr32(), find(), map() and index(), read_raw(address, n) -> bytes or None."""
         return _eval(self.node, env) & 0xFFFFFFFFFFFFFFFF
 
     def __repr__(self) -> str:
@@ -426,6 +427,17 @@ def _eval_map(env, table: int, key: int) -> int:
     raise AddressError(NOT_THERE)
 
 
+def _eval_ptr32(env, at: int) -> int:
+    """ptr32(): a 4-byte pointer of a 32-bit game; like [ ], an odd number is not a pointer."""
+    b = env.read_raw(at, 4)
+    if b is None:
+        raise AddressError("cannot read the pointer at %s" % fmt_addr(at))
+    p = int.from_bytes(b, "little")
+    if p & 1:
+        raise AddressError("the pointer at %s is not set yet" % fmt_addr(at))
+    return p
+
+
 def _eval(node, env) -> int:
     kind = node[0]
     if kind == "num":
@@ -442,12 +454,12 @@ def _eval(node, env) -> int:
         return -_eval(node[1], env)
     if kind in _FUNCTIONS:
         args = [_eval(n, env) & 0xFFFFFFFFFFFFFFFF for n in node[1:]]
-        return {"find": _eval_find, "map": _eval_map, "index": _eval_index}[kind](env, *args)
+        return {"find": _eval_find, "map": _eval_map, "index": _eval_index, "ptr32": _eval_ptr32}[kind](env, *args)
     a, b = _eval(node[1], env), _eval(node[2], env)
     return a + b if kind == "+" else a - b if kind == "-" else a * b
 
 
-_FUNCTIONS = {"find": 5, "map": 2, "index": 3}     # name -> number of arguments
+_FUNCTIONS = {"find": 5, "map": 2, "index": 3, "ptr32": 1}     # name -> number of arguments
 
 
 def parse_address(text: str) -> Expr:
@@ -995,8 +1007,8 @@ def _semantic_cheat(ck: _Checker, c: dict, w: str, vals: dict, trainer: dict, si
             v = vals.get(vn)
             if not isinstance(v, dict):
                 ck.err(w, "value %s does not exist (add it to \"values\")" % vn)
-            elif v.get("type") in TYPES and v.get("type") not in ("u64", "i64"):
-                ck.err(w, "the cave slot value %s must be a u64 (a pointer)" % vn)
+            elif v.get("type") in TYPES and v.get("type") not in ("u64", "i64", "u32"):
+                ck.err(w, "the cave slot value %s must be a u64 (a pointer), or a u32 in a 32-bit game" % vn)
         if _match(RE_BYTES, b) and _match(RE_BYTES, o) and len(b.replace(" ", "")) != len(o.replace(" ", "")):
             ck.err(w, '"bytes" and "original" must have the same length')
         return

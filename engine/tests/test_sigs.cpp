@@ -416,7 +416,9 @@ TEST(sigs_capture_entries)
 
     const char* names[] = {"rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15"};
     for (int i = 0; i < 16; ++i) CHECK_EQ(captureRegisterIndex(names[i]), i);
-    for (const char* bad : {"", "ecx", "cx", "r16", "xmm0", "rip", "RCX "}) CHECK_MSG(captureRegisterIndex(bad) < 0, bad);
+    const char* names32[] = {"eax", "ecx", "edx", "ebx", "esp", "ebp", "esi", "edi"};
+    for (int i = 0; i < 8; ++i) CHECK_EQ(captureRegisterIndex(names32[i]), i);
+    for (const char* bad : {"", "cx", "r8d", "r16", "xmm0", "rip", "RCX "}) CHECK_MSG(captureRegisterIndex(bad) < 0, bad);
 
     // a bad capture never resolves
     const SigsFile bad = SigsFile::parse("[x]\npattern = 48 89 5C 24 08\nkind = capture\nregister = rcx\nsteal = 4\n");
@@ -461,6 +463,31 @@ TEST(capture_cave_code)
     // the site: jmp cave, then nops up to the end of the stolen bytes; backwards jumps work too
     CHECK(buildSiteJump(cave, site, 9) == (std::vector<uint8_t>{0xE9, 0xFB, 0xFF, 0xEF, 0xFF, 0x90, 0x90, 0x90, 0x90}));
     CHECK(buildSiteJump(site + 0x2000, site, 5) == (std::vector<uint8_t>{0xE9, 0xFB, 0x1F, 0x00, 0x00}));
+}
+
+// The same caves in a 32-bit game: absolute addresses instead of rip-relative ones.
+TEST(cave_code_of_a_32bit_game)
+{
+    using namespace paradox::detail;
+    const uint64_t cave = 0x00F00000ull, site = 0x0049BA70ull;
+    CaptureSpec spec;
+    spec.reg = 1;   // ecx
+    spec.steal = 6;
+    spec.original = {0x55, 0x89, 0xE5, 0x83, 0xEC, 0x3C};
+    CHECK(buildCaveCode(cave, site, spec, true) == (std::vector<uint8_t>{
+        0x89, 0x0D, 0x00, 0x10, 0xF0, 0x00,                     // mov [0xF01000], ecx
+        0x50,                                                   // push eax
+        0xA1, 0x08, 0x10, 0xF0, 0x00,                           // mov eax, [0xF01008]
+        0x8D, 0x40, 0x01,                                       // lea eax, [eax + 1]
+        0xA3, 0x08, 0x10, 0xF0, 0x00,                           // mov [0xF01008], eax
+        0x58,                                                   // pop eax
+        0x55, 0x89, 0xE5, 0x83, 0xEC, 0x3C,                     // the stolen bytes
+        0xE9, 0x56, 0xBA, 0x59, 0xFF,                           // jmp site + 6
+    }));
+    std::vector<CaveToken> code;
+    REQUIRE(parseCaveText("3B 0D slot 8B 41 @2 E9 site+6", code));
+    CHECK(buildPatchCave(cave, site, code, {0xFF, 0x41, 0x04, 0x8B, 0x41, 0x04}, true) == (std::vector<uint8_t>{
+        0x3B, 0x0D, 0x00, 0x10, 0xF0, 0x00, 0x8B, 0x41, 0x04, 0xE9, 0x68, 0xBA, 0x59, 0xFF}));
 }
 
 // Anti-cheat module names (process.h); matched case-insensitively, '*' = prefix.

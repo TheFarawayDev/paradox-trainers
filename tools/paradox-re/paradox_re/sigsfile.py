@@ -56,6 +56,7 @@ DEFAULT_PREAMBLE = [
 
 CAPTURE_REGISTERS = ("rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi",
                      "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15")   # x86-64 encoding order
+CAPTURE_REGISTERS_32 = ("eax", "ecx", "edx", "ebx", "esp", "ebp", "esi", "edi")   # 32-bit games
 CAPTURE_MIN_STEAL, CAPTURE_MAX_STEAL = 5, 32          # the site gets a 5-byte jmp rel32
 CAPTURE_MIN_LIVE, CAPTURE_MAX_LIVE = 100, 600000      # milliseconds
 
@@ -242,8 +243,8 @@ def _apply_key(e: SigEntry, key: str, value: str, line_no: int) -> bool:
 @dataclass
 class CaptureSpec:
     """The checked form of a kind = capture entry."""
-    register: str            # "rcx"
-    reg: int                 # index in CAPTURE_REGISTERS (the x86-64 register number)
+    register: str            # "rcx", or "ecx" in a 32-bit game
+    reg: int                 # index in CAPTURE_REGISTERS or CAPTURE_REGISTERS_32 (the register number)
     steal: int               # bytes moved from the site into the cave
     live_ms: int             # 0 = the captured pointer stays valid once captured
     site_offset: int         # offset of the site in the pattern match (the resolve '+N')
@@ -260,11 +261,12 @@ def capture_problems(e: SigEntry) -> tuple[list[str], CaptureSpec | None]:
     out: list[str] = []
     reg_name = e.extra_value("register").lower()
     steal_text, live_text = e.extra_value("steal"), e.extra_value("live")
-    reg = CAPTURE_REGISTERS.index(reg_name) if reg_name in CAPTURE_REGISTERS else -1
+    reg = next((names.index(reg_name) for names in (CAPTURE_REGISTERS, CAPTURE_REGISTERS_32) if reg_name in names), -1)
     if not reg_name:
-        out.append("kind = capture needs register = one of rax rcx rdx rbx rsp rbp rsi rdi r8..r15")
+        out.append("kind = capture needs register = one of rax rcx rdx rbx rsp rbp rsi rdi r8..r15 (eax..edi in a 32-bit game)")
     elif reg < 0:
-        out.append("register %r is not a general register (rax rcx rdx rbx rsp rbp rsi rdi r8..r15)" % reg_name)
+        out.append("register %r is not a general register (rax rcx rdx rbx rsp rbp rsi rdi r8..r15, "
+                   "or eax..edi in a 32-bit game)" % reg_name)
     steal = None
     if not steal_text.strip(C_SPACE):
         out.append("kind = capture needs steal = N (the bytes moved into the cave, %d to %d)"

@@ -130,6 +130,10 @@ A value is a typed memory location. The keys of `values` are the value names: le
   - `[expr]`: read a pointer (8 bytes) at `expr`. The engine does not follow an odd number as a
     pointer: the value is then unavailable and nothing is written (a Unity IL2CPP game keeps such a
     number in a metadata global until its code fills the global in);
+  - `ptr32(expr)`: the same for a 32-bit game, whose pointers have 4 bytes. A global of a 32-bit
+    game is reached through the code that uses it: with a signature that resolves to the operand of
+    `mov eax, [global]`, `ptr32(name)` is the address of the global and `ptr32(ptr32(name))` what
+    it points to (Windows adjusts the operand when it loads the game);
   - `${value}`: the current integer value of another value, which must have an integer or bool
     type (no cycles allowed);
   - operators `+`, `-`, `*` and parentheses, with the usual precedence; `-` also works as a sign.
@@ -166,7 +170,7 @@ an inventory. They are parts of an address expression and can be nested in one:
   instead of an address when it is not what they expect. When the structure is fine and the key is
   simply not in it, the value waits and the player reads "Not in the game right now. Load a save, or
   get one of these first."
-- `find`, `map` and `index` are functions only in front of `(`; a signature may still have such a name.
+- `find`, `map`, `index` and `ptr32` are functions only in front of `(`; a signature may still have such a name.
 
 ## categories
 
@@ -263,13 +267,14 @@ only for the local player". A patch with `"cave"` replaces the `original` bytes 
 
 - `cave` is hex bytes and four kinds of word, separated by spaces: `site+N` / `site-N` (the four
   bytes of a rel32 to the site plus N, measured from the end of those four bytes, as x64 branches
-  and rip-relative operands count), `slot` (a rel32 to the cave's slot, a u64), and `@N` (the byte
+  and rip-relative operands count), `slot` (a rel32 to the cave's slot, a u64; in a 32-bit game the
+  absolute address of the slot, as in `3B 0D slot` for `cmp ecx, [slot]`), and `@N` (the byte
   found at site + N). At most 512 bytes. The cave must end in a jump back (usually `E9 site+M`)
   or a `ret`; Paradox RE does not run it.
 - `original` may leave bytes open with `??` (only with `cave`): useful when one file serves several
   builds whose code differs in a field offset. The engine keeps the bytes it found and puts exactly
   those back; `@N` copies them into the cave.
-- `value` (optional, a `u64` value) is the pointer the engine keeps in the slot while the cheat is
+- `value` (optional, a `u64` value, or a `u32` value in a 32-bit game) is the pointer the engine keeps in the slot while the cheat is
   on: it reads the value on every tick and writes 0 while the value is not there (a capture that
   has not fired, a pointer path that does not resolve). Write the cave so that 0 matches nothing.
 - Installing and removing work like a capture hook: every thread of the game suspended, no thread
@@ -340,7 +345,8 @@ live     = 2000
 In an address expression the name is the captured pointer: `"address": "session + 0x10FE8"`.
 
 - `register`: the register that holds the pointer at the site, one of `rax rcx rdx rbx rsp rbp rsi
-  rdi r8 r9 r10 r11 r12 r13 r14 r15`.
+  rdi r8 r9 r10 r11 r12 r13 r14 r15`, or in a 32-bit game one of `eax ecx edx ebx esp ebp esi edi`.
+  A register of the other kind makes the signature unavailable, with the reason.
 - `steal`: how many bytes at the site the engine moves away, 5 to 32. They must be whole
   instructions (see the site rules).
 - `live` (optional): milliseconds, 100 to 600000. The captured pointer counts only while the site
@@ -366,6 +372,7 @@ site:  jmp cave                 cave:  mov  [slot], REG
                                        jmp  site + steal
 ```
 
+- In a 32-bit game the cave does the same with absolute addresses and `eax`.
 - The cave changes no flags (it uses only `mov`, `lea`, `push` and `pop`) and no register (`rax`
   goes to the stack and comes back; Windows x64 code keeps nothing below `rsp`), so it does not
   matter what the code around the site expects of either.

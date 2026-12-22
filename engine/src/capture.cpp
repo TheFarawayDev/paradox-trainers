@@ -17,8 +17,9 @@ namespace {
 // Every thread of a process, suspended for as long as this object lives.
 class SuspendedThreads {
 public:
-    explicit SuspendedThreads(uint32_t pid)
+    explicit SuspendedThreads(const Process& proc)
     {
+        const uint32_t pid = proc.pid();
         if (pid == 0 || pid == GetCurrentProcessId()) {
             error_ = "refusing to suspend this process";
             return;
@@ -71,6 +72,12 @@ public:
             CONTEXT ctx{};
             ctx.ContextFlags = CONTEXT_CONTROL;
             rips_.push_back(GetThreadContext(h, &ctx) ? ctx.Rip : 0);
+            if (!proc.is32Bit()) continue;
+            // A 32-bit game: a thread inside a system call shows 64-bit code above, and this is where
+            // its own code goes on.
+            WOW64_CONTEXT ctx32{};
+            ctx32.ContextFlags = WOW64_CONTEXT_CONTROL;
+            if (Wow64GetThreadContext(h, &ctx32)) rips_.push_back(ctx32.Eip);
         }
         ok_ = true;
     }
@@ -115,13 +122,30 @@ std::string hexBytes(const std::vector<uint8_t>& b)
 
 }  // namespace
 
-std::vector<uint8_t> buildCaveCode(uint64_t cave, uint64_t site, const CaptureSpec& spec)
+std::vector<uint8_t> buildCaveCode(uint64_t cave, uint64_t site, const CaptureSpec& spec, bool is32)
 {
     std::vector<uint8_t> c;
     const uint64_t slot = cave + kCaveSlotOffset, hits = cave + kCaveHitsOffset;
     // rip-relative displacement of 'target' for an instruction whose disp32 ends at the current end + 4
     auto rel = [&](uint64_t target) { put32(c, static_cast<int64_t>(target - (cave + c.size() + 4))); };
     const int reg = spec.reg;
+    if (is32) {
+        const auto abs = [&](uint64_t target) { put32(c, static_cast<int64_t>(target)); };
+        c.push_back(0x89);                              // mov [slot], REG
+        c.push_back(static_cast<uint8_t>(0x05 | ((reg & 7) << 3)));
+        abs(slot);
+        c.push_back(0x50);                              // push eax
+        c.push_back(0xA1);                              // mov eax, [hits]
+        abs(hits);
+        c.insert(c.end(), {0x8D, 0x40, 0x01});          // lea eax, [eax + 1]
+        c.push_back(0xA3);                              // mov [hits], eax
+        abs(hits);
+        c.push_back(0x58);                              // pop eax
+        c.insert(c.end(), spec.original.begin(), spec.original.end());
+        c.push_back(0xE9);                              // jmp site + steal
+        rel(site + static_cast<uint64_t>(spec.steal));
+        return c;
+    }
     // mov [rip + slot], REG
     c.push_back(static_cast<uint8_t>(0x48 | (reg >= 8 ? 0x04 : 0x00)));
     c.push_back(0x89);
@@ -193,7 +217,7 @@ std::vector<FoundCave> findCaves(const Process& proc, uint64_t anchor)
         spec.reg = c.reg;
         spec.steal = c.steal;
         spec.original = c.original;
-        const std::vector<uint8_t> want = buildCaveCode(c.cave, c.site, spec);
+        const std::vector<uint8_t> want = buildCaveCode(c.cave, c.site, spec, proc.is32Bit());
         std::vector<uint8_t> have(want.size());
         Process::Region code;
         if (!proc.queryRegion(c.cave, code) || code.protect != PAGE_EXECUTE_READ || !proc.read(c.cave, have.data(), have.size()) || have != want)
@@ -221,7 +245,7 @@ HookResult installCapture(Process& proc, CaptureHook& hook, std::string& err)
     if (hook.installed) return HookResult::Ok;
     const CaptureSpec& spec = hook.spec;
     const size_t n = static_cast<size_t>(spec.steal);
-    if (spec.reg < 0 || spec.reg > 15 || n < static_cast<size_t>(kCaptureMinSteal) || spec.original.size() != n || !hook.site) {
+    if (spec.reg < 0 || spec.reg > (proc.is32Bit() ? 7 : 15) || n < static_cast<size_t>(kCaptureMinSteal) || spec.original.size() != n || !hook.site) {
         hook.broken = true;
         err = "the capture signature is not valid";
         return HookResult::Failed;
@@ -253,7 +277,7 @@ HookResult installCapture(Process& proc, CaptureHook& hook, std::string& err)
         std::memcpy(header.data() + 16, &steal32, 4);
         std::memcpy(header.data() + 20, &reg32, 4);
         std::memcpy(header.data() + 32, spec.original.data(), n);
-        const std::vector<uint8_t> code = buildCaveCode(cave, hook.site, spec);
+        const std::vector<uint8_t> code = buildCaveCode(cave, hook.site, spec, proc.is32Bit());
         if (!proc.write(cave, code.data(), code.size()) || !proc.write(cave + kCaveMagicOffset, header.data(), header.size())) {
             err = "cannot write the code cave";
             return HookResult::Failed;
@@ -277,7 +301,7 @@ HookResult installCapture(Process& proc, CaptureHook& hook, std::string& err)
     }
     const std::vector<uint8_t> jump = buildSiteJump(hook.cave, hook.site, spec.steal);
     {
-        SuspendedThreads frozen(proc.pid());
+        SuspendedThreads frozen(proc);
         if (!frozen.ok()) {
             err = frozen.error();
             return HookResult::Busy;
@@ -310,7 +334,7 @@ HookResult removeCapture(Process& proc, CaptureHook& hook, std::string& err)
     if (!hook.installed) return HookResult::Ok;
     const size_t n = static_cast<size_t>(hook.spec.steal);
     const std::vector<uint8_t> jump = buildSiteJump(hook.cave, hook.site, hook.spec.steal);
-    SuspendedThreads frozen(proc.pid());
+    SuspendedThreads frozen(proc);
     if (!frozen.ok()) {
         err = frozen.error();
         return HookResult::Busy;
@@ -339,7 +363,8 @@ HookResult removeCapture(Process& proc, CaptureHook& hook, std::string& err)
     return HookResult::Ok;
 }
 
-std::vector<uint8_t> buildPatchCave(uint64_t cave, uint64_t site, const std::vector<CaveToken>& code, const std::vector<uint8_t>& actual)
+std::vector<uint8_t> buildPatchCave(uint64_t cave, uint64_t site, const std::vector<CaveToken>& code, const std::vector<uint8_t>& actual,
+                                    bool is32)
 {
     std::vector<uint8_t> c;
     for (size_t i = 0; i < code.size();) {
@@ -351,8 +376,9 @@ std::vector<uint8_t> buildPatchCave(uint64_t cave, uint64_t site, const std::vec
             continue;
         }
         const uint64_t target = t.kind == CaveToken::Kind::Slot ? cave + kPatchSlotOffset : site + static_cast<uint64_t>(t.n);
-        put32(c, static_cast<int64_t>(target - (cave + c.size() + 4)));
-        i += 4;   // a rel32 takes four tokens
+        if (is32 && t.kind == CaveToken::Kind::Slot) put32(c, static_cast<int64_t>(target));   // the address itself
+        else put32(c, static_cast<int64_t>(target - (cave + c.size() + 4)));
+        i += 4;   // both take four tokens
     }
     return c;
 }
@@ -378,7 +404,7 @@ uint64_t patchCaveAt(const Process& proc, uint64_t site, size_t steal, const std
     if (buildSiteJump(cave, site, static_cast<int>(steal)) != have) return 0;
     std::vector<uint8_t> actual;
     if (!patchCaveOriginal(proc, cave, steal, actual)) return 0;
-    const std::vector<uint8_t> want = buildPatchCave(cave, site, code, actual);
+    const std::vector<uint8_t> want = buildPatchCave(cave, site, code, actual, proc.is32Bit());
     std::vector<uint8_t> got(want.size());
     Process::Region r;
     if (!proc.queryRegion(cave, r) || r.protect != PAGE_EXECUTE_READ || !proc.read(cave, got.data(), got.size()) || got != want) return 0;
@@ -415,7 +441,7 @@ HookResult installPatchCave(Process& proc, uint64_t site, const Cheat& c, uint64
     if (!cave) {
         uint64_t at = 0;
         if (!proc.allocNear(site, kCaveSize, at, err)) return HookResult::Failed;
-        const std::vector<uint8_t> bytes = buildPatchCave(at, site, c.cave, actual);
+        const std::vector<uint8_t> bytes = buildPatchCave(at, site, c.cave, actual, proc.is32Bit());
         const uint32_t count = static_cast<uint32_t>(n);
         if (!proc.write(at, bytes.data(), bytes.size()) || !proc.write(at + kPatchSlotOffset + 8, &count, sizeof count) ||
             !proc.write(at + kPatchSlotOffset + 12, actual.data(), n)) {
@@ -436,7 +462,7 @@ HookResult installPatchCave(Process& proc, uint64_t site, const Cheat& c, uint64
         return HookResult::Failed;
     }
     const std::vector<uint8_t> jump = buildSiteJump(cave, site, static_cast<int>(n));
-    SuspendedThreads frozen(proc.pid());
+    SuspendedThreads frozen(proc);
     if (!frozen.ok()) {
         err = frozen.error();
         return HookResult::Busy;
@@ -472,7 +498,7 @@ HookResult removePatchCave(Process& proc, uint64_t site, const Cheat& c, uint64_
         err = "the code at the patch site is " + hexBytes(have) + ", not the engine's jump; left as it is";
         return HookResult::Failed;
     }
-    SuspendedThreads frozen(proc.pid());
+    SuspendedThreads frozen(proc);
     if (!frozen.ok()) {
         err = frozen.error();
         return HookResult::Busy;

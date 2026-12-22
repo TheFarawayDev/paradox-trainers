@@ -996,6 +996,11 @@ struct Engine::Impl {
             CaptureHook h;
             h.name = e->name;
             if (!captureProblems(*e, &h.spec).empty()) continue;   // shown as a signature problem
+            if (s->proc.is32Bit() != (e->registerName[0] == 'e')) {
+                r.status = SigStatus::BadResolve;
+                r.error = detail::format("a %d-bit game has no register %s", s->proc.is32Bit() ? 32 : 64, e->registerName.c_str());
+                continue;
+            }
             h.wanted = cheatSigs.count(detail::lower(name)) != 0;
             if (r.status == SigStatus::NotFound) {
                 // A trainer that crashed or was killed while attached left its jump at the site, so the

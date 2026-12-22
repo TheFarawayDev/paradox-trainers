@@ -7,6 +7,7 @@
 #include <thread>
 
 #include "paradox/engine.h"
+#include "paradox/process.h"
 #include "test_framework.h"
 
 using namespace paradox;
@@ -156,5 +157,123 @@ TEST(helper_missing_is_said)
     REQUIRE(e.start());
     CHECK(waitFor([&] { return cheat(e, "flag").reason == "A part of this trainer is missing or damaged. Get a fresh copy of Paradox."; }));
     CHECK(!e.toggle("flag", true).ok);
+    e.stop();
+}
+
+// Captures, code caves and 4-byte pointers in a 32-bit game (helper/game32.cpp).
+TEST(captures_and_caves_in_a_32bit_game)
+{
+    const auto dir = test::workDir() / "game32";
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    test::writeText(dir / "sigs.ini",
+                    "[player]\npattern = 55 8B EC 83 EC 44 8B 01 85 C0\nkind = capture\nregister = ecx\nsteal = 6\nlive = 2000\n"
+                    "[earn]\npattern = 55 8B EC FF 41 08 FF 41 04 8B 41 04 5D C3\nresolve = +6\nkind = address\n"
+                    "[home]\npattern = A1 ? ? ? ? 8B 40 04 33 D2 C3\nresolve = +1\nkind = address\n");
+    // cmp ecx, [slot]; jne L1; add dword [ecx+4], 100; jmp L2; L1: inc dword [ecx+4]; L2: mov eax, [ecx+4]; jmp site+6
+    test::writeText(dir / "trainer.json", R"({"format": 1,
+        "game": {"id": "game32", "name": "Game", "process": "paradox_game32.exe"},
+        "trainer": {"version": "0.1.0", "author": "thefarawaydev", "updated": "2026-12-21", "multiplayer": "blocked", "plugin": null},
+        "signatures": "sigs.ini",
+        "categories": [{"id": "money", "name": "Money and resources"}],
+        "values": {
+            "money": {"type": "i32", "address": "player + 4"},
+            "ticks": {"type": "i32", "address": "player + 8"},
+            "mate": {"type": "u32", "address": "player + 0xC"},
+            "mate_money": {"type": "i32", "address": "ptr32(player + 0xC) + 4"},
+            "own_money": {"type": "i32", "address": "ptr32(ptr32(player + 0xC) + 0xC) + 4"},
+            "home_money": {"type": "i32", "address": "ptr32(ptr32(home)) + 4"},
+            "odd": {"type": "i32", "address": "ptr32(player + 0xD) + 4"}
+        },
+        "cheats": [
+            {"id": "money", "name": "Money", "category": "money", "control": "number", "action": "set", "value": "money", "min": 0, "max": 100000000, "step": 100},
+            {"id": "boost", "name": "Boost", "category": "money", "control": "toggle", "action": "patch", "site": "earn", "value": "mate",
+             "original": "FF 41 ?? 8B 41 04", "cave": "3B 0D slot 75 06 83 41 04 64 EB 03 FF 41 @2 8B 41 04 E9 site+6"}
+        ]})");
+    Host host(PARADOX_GAME32);
+    REQUIRE(host.pid() != 0);
+    Process proc;
+    std::string err;
+    REQUIRE(proc.open(host.pid(), err));
+    CHECK(proc.is32Bit());
+    const auto signature = [](Engine& e, const std::string& name) {
+        for (const SignatureState& s : e.status().signatures)
+            if (s.name == name) return s;
+        return SignatureState{};
+    };
+    const auto code = [&](uint64_t at) {
+        std::vector<uint8_t> b(6);
+        CHECK(proc.read(at, b.data(), b.size()));
+        return b;
+    };
+    const auto number = [](Engine& e, const std::string& name) { return static_cast<int64_t>(static_cast<int32_t>(value(e, name))); };
+    const std::vector<uint8_t> lookCode{0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x44}, earnCode{0xFF, 0x41, 0x04, 0x8B, 0x41, 0x04};
+    std::vector<uint8_t> jump;
+    uint64_t look = 0, earn = 0;
+    for (int round = 0; round < 2; ++round) {
+        Engine e(options(dir / "trainer.json", host.pid()));
+        REQUIRE(e.start());
+        REQUIRE(waitFor([&] { return cheat(e, "money").available && cheat(e, "boost").available; }));
+        const SignatureState hook = signature(e, "player");
+        CHECK_EQ(hook.capture, std::string("live"));
+        CHECK(hook.captured != 0 && hook.captured <= 0xFFFFFFFFull);
+        look = hook.result;
+        earn = signature(e, "earn").result;
+        CHECK_EQ(code(look)[0], uint8_t{0xE9});
+        if (round == 0) jump = code(look);
+        else CHECK(code(look) == jump);   // the cave of the first time is found and used again
+
+        // the pointers: from the ship to its mate and back
+        CHECK(e.setNumber("money", int64_t{5000}).ok);
+        CHECK(number(e, "money") >= 5000 && number(e, "money") < 6000);
+        CHECK(number(e, "own_money") >= 5000);
+        CHECK(number(e, "home_money") >= 5000);   // through a global whose address is in the code
+        CHECK(number(e, "mate_money") < 5000 + round * 10'000'000);
+        const auto odd = e.readValue("odd");
+        CHECK(!odd || !odd->ok);
+        const int64_t before = number(e, "ticks");
+        CHECK(waitFor([&] { return number(e, "ticks") > before + 5; }));   // the game runs on through the cave
+
+        // the patch acts on the ship in the slot only
+        CHECK(code(earn) == earnCode);
+        CHECK(e.toggle("boost", true).ok);
+        CHECK_EQ(code(earn)[0], uint8_t{0xE9});
+        std::this_thread::sleep_for(200ms);
+        const int64_t mate0 = number(e, "mate_money"), own0 = number(e, "money"), ticks0 = number(e, "ticks");
+        CHECK(waitFor([&] { return number(e, "ticks") >= ticks0 + 20; }));
+        const int64_t mate1 = number(e, "mate_money"), own1 = number(e, "money"), ticks1 = number(e, "ticks");
+        CHECK(mate1 - mate0 >= 19 * 100);
+        CHECK(own1 - own0 >= 19 && own1 - own0 <= ticks1 - ticks0 + 2);
+        if (round == 0) {
+            CHECK(e.toggle("boost", false).ok);
+            CHECK(code(earn) == earnCode);
+        }
+        e.stop();
+        CHECK(code(look) == lookCode);
+        CHECK(code(earn) == earnCode);
+    }
+    CHECK(proc.isRunning());
+}
+
+// A register of the other kind of game is said, and nothing is changed.
+TEST(capture_register_of_the_wrong_kind)
+{
+    const auto dir = test::workDir() / "game32-reg";
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    auto text = test::readText(test::workDir() / "game32" / "sigs.ini");
+    const size_t at = text.find("ecx");
+    REQUIRE(at != std::string::npos);
+    test::writeText(dir / "sigs.ini", text.replace(at, 3, "rcx"));
+    test::writeText(dir / "trainer.json", test::readText(test::workDir() / "game32" / "trainer.json"));
+    Host host(PARADOX_GAME32);
+    REQUIRE(host.pid() != 0);
+    Engine e(options(dir / "trainer.json", host.pid()));
+    REQUIRE(e.start());
+    REQUIRE(waitFor([&] { return e.status().state == EngineState::Attached; }));
+    CHECK(!cheat(e, "money").available);
+    bool said = false;
+    for (const SignatureState& s : e.status().signatures) said = said || s.error == "a 32-bit game has no register rcx";
+    CHECK(said);
     e.stop();
 }

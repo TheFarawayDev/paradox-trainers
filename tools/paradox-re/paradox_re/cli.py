@@ -186,7 +186,7 @@ def cmd_pe(args) -> int:
     from .pe import PEError, PEImage
     from .peinfo import PEInfo
     path = args.exe or _profile_path("exe", "EXE")
-    with PEInfo.load(path) as info:         # PE32 and PE32+: version, imports; PEImage is x64 only
+    with PEInfo.load(path) as info:         # version, imports; PEImage has the sections
         img = None
         try:
             img = PEImage.from_file(path)
@@ -216,8 +216,8 @@ def cmd_pe(args) -> int:
                      for s in info.sections], align="lrrrrl")
         if img is None:
             print()
-            print("note: a %s image: the signature tools (sig, update, find) and the trainer engine need an x64 "
-                  "game; engine and collect work." % info.machine_name)
+            print("note: a %s image: the signature tools (sig, update, find) and the trainer engine need an x64 or "
+                  "x86 game; engine and collect work." % info.machine_name)
     return 0
 
 

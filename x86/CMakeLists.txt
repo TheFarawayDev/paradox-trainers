@@ -3,7 +3,7 @@
 # 64-bit ones:
 #   paradox_terraria   the in-game helper's loader of the Terraria trainer (../plugins/terraria/native)
 #   paradox_hacknet    the same for the Hacknet trainer (../plugins/hacknet/native)
-#   with tests on:     a 32-bit stand-in game and helper for the engine's helper test (../engine/tests/helper)
+#   with tests on:     32-bit stand-in games and a helper for the engine's helper test (../engine/tests/helper)
 cmake_minimum_required(VERSION 3.20)
 project(ParadoxX86 LANGUAGES CXX)
 
@@ -35,7 +35,8 @@ set_target_properties(paradox_hacknet PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${PAR
 if(PARADOX_BUILD_TESTS)
     add_library(paradox_helper_fixture SHARED "${PARADOX_ROOT}/engine/tests/helper/fixture.cpp")
     add_executable(paradox_helper_host "${PARADOX_ROOT}/engine/tests/helper/host.cpp")
-    foreach(t paradox_helper_fixture paradox_helper_host)
+    add_executable(paradox_game32 "${PARADOX_ROOT}/engine/tests/helper/game32.cpp")
+    foreach(t paradox_helper_fixture paradox_helper_host paradox_game32)
         target_compile_definitions(${t} PRIVATE ${X86_DEFINES})
         target_compile_options(${t} PRIVATE ${X86_FLAGS})
         set_target_properties(${t} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/$<CONFIG>")

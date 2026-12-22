@@ -82,7 +82,11 @@ class SigsFileCaptureTests(unittest.TestCase):
                 probs, spec = capture_problems(sf["wallet"])
                 self.assertEqual(probs, [], spelled)
                 self.assertEqual(spec.reg, i)
-        for bad in ("ecx", "cx", "r16", "xmm0", "rip"):
+        for i, name in enumerate("eax ecx edx ebx esp ebp esi edi".split()):     # a 32-bit game
+            probs, spec = capture_problems(SigsFile.parse(WALLET.replace("register = rcx", "register = " + name))["wallet"])
+            self.assertEqual(probs, [], name)
+            self.assertEqual((spec.reg, spec.register), (i, name))
+        for bad in ("cx", "r8d", "r16", "xmm0", "rip"):
             sf = SigsFile.parse(WALLET.replace("register = rcx", "register = " + bad))
             probs, spec = capture_problems(sf["wallet"])
             self.assertIsNone(spec)
@@ -269,11 +273,11 @@ class CliCaptureTests(unittest.TestCase):
 
     def test_rule_errors_without_an_exe(self):
         sf = SigsFile.load(self.sigs)
-        sf["wallet"].set_extra("register", "ecx")
+        sf["wallet"].set_extra("register", "cx")
         sf.save()
         rc, out, err = run_cli("cheats", "check", "-f", self.file)
         self.assertEqual(rc, 1, out + err)
-        self.assertIn("error: signature wallet: register 'ecx' is not a general register", out)
+        self.assertIn("error: signature wallet: register 'cx' is not a general register", out)
 
     def test_patch_on_capture_bytes(self):
         # a patch whose site is the capture signature itself: an error of the file

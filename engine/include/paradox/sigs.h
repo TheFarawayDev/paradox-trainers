@@ -46,7 +46,7 @@ struct SigEntry {
     uint64_t manualRva = 0;        // 0 = none
     int line = 0;                  // header line in the file (1-based)
     // kind = capture (the texts are kept as written; captureProblems() checks them)
-    std::string registerName;      // "register" key, lower case ("rcx")
+    std::string registerName;      // "register" key, lower case ("rcx", "ecx" in a 32-bit game)
     std::string stealText;         // "steal" key
     std::string liveText;          // "live" key ("" = no live guard)
     std::vector<std::pair<std::string, std::string>> extra;   // keys the engine does not interpret

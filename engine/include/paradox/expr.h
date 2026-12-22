@@ -8,6 +8,7 @@
 //                kind = capture: the pointer captured at the code site, see sigs.h)
 //   modules      target.exe+0x10, Game-Win64-Shipping.exe, 'My Game.exe' (quoted when it has spaces)
 //   [expr]       reads an 8-byte pointer at expr
+//   ptr32(expr)  reads a 4-byte pointer at expr (the pointers of a 32-bit game)
 //   ${value}     the current integer value of another value (integer or bool type)
 //   + - * ( )    usual precedence, unary minus; all arithmetic on uint64 with wraparound
 //   find(list, stride, offset, mask, key)   the object of a list whose u64 at +offset, masked, is key
@@ -54,18 +55,18 @@ struct ExprEnv {
     virtual uint64_t module(const std::string& name) = 0;   // module base (name compared case-insensitively)
     virtual uint64_t value(const std::string& name) = 0;    // ${name}: current integer value
     virtual uint64_t readPtr(uint64_t address) = 0;         // [expr]: 8-byte read
-    // find(), map() and index(): plain bytes; false when they cannot be read.
+    // ptr32(), find(), map() and index(): plain bytes; false when they cannot be read.
     virtual bool readBytes(uint64_t address, void* out, size_t n) { (void)address; (void)out; (void)n; return false; }
 };
 
 class Expr {
 public:
     struct Node {
-        enum class Kind : uint8_t { Num, Sig, Module, Ref, Deref, Neg, Add, Sub, Mul, Find, Map, Index } kind = Kind::Num;
+        enum class Kind : uint8_t { Num, Sig, Module, Ref, Deref, Neg, Add, Sub, Mul, Find, Map, Index, Ptr32 } kind = Kind::Num;
         uint64_t num = 0;
         std::string name;
         std::shared_ptr<const Node> a, b;
-        std::vector<std::shared_ptr<const Node>> args;   // Find, Map, Index
+        std::vector<std::shared_ptr<const Node>> args;   // Find, Map, Index, Ptr32
     };
 
     Expr() = default;

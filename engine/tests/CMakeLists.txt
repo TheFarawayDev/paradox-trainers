@@ -6,7 +6,8 @@
 #                         It also uses the engine's internal capture.h to leave a hook in the
 #                         target the way a crashed trainer would.
 #   paradox_engine_helper loads a stand-in in-game helper (helper/fixture.cpp) into a process of its
-#                         own (helper/host.cpp) and uses it through a cheat file
+#                         own (helper/host.cpp) and uses it through a cheat file; the captures and
+#                         code caves of a 32-bit game (helper/game32.cpp) are tested there too
 set(PARADOX_TEST_DEFINES
     ${PARADOX_DEFINES}
     PARADOX_REPO_ROOT="${CMAKE_SOURCE_DIR}"
@@ -41,7 +42,8 @@ endforeach()
 target_compile_definitions(paradox_engine_helper PRIVATE
     PARADOX_HELPER_DLL="$<TARGET_FILE:paradox_helper_fixture>" PARADOX_HELPER_HOST="$<TARGET_FILE:paradox_helper_host>"
     PARADOX_HELPER_DLL32="${PARADOX_X86_DIR}/bin/$<CONFIG>/paradox_helper_fixture.dll"
-    PARADOX_HELPER_HOST32="${PARADOX_X86_DIR}/bin/$<CONFIG>/paradox_helper_host.exe")
+    PARADOX_HELPER_HOST32="${PARADOX_X86_DIR}/bin/$<CONFIG>/paradox_helper_host.exe"
+    PARADOX_GAME32="${PARADOX_X86_DIR}/bin/$<CONFIG>/paradox_game32.exe")
 target_link_libraries(paradox_engine_helper PRIVATE paradox_testlib)
 add_dependencies(paradox_engine_helper paradox_helper_fixture paradox_helper_host paradox_x86)
 

@@ -506,6 +506,22 @@
       "error": "eval"
     },
     {
+      "expr": "ptr32(0x2008) + 4",
+      "result": "0x3004"
+    },
+    {
+      "expr": "ptr32(ptr32(g) + 8) + ptr32(0x3000)",
+      "result": "0x3002"
+    },
+    {
+      "expr": "ptr32(0x3018)",
+      "error": "eval"
+    },
+    {
+      "expr": "ptr32(0x77770000)",
+      "error": "eval"
+    },
+    {
       "expr": "find(0x9000, 16, 0x40, 0xFFFFFFFFFF, 0x0BF5E188EC) + 0x78",
       "result": "0xB078"
     },

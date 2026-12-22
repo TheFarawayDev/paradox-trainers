@@ -580,7 +580,8 @@ void semanticCheat(Checker& ck, const Value& c, const std::string& w, const Valu
             const Value* v = vals.isObject() ? vals.find(*vn) : nullptr;
             const std::string* tp = v && v->isObject() ? str(v->find("type")) : nullptr;
             if (!v || !v->isObject()) ck.err(w, "value " + *vn + " does not exist (add it to \"values\")");
-            else if (tp && *tp != "u64" && *tp != "i64") ck.err(w, "the cave slot value " + *vn + " must be a u64 (a pointer)");
+            else if (tp && *tp != "u64" && *tp != "i64" && *tp != "u32")
+                ck.err(w, "the cave slot value " + *vn + " must be a u64 (a pointer), or a u32 in a 32-bit game");
         }
         if (b && o && reBytes(*b) && reBytes(*o)) {
             auto strip = [](std::string s) {

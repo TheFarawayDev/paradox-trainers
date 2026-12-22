@@ -50,6 +50,7 @@ public:
     bool isOpen() const { return read_ != nullptr; }
     bool canWrite() const { return write_ != nullptr; }
     uint32_t pid() const { return pid_; }
+    bool is32Bit() const { return is32_; }       // a 32-bit program (known from open() on)
     bool isRunning() const;                      // false once the process has exited
     std::wstring imagePath() const;              // full path of the exe
     std::wstring exeName() const;                // file name of the exe
@@ -68,7 +69,8 @@ public:
     bool writeCode(uint64_t address, const void* in, size_t n, std::string& err);
 
     // Commits 'size' bytes (rounded up to pages) of zeroed read/write memory within +-2 GB of
-    // 'anchor', so that code placed there reaches 'anchor' with a rel32 jump. Needs enableWrite().
+    // 'anchor', so that code placed there reaches 'anchor' with a rel32 jump; below 4 GB in a 32-bit
+    // program. Needs enableWrite().
     bool allocNear(uint64_t anchor, size_t size, uint64_t& out, std::string& err);
     // One region of the address space, as VirtualQueryEx describes it (MEM_* and PAGE_* constants).
     struct Region {
@@ -90,6 +92,7 @@ private:
     void* read_ = nullptr;    // HANDLE with the read rights
     void* write_ = nullptr;   // HANDLE with the write rights (lazily opened)
     uint32_t pid_ = 0;
+    bool is32_ = false;
 };
 
 }  // namespace paradox

@@ -13,7 +13,9 @@ the bytes with capstone:
     - they decode to whole instructions that total exactly 'steal' bytes
     - none of them is a branch, call, return, interrupt or uses a rip-relative operand
     - no direct branch of the function that holds the site lands inside the stolen bytes
-      (the function is decoded from its start, found in the exe's function table)
+      (the function is decoded from its start, found in the exe's function table; a 32-bit exe has
+      none, so its functions are found from their callers)
+    - the register exists in a program of this kind (rax or eax)
 
 and patch_overlaps() finds patch cheats whose bytes share an address with a capture site.
 """
@@ -26,12 +28,12 @@ class CaptureError(ParadoxError):
     pass
 
 
-def _decoder():
+def _decoder(bits: int = 64):
     try:
         import capstone
     except ImportError as e:  # pragma: no cover - capstone is a hard requirement of the tool
         raise CaptureError("checking a capture site needs capstone (pip install capstone)") from e
-    md = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_64)
+    md = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_64 if bits == 64 else capstone.CS_MODE_32)
     md.detail = True
     return capstone, md
 
@@ -61,10 +63,13 @@ def check_site(image, site_rva: int, spec, movable: bool = True) -> tuple[list[s
     code cave, which writes its own code instead of moving the stolen bytes) the instructions need
     not be position independent. Returns (errors, warnings, listing): the listing is one text line per
     stolen instruction ("+0  sub rsp, 0x48")."""
-    capstone, md = _decoder()
+    capstone, md = _decoder(image.bits)
     errors: list[str] = []
     warnings: list[str] = []
     listing: list[str] = []
+    register = getattr(spec, "register", "")
+    if register and (image.bits == 32) != register.startswith("e"):
+        errors.append("a %d-bit game has no register %s" % (image.bits, register))
     n = spec.steal
     if not image.in_image(site_rva, n + 16):
         return ["the site at RVA %s is outside the module" % fmt_hex(site_rva)], warnings, listing
@@ -93,6 +98,9 @@ def check_site(image, site_rva: int, spec, movable: bool = True) -> tuple[list[s
                       % (n, ", ".join(str(e) for e in ends), choices))
     # branches of the same function into the stolen bytes
     func = image.function_of(site_rva)
+    if func is None and image.bits == 32:
+        from .sigmaker_index import index
+        func = index(image).function_bounds(site_rva)
     if func is None:
         warnings.append("the site is in no function of the exe's function table; branches into the stolen "
                         "bytes were not checked")

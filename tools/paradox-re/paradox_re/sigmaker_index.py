@@ -41,17 +41,17 @@ class AnalysisError(ParadoxError):
 _MD = {}
 
 
-def _capstone(detail: bool = True):
-    """Shared capstone decoders (x86-64); detail=False for disasm_lite sweeps."""
-    md = _MD.get(detail)
+def _capstone(detail: bool = True, bits: int = 64):
+    """Shared capstone decoders (x86-64, or x86 with bits=32); detail=False for disasm_lite sweeps."""
+    md = _MD.get((detail, bits))
     if md is None:
         try:
             import capstone
         except ImportError as e:  # pragma: no cover - environment problem
             raise AnalysisError("capstone is required for signature work (%s)" % e)
-        md = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_64)
+        md = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_64 if bits == 64 else capstone.CS_MODE_32)
         md.detail = detail
-        _MD[detail] = md
+        _MD[detail, bits] = md
     return md
 
 
@@ -290,7 +290,7 @@ def decode(image: PEImage, rva: int) -> Insn | None:
     """Decode the single instruction at rva in detail (no boundary check); None if undecodable."""
     if not image.in_image(rva, 1):
         return None
-    for ci in _capstone(True).disasm(image.img[rva:rva + 16], rva, 1):
+    for ci in _capstone(True, image.bits).disasm(image.img[rva:rva + 16], rva, 1):
         return _convert(ci)
     return None
 
@@ -298,7 +298,7 @@ def decode(image: PEImage, rva: int) -> Insn | None:
 def sweep(image: PEImage, begin: int, end: int) -> list[Insn]:
     """Detailed linear sweep of [begin, end) (short ranges only); undecodable bytes become 1-byte
     '(bad)' entries."""
-    md = _capstone(True)
+    md = _capstone(True, image.bits)
     out: list[Insn] = []
     img = image.img
     pos, end = begin, min(end, len(img))
@@ -316,7 +316,7 @@ def sweep(image: PEImage, begin: int, end: int) -> list[Insn]:
 
 def sweep_lite(image: PEImage, begin: int, end: int) -> list[Lite]:
     """Fast linear sweep of [begin, end) with disasm_lite; undecodable bytes become '(bad)'."""
-    md = _capstone(False)
+    md = _capstone(False, image.bits)
     out: list[Lite] = []
     img = image.img
     pos, end = begin, min(end, len(img))
@@ -350,7 +350,8 @@ def is_table_rva(image: PEImage, insn: Insn) -> bool:
 def mask_insn(image: PEImage, insn: Insn, *, robust: bool = False, hide: bytes | None = None) -> list[int]:
     """Pattern tokens of one instruction (-1 = wildcard) with build-dependent fields wildcarded:
     rip displacements, relative branch targets (rel8 and rel32), 64-bit immediates, 32-bit
-    immediates holding an absolute address, and jump-table RVAs.
+    immediates holding an absolute address, and jump-table RVAs. In a 32-bit image also displacements
+    that hold an absolute address (there is no rip-relative addressing there).
 
     robust   also wildcard struct displacements of memory operands (survive layout changes)
     hide     wildcard any displacement / immediate field equal to these bytes (the value a
@@ -364,7 +365,8 @@ def mask_insn(image: PEImage, insn: Insn, *, robust: bool = False, hide: bytes |
         for i in range(off, min(off + n, len(toks))):
             toks[i] = -1
 
-    if insn.disp_size and (insn.rip or is_table_rva(image, insn) or robust):
+    if insn.disp_size and (insn.rip or is_table_rva(image, insn) or robust
+                           or (image.bits == 32 and insn.disp_size == 4 and looks_like_va(image, insn.disp & 0xFFFFFFFF))):
         wild(insn.disp_offset, insn.disp_size)
     if insn.imm_size and (insn.rel or insn.imm_size == 8
                           or (insn.imm_size == 4 and insn.imm is not None

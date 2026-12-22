@@ -261,6 +261,7 @@ private:
                 if (tk.text == "find") return call(Expr::Node::Kind::Find, 5);
                 if (tk.text == "map") return call(Expr::Node::Kind::Map, 2);
                 if (tk.text == "index") return call(Expr::Node::Kind::Index, 3);
+                if (tk.text == "ptr32") return call(Expr::Node::Kind::Ptr32, 1);
             }
             return leaf(Expr::Node::Kind::Sig);
         case Tk::Module: return leaf(Expr::Node::Kind::Module);
@@ -370,6 +371,15 @@ uint64_t evalIndex(ExprEnv& env, uint64_t list, uint64_t stride, uint64_t key)
     throw ValueWaiting(kNotThere);
 }
 
+// ptr32(address): a 4-byte pointer, for 32-bit games. An odd number is not a pointer, as for [ ].
+uint64_t evalPtr32(ExprEnv& env, uint64_t address)
+{
+    uint32_t p = 0;
+    if (!env.readBytes(address, &p, sizeof p)) throw ExprError("cannot read the pointer at " + hexAddr(address));
+    if (p & 1) throw ExprError("the pointer at " + hexAddr(address) + " is not set yet");
+    return p;
+}
+
 uint64_t eval(const Expr::Node* n, ExprEnv& env)
 {
     using K = Expr::Node::Kind;
@@ -385,9 +395,11 @@ uint64_t eval(const Expr::Node* n, ExprEnv& env)
     case K::Mul: { const uint64_t a = eval(n->a.get(), env); return a * eval(n->b.get(), env); }
     case K::Find:
     case K::Map:
-    case K::Index: {
+    case K::Index:
+    case K::Ptr32: {
         std::vector<uint64_t> v;
         for (const auto& x : n->args) v.push_back(eval(x.get(), env));
+        if (n->kind == K::Ptr32) return evalPtr32(env, v[0]);
         if (n->kind == K::Index) return evalIndex(env, v[0], v[1], v[2]);
         return n->kind == K::Find ? evalFind(env, v[0], v[1], v[2], v[3], v[4]) : evalMap(env, v[0], v[1]);
     }

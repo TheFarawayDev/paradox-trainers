@@ -232,8 +232,11 @@ int captureRegisterIndex(std::string_view name)
 {
     static const char* const names[16] = {"rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi",
                                           "r8",  "r9",  "r10", "r11", "r12", "r13", "r14", "r15"};
+    static const char* const names32[8] = {"eax", "ecx", "edx", "ebx", "esp", "ebp", "esi", "edi"};
     for (int i = 0; i < 16; ++i)
         if (name == names[i]) return i;
+    for (int i = 0; i < 8; ++i)
+        if (name == names32[i]) return i;
     return -1;
 }
 
@@ -243,9 +246,9 @@ std::vector<std::string> captureProblems(const SigEntry& e, CaptureSpec* spec)
     CaptureSpec cs;
     cs.reg = captureRegisterIndex(e.registerName);
     if (e.registerName.empty())
-        out.push_back("kind = capture needs register = one of rax rcx rdx rbx rsp rbp rsi rdi r8..r15");
+        out.push_back("kind = capture needs register = one of rax rcx rdx rbx rsp rbp rsi rdi r8..r15 (eax..edi in a 32-bit game)");
     else if (cs.reg < 0)
-        out.push_back("register " + pyRepr(e.registerName) + " is not a general register (rax rcx rdx rbx rsp rbp rsi rdi r8..r15)");
+        out.push_back("register " + pyRepr(e.registerName) + " is not a general register (rax rcx rdx rbx rsp rbp rsi rdi r8..r15, or eax..edi in a 32-bit game)");
     uint64_t n = 0;
     bool stealOk = false;
     if (trimC(e.stealText).empty())

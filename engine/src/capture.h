@@ -21,6 +21,10 @@
 // is not atomic: two threads in the cave at once can lose a count, and the engine only ever asks
 // "did it change", so that is fine.
 //
+// In a 32-bit game the same cave uses 32-bit registers and absolute addresses (mov [slot], REG;
+// push eax; mov eax, [hits]; lea eax, [eax + 1]; mov [hits], eax; pop eax). The slot and the counter
+// stay 8 bytes wide with an upper half of 0, so everything that reads them is the same.
+//
 // The cave is two pages within 2 GB of the site: the code (execute/read once written) and the data
 // (read/write): the slot, the hit counter and a small header that says which site the cave serves.
 //
@@ -81,8 +85,8 @@ enum class HookResult : uint8_t {
     Failed,   // see 'err'; CaptureHook::broken says whether trying again makes sense
 };
 
-// The code of a cave at 'cave' for a hook at 'site' (exposed for tests).
-std::vector<uint8_t> buildCaveCode(uint64_t cave, uint64_t site, const CaptureSpec& spec);
+// The code of a cave at 'cave' for a hook at 'site', in a 32-bit or 64-bit game (exposed for tests).
+std::vector<uint8_t> buildCaveCode(uint64_t cave, uint64_t site, const CaptureSpec& spec, bool is32 = false);
 // The bytes that replace the stolen bytes at the site: jmp cave, then nops.
 std::vector<uint8_t> buildSiteJump(uint64_t cave, uint64_t site, int steal);
 
@@ -94,9 +98,11 @@ std::vector<uint8_t> buildSiteJump(uint64_t cave, uint64_t site, int steal);
 // leave bytes open (??), so these are the ones put back, and the ones @N copies into the cave.
 // Install and remove work like a capture: every thread suspended, no thread inside the bytes that
 // change, and the site must hold exactly the original bytes (or the jump, to remove).
+// 'slot' in the cave's code is what a memory operand without registers needs to reach the slot: a
+// rel32 in a 64-bit game, the address itself in a 32-bit one.
 constexpr uint64_t kPatchSlotOffset = kCavePage;
 std::vector<uint8_t> buildPatchCave(uint64_t cave, uint64_t site, const std::vector<CaveToken>& code,
-                                    const std::vector<uint8_t>& actual);
+                                    const std::vector<uint8_t>& actual, bool is32 = false);
 // The cave the site jumps to when it holds this cave patch already (an earlier attach), else 0.
 uint64_t patchCaveAt(const Process& proc, uint64_t site, size_t steal, const std::vector<CaveToken>& code);
 HookResult installPatchCave(Process& proc, uint64_t site, const Cheat& c, uint64_t& cave, std::string& err);

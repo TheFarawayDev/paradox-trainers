@@ -1,4 +1,4 @@
-"""PE32+ (x64) image mapping for static analysis.
+"""PE image mapping (x64 and 32-bit x86) for static analysis.
 
 PEImage holds the executable laid out as the loader maps it (every section at its RVA, .bss zero
 filled), so every address handled here is an RVA. It can be built from a file on disk or read out of a
@@ -8,7 +8,8 @@ running process (Process + Module), which makes the same analysis code work on b
     begin, end = img.text()                # range signatures are searched in (the module's code)
     img.read(rva, 16); img.i32(rva); img.function_of(rva)
 
-The header parser is self-contained (no pefile needed); it only supports x64 images (machine 0x8664).
+The header parser is self-contained (no pefile needed); it supports x64 (PE32+)
+and 32-bit x86 (PE32) images; PEImage.bits says which. A 32-bit image has no function table.
 """
 from __future__ import annotations
 
@@ -71,7 +72,7 @@ class DataDirectory:
 
 
 class PEImage:
-    """A mapped x64 PE image. Construct with from_file / from_process / from_mapped."""
+    """A mapped PE image (x64 or 32-bit x86: bits = 64 or 32). Construct with from_file / from_process / from_mapped."""
 
     def __init__(self, img: bytes, path: str = "", load_base: int = 0, file_size: int = 0):
         self.img = bytes(img)
@@ -118,24 +119,27 @@ class PEImage:
             raise PEError("%s: bad PE signature" % (self.path or "image"))
         fh = e_lfanew + 4
         machine, nsec, timestamp, _symptr, _nsym, opt_size, chars = struct.unpack_from("<HHIIIHH", b, fh)
-        if machine != 0x8664:
-            raise PEError("%s: not an x64 image (machine 0x%X)" % (self.path or "image", machine))
+        self.bits = {0x8664: 64, 0x14C: 32}.get(machine, 0)
+        if not self.bits:
+            raise PEError("%s: not an x64 or x86 image (machine 0x%X)" % (self.path or "image", machine))
         opt = fh + 20
         magic = struct.unpack_from("<H", b, opt)[0]
-        if magic != 0x20B:
-            raise PEError("%s: not a PE32+ image (optional header magic 0x%X)" % (self.path or "image", magic))
+        if magic != (0x20B if self.bits == 64 else 0x10B):
+            raise PEError("%s: the optional header does not fit the machine (magic 0x%X)" % (self.path or "image", magic))
         self.machine = machine
         self.timestamp = timestamp
         self.characteristics = chars
         self.entry_rva = struct.unpack_from("<I", b, opt + 16)[0]
-        self.image_base = struct.unpack_from("<Q", b, opt + 24)[0]
+        wide = self.bits == 64
+        self.image_base = struct.unpack_from("<Q", b, opt + 24)[0] if wide else struct.unpack_from("<I", b, opt + 28)[0]
+        dirs = opt + (112 if wide else 96)
         self.section_alignment, self.file_alignment = struct.unpack_from("<II", b, opt + 32)
         self.size_of_image, self.size_of_headers = struct.unpack_from("<II", b, opt + 56)
         self.checksum = struct.unpack_from("<I", b, opt + 64)[0]
-        ndirs = struct.unpack_from("<I", b, opt + 108)[0]
+        ndirs = struct.unpack_from("<I", b, dirs - 4)[0]
         self.directories = []
         for i in range(min(ndirs, 16)):
-            rva, size = struct.unpack_from("<II", b, opt + 112 + 8 * i)
+            rva, size = struct.unpack_from("<II", b, dirs + 8 * i)
             self.directories.append(DataDirectory(rva, size))
         self.sections = []
         sec = opt + opt_size
@@ -251,7 +255,7 @@ class PEImage:
     def functions(self) -> list[tuple[int, int]]:
         """Sorted unique (begin, end) RVAs from the exception directory (RUNTIME_FUNCTION table)."""
         if self._funcs is None:
-            d = self.directory(DIR_EXCEPTION)
+            d = self.directory(DIR_EXCEPTION) if self.bits == 64 else DataDirectory(0, 0)
             out = set()
             raw = self.img[d.rva:d.rva + d.size]
             for off in range(0, len(raw) - 11, 12):

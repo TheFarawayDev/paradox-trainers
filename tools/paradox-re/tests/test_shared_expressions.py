@@ -11,6 +11,7 @@ import os
 import struct
 import unittest
 
+import helpers  # noqa: F401  (puts the package on the path)
 from paradox_re.cheatfile import AddressError, parse_address
 
 TOOL_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

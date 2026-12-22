@@ -5,7 +5,8 @@ needs in a running game and turns them into entries for the trainer's signature 
 (`sigs.ini`) and menu entries in its cheat file (`trainer.json`). You don't need a disassembler or
 an AI assistant for this.
 
-It works with any Windows x64 game:
+It works with any Windows x64 game. For a 32-bit game it reads the program on disk (`sigmake insn`,
+`sigs --exe` and `cheats check --exe`); the live tools are for 64-bit games:
 
 * **scan** a running game for a number you can see on screen and narrow the results down;
 * find a **stable pointer path** from a module base to the value;

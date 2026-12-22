@@ -1543,7 +1543,97 @@
     }
    ],
    "expect": [
-    "error: cheat no_reload: the cave slot value gold must be a u64 (a pointer)"
+    "error: cheat no_reload: the cave slot value gold must be a u64 (a pointer), or a u32 in a 32-bit game"
+   ]
+  },
+  {
+   "name": "cave slot value of a 32-bit game",
+   "edits": [
+    {
+     "op": "remove",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "bytes"
+     ]
+    },
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "original"
+     ],
+     "value": "74 05 90 90 90"
+    },
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "cave"
+     ],
+     "value": "80 3D slot 00 0F 85 site+5 E9 site+7"
+    },
+    {
+     "op": "set",
+     "path": [
+      "values",
+      "ship32"
+     ],
+     "value": {
+      "type": "u32",
+      "address": "ptr32(0x1000) + 4"
+     }
+    },
+    {
+     "op": "set",
+     "path": [
+      "cheats",
+      "id=no_reload",
+      "value"
+     ],
+     "value": "ship32"
+    }
+   ],
+   "expect": []
+  },
+  {
+   "name": "ptr32 without its address",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "values",
+      "ship32"
+     ],
+     "value": {
+      "type": "u32",
+      "address": "ptr32() + 4"
+     }
+    }
+   ],
+   "expect": [
+    "error: value ship32: address: unexpected ')' at position 7"
+   ]
+  },
+  {
+   "name": "ptr32 with two arguments",
+   "edits": [
+    {
+     "op": "set",
+     "path": [
+      "values",
+      "ship32"
+     ],
+     "value": {
+      "type": "u32",
+      "address": "ptr32(1, 2)"
+     }
+    }
+   ],
+   "expect": [
+    "error: value ship32: address: expected ')' at position 8"
    ]
   },
   {
@@ -3048,7 +3138,7 @@
    "name": "capture without register",
    "edits": [],
    "expect": [
-    "error: signature cap_bad: kind = capture needs register = one of rax rcx rdx rbx rsp rbp rsi rdi r8..r15"
+    "error: signature cap_bad: kind = capture needs register = one of rax rcx rdx rbx rsp rbp rsi rdi r8..r15 (eax..edi in a 32-bit game)"
    ],
    "sigs": "[cap_bad]\npattern  = 48 89 5C 24 08\nresolve  = \nkind     = capture\nrequired = 0\nsteal    = 5\n\n"
   },
@@ -3056,9 +3146,15 @@
    "name": "capture bad register",
    "edits": [],
    "expect": [
-    "error: signature cap_bad: register 'ecx' is not a general register (rax rcx rdx rbx rsp rbp rsi rdi r8..r15)"
+    "error: signature cap_bad: register 'cx' is not a general register (rax rcx rdx rbx rsp rbp rsi rdi r8..r15, or eax..edi in a 32-bit game)"
    ],
-   "sigs": "[cap_bad]\npattern  = 48 89 5C 24 08\nresolve  = \nkind     = capture\nrequired = 0\nregister = ecx\nsteal    = 5\n\n"
+   "sigs": "[cap_bad]\npattern  = 48 89 5C 24 08\nresolve  = \nkind     = capture\nrequired = 0\nregister = cx\nsteal    = 5\n\n"
+  },
+  {
+   "name": "capture 32-bit register",
+   "edits": [],
+   "expect": [],
+   "sigs": "[cap_ok32]\npattern  = 55 89 E5 83 EC 3C\nresolve  = \nkind     = capture\nrequired = 0\nregister = ecx\nsteal    = 6\n\n"
   },
   {
    "name": "capture without steal",
@@ -3144,7 +3240,7 @@
    "name": "capture several problems",
    "edits": [],
    "expect": [
-    "error: signature cap_bad: register 'xmm0' is not a general register (rax rcx rdx rbx rsp rbp rsi rdi r8..r15)",
+    "error: signature cap_bad: register 'xmm0' is not a general register (rax rcx rdx rbx rsp rbp rsi rdi r8..r15, or eax..edi in a 32-bit game)",
     "error: signature cap_bad: steal '0' is not a number from 5 to 32",
     "error: signature cap_bad: live '1' is not a number of milliseconds from 100 to 600000",
     "error: signature cap_bad: a capture's resolve must be empty or a single +N (the site lies inside the pattern)"

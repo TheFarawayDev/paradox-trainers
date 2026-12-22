@@ -104,6 +104,8 @@ bool Process::open(uint32_t pid, std::string& err)
     }
     read_ = h;
     pid_ = pid;
+    BOOL wow = FALSE;
+    is32_ = IsWow64Process(h, &wow) && wow;   // Paradox itself is a 64-bit program
     return true;
 }
 
@@ -128,6 +130,7 @@ void Process::close()
     if (read_) CloseHandle(H(read_));
     write_ = read_ = nullptr;
     pid_ = 0;
+    is32_ = false;
 }
 
 bool Process::isRunning() const
@@ -266,7 +269,7 @@ bool Process::allocNear(uint64_t anchor, size_t size, uint64_t& out, std::string
     constexpr uint64_t kReach = 0x7FF00000;           // a little under 2 GB, so every byte of the block is in reach
     size = (size + 0xFFF) & ~size_t{0xFFF};
     const uint64_t lo = anchor > kReach + kGranularity ? anchor - kReach : kGranularity;
-    const uint64_t hi = std::min<uint64_t>(anchor + kReach, 0x7FFFFFFE0000ull);
+    const uint64_t hi = std::min<uint64_t>(anchor + kReach, is32_ ? 0xFFFE0000ull : 0x7FFFFFFE0000ull);
     // Free blocks in [lo, hi), nearest to 'anchor' first.
     std::vector<uint64_t> candidates;
     uint64_t at = lo;
