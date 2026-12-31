@@ -3,7 +3,7 @@
   "x_note": "Hacknet is a 32-bit .NET game whose code is made while it runs, so there are no fixed places in memory: this trainer works through an in-game helper (plugins/hacknet), and every value below is a slot of the block it shares. The key in an address is the 64-bit FNV-1a hash of the value's name. The helper keeps every cheat off in a match against another player. Every game member it uses was checked against the game's own code; nothing has been tried in the running game yet.",
   "x_catalog": {"status": "ready", "hidden": false, "summary": "Hack at your own pace: stop every trace, open all ports, take admin rights at once, see admin passwords, run programs with unlimited memory and at any speed, get every program, and finish contract goals. For single player."},
   "game": {"id": "hacknet", "name": "Hacknet", "process": "Hacknet.exe", "steam_appid": 365450, "builds": []},
-  "trainer": {"version": "0.1.0", "author": "thefarawaydev", "updated": "2026-12-21", "multiplayer": "blocked", "plugin": "paradox_hacknet"},
+  "trainer": {"version": "0.1.1", "author": "thefarawaydev", "updated": "2026-12-31", "multiplayer": "blocked", "plugin": "paradox_hacknet"},
   "signatures": "sigs.ini",
   "categories": [
     {"id": "player", "name": "Player"},
@@ -26,13 +26,13 @@
     "faction_points": {"type": "i32", "address": "find([paradox_hacknet.dll+0x28]+0x110, 8, 0, 0xFFFFFFFFFFFFFFFF, 0x364BFBCAB45A81C3)+8"}
   },
   "cheats": [
-    {"id": "no_trace", "name": "No Traces", "category": "player", "control": "toggle", "action": "set", "value": "no_trace", "on": 1, "off": 0, "hotkey": "F1", "description": "The trace timer stands still, and nobody follows you home after you disconnect."},
+    {"id": "no_trace", "name": "No Traces", "category": "player", "control": "toggle", "action": "freeze", "value": "no_trace", "to": 1, "hotkey": "F1", "description": "The trace timer stands still, and nobody follows you home after you disconnect."},
     {"id": "trace_time", "name": "Trace Time Left", "category": "player", "control": "number", "action": "set", "value": "trace_time", "min": 1, "max": 9999, "step": 10, "description": "Seconds until the trace that is running finds you."},
     {"id": "open_ports", "name": "Open All Ports Here", "category": "player", "control": "button", "action": "set", "value": "open_ports", "to": 1, "hotkey": "F2", "description": "Opens every port of the computer you are connected to, and gets past its proxy and firewall."},
     {"id": "take_admin", "name": "Take Admin Rights Here", "category": "player", "control": "button", "action": "set", "value": "take_admin", "to": 1, "hotkey": "F3", "description": "Makes you the admin of the computer you are connected to."},
     {"id": "show_password", "name": "Show Admin Password", "category": "player", "control": "button", "action": "set", "value": "show_password", "to": 1, "hotkey": "F4", "description": "Writes the admin password of the computer you are connected to into your terminal."},
-    {"id": "no_logs", "name": "Leave No Logs", "category": "player", "control": "toggle", "action": "set", "value": "no_logs", "on": 1, "off": 0, "hotkey": "F5", "description": "Log entries that name you are deleted from the computer you are connected to, as they are made."},
-    {"id": "unlimited_ram", "name": "Unlimited Memory", "category": "items", "control": "toggle", "action": "set", "value": "unlimited_ram", "on": 1, "off": 0, "hotkey": "F6", "description": "You can run as many programs at once as you like. Those that do not fit on the screen still run."},
+    {"id": "no_logs", "name": "Leave No Logs", "category": "player", "control": "toggle", "action": "freeze", "value": "no_logs", "to": 1, "hotkey": "F5", "description": "Log entries that name you are deleted from the computer you are connected to, as they are made."},
+    {"id": "unlimited_ram", "name": "Unlimited Memory", "category": "items", "control": "toggle", "action": "freeze", "value": "unlimited_ram", "to": 1, "hotkey": "F6", "description": "You can run as many programs at once as you like. Those that do not fit on the screen still run."},
     {"id": "program_speed", "name": "Program Speed", "category": "items", "control": "number", "action": "set", "value": "program_speed", "min": 1, "max": 50, "step": 1, "description": "How many times faster your programs work. 1 is normal."},
     {"id": "all_programs", "name": "Get Every Program", "category": "items", "control": "button", "action": "set", "value": "all_programs", "to": 1, "hotkey": "F7", "description": "Puts every program of the game into your bin folder."},
     {"id": "show_all", "name": "Show Every Computer", "category": "world", "control": "button", "action": "set", "value": "show_all", "to": 1, "warning": "This is saved with the game and gives away parts of the story.", "description": "Puts every computer of the game on your map, also those the story has not led you to yet."},

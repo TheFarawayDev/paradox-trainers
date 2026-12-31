@@ -197,6 +197,19 @@ class RepositoryTests(unittest.TestCase):
         self.assertFalse(sr["hidden"])
         self.assertGreater(len(sr["cheat_names"]), 10)
 
+    def test_helper_toggles_are_kept_on(self):
+        # A helper ends a toggle 1.5 seconds after the last write. Only "freeze" keeps writing; "set" writes once.
+        for path in sorted((REPO / "games").glob("*/trainer.json")):
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if not data["trainer"].get("plugin"):
+                continue
+            helper = "[" + data["trainer"]["plugin"] + ".dll+0x28]"
+            for c in data["cheats"]:
+                if c["control"] != "toggle" or helper not in data["values"].get(c.get("value"), {}).get("address", ""):
+                    continue
+                with self.subTest(game=path.parent.name, cheat=c["id"]):
+                    self.assertEqual((c["action"], c.get("to")), ("freeze", 1))
+
 
 if __name__ == "__main__":
     unittest.main()

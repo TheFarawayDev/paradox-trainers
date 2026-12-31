@@ -14,9 +14,9 @@
     "builds": []
   },
   "trainer": {
-    "version": "0.2.0",
+    "version": "0.2.1",
     "author": "thefarawaydev",
-    "updated": "2026-12-21",
+    "updated": "2026-12-31",
     "multiplayer": "blocked",
     "plugin": "paradox_rimworld"
   },
@@ -229,7 +229,7 @@
     {"id": "always_happy", "name": "Always Happy", "category": "player", "control": "toggle", "action": "freeze", "value": "always_happy", "to": 1, "description": "Mood stays at its highest."},
     {"id": "no_mental_breaks", "name": "No Mental Breaks", "category": "player", "control": "toggle", "action": "freeze", "value": "no_mental_breaks", "to": 1, "description": "Nobody breaks down, whatever their mood. One that has begun ends at once."},
     {"id": "no_disease", "name": "No Diseases Or Addictions", "category": "player", "control": "toggle", "action": "freeze", "value": "no_disease", "to": 1, "description": "Colonists get no diseases, addictions or food poisoning, and lose the ones they have."},
-    {"id": "environment_proof", "name": "Immune To Surroundings", "category": "player", "control": "toggle", "action": "set", "value": "environment_proof", "description": "Heat, cold, fire, toxins and vacuum do nothing to your colonists.", "on": 1, "off": 0},
+    {"id": "environment_proof", "name": "Immune To Surroundings", "category": "player", "control": "toggle", "action": "freeze", "value": "environment_proof", "description": "Heat, cold, fire, toxins and vacuum do nothing to your colonists.", "to": 1},
     {"id": "perfect_aim", "name": "Attacks Always Hit", "category": "player", "control": "toggle", "action": "freeze", "value": "perfect_aim", "to": 1, "description": "Shots and melee attacks of your colonists always hit."},
     {"id": "rapid_fire", "name": "Rapid Attacks", "category": "player", "control": "toggle", "action": "freeze", "value": "rapid_fire", "to": 1, "description": "Your colonists aim at once and attack again right away."},
     {"id": "no_aging", "name": "Adults Never Age", "category": "player", "control": "toggle", "action": "freeze", "value": "no_aging", "to": 1, "description": "The age of your adults stands still. Children still grow up."},
@@ -1583,7 +1583,7 @@
     {"id": "rule_mood", "name": "Colonist Mood Bonus", "category": "world", "control": "number", "action": "set", "value": "rule_mood", "min": -20, "max": 100, "step": 5, "description": "Points added to everyone's mood. 0 is normal. Part of this save."},
     {"id": "grow_crops", "name": "Grow All Crops", "category": "world", "control": "button", "action": "set", "value": "grow_crops", "to": 1, "description": "Everything you planted on this map is ready to harvest."},
     {"id": "crops_always_grown", "name": "Crops Grow At Once", "category": "world", "control": "toggle", "action": "freeze", "value": "crops_always_grown", "to": 1, "description": "What you sow is ready to harvest within a second."},
-    {"id": "instant_orders", "name": "Instant Work Orders", "category": "world", "control": "toggle", "action": "set", "value": "instant_orders", "description": "Mining, cutting, harvesting and deconstruction are done as soon as you order them.", "on": 1, "off": 0},
+    {"id": "instant_orders", "name": "Instant Work Orders", "category": "world", "control": "toggle", "action": "freeze", "value": "instant_orders", "description": "Mining, cutting, harvesting and deconstruction are done as soon as you order them.", "to": 1},
     {"id": "no_fires", "name": "No Fires", "category": "world", "control": "toggle", "action": "freeze", "value": "no_fires", "to": 1, "description": "Every fire on this map goes out within a moment."},
     {"id": "always_clean", "name": "Home Area Stays Clean", "category": "world", "control": "toggle", "action": "freeze", "value": "always_clean", "to": 1, "description": "Dirt and blood in your home area go away within a second."},
     {"id": "clean_map", "name": "Clean The Whole Map", "category": "world", "control": "button", "action": "set", "value": "clean_map", "to": 1, "description": "Removes all dirt, blood and litter."},
