@@ -113,6 +113,20 @@ namespace Blindflug.GameActions
         public global::System.Boolean @IsParent { get => throw null; }
     }
 }
+namespace Blindflug.Hotkeys
+{
+    public class MultiselectReporter
+    {
+        public MultiselectReporter() { }
+    }
+}
+namespace Blindflug.InputUtilities
+{
+    public static class KeyboardKeys
+    {
+        public static global::System.Boolean @IsPressed(global::UnityEngine.KeyCode @keyCode) => throw null;
+    }
+}
 namespace Blindflug.Nations
 {
     public interface INation : global::Blind.MVRP.Model.IModel

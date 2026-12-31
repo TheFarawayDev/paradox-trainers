@@ -63,6 +63,7 @@ namespace ParadoxFirstStrike
 
         private static void RegisterGame()
         {
+            new HeldKey();
             Flag(GAME, "always_scan");
             new Held<bool>(() => session, o => ((IGameSession)o).IsScanning, (o, v) => ((IGameSession)o).IsScanning = v,
                 () => Host.IsOn("always_scan"), v => true);

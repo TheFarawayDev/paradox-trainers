@@ -277,6 +277,9 @@ public:
         si.hStdError = outWrite;
         std::wstring cmd = L"\"" + exe.wstring() + L"\" \"" + truth.wstring() + L"\"";
         PROCESS_INFORMATION pi{};
+        // The target inherits this: without it Windows shows a "Bad Image" window for a broken DLL and
+        // the load waits for a click.
+        SetErrorMode(GetErrorMode() | SEM_FAILCRITICALERRORS);
         const BOOL ok = CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, TRUE, CREATE_SUSPENDED | CREATE_NO_WINDOW, nullptr,
                                        exe.parent_path().wstring().c_str(), &si, &pi);
         CloseHandle(inRead);

@@ -387,8 +387,8 @@ bool Init() {
     SC_INFO(kCh, "game %d.%d.%d: read=%d lockstep=%d simHooks=%d syncHook=%d units=%d map=%d tech=%d actions=%d",
             v.major, v.minor, v.build, g_caps.read, g_caps.lockstep, g_caps.simHooks, g_caps.syncCheckHook,
             g_caps.units, g_caps.map, g_caps.tech, g_caps.actions);
-    if (v.major && (v.major != 12 || v.minor != 1 || v.build != 1376))
-        SC_WARN(kCh, "game version %d.%d.%d differs from the analysed 12.1.1376; offsets defaulted from RE may be wrong", v.major, v.minor, v.build);
+    if (v.major && (v.major != 12 || v.minor != 1 || (v.build != 1376 && v.build != 1378)))
+        SC_WARN(kCh, "game version %d.%d.%d differs from the analysed 12.1.1376 and 12.1.1378; offsets defaulted from RE may be wrong", v.major, v.minor, v.build);
     return g_caps.read;
 }
 

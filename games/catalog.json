@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "updated": "2026-12-30",
+  "updated": "2026-12-31",
   "games": [
     {
       "id": "ages-of-conflict",
@@ -253,8 +253,8 @@
         "gog": null
       },
       "trainer": {
-        "version": "0.2.0",
-        "updated": "2026-12-15",
+        "version": "0.2.1",
+        "updated": "2026-12-31",
         "author": "thefarawaydev",
         "cheats": 8,
         "categories": 3,
@@ -270,7 +270,7 @@
         "Freeze Credits",
         "Buy With Any Balance",
         "Free Shop Purchases",
-        "Free Deliveries Beside The Station",
+        "Free Station Deliveries",
         "Free Paint Jobs",
         "Free Recovery"
       ]
@@ -381,8 +381,8 @@
         "gog": null
       },
       "trainer": {
-        "version": "0.2.0",
-        "updated": "2026-12-21",
+        "version": "0.2.1",
+        "updated": "2026-12-31",
         "author": "thefarawaydev",
         "cheats": 40,
         "categories": 6,
@@ -503,8 +503,8 @@
         "gog": null
       },
       "trainer": {
-        "version": "0.1.0",
-        "updated": "2026-12-30",
+        "version": "0.1.1",
+        "updated": "2026-12-31",
         "author": "thefarawaydev",
         "cheats": 20,
         "categories": 4,
@@ -1097,8 +1097,8 @@
         "gog": null
       },
       "trainer": {
-        "version": "0.3.0",
-        "updated": "2026-12-21",
+        "version": "0.3.1",
+        "updated": "2026-12-31",
         "author": "thefarawaydev",
         "cheats": 33,
         "categories": 4,
@@ -1189,7 +1189,7 @@
       },
       "trainer": {
         "version": "1.1.0",
-        "updated": "2026-12-12",
+        "updated": "2026-12-31",
         "author": "thefarawaydev",
         "cheats": 26,
         "categories": 5,

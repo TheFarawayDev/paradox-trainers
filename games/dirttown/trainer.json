@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "x_note": "Made by static analysis of dirttown.exe (Steam build 27366926): every site was read in the disassembly of the file on disk, and nothing in this file has been tried in the running game yet. The credit account is a field (f64 at +0x10FE8) of the session object, which is a local variable of the play function on the main thread's stack, with no module global pointing to it. The signature 'session' is a capture signature: the engine hooks the entry of a session member function that the play function calls once in every frame with the session in rcx, and reads the pointer there; the credits cheats use it. The evidence for the site and for the field is in sigs.ini. The pointer is only good while a session is being played, so the signature has a live time: with no frame for two seconds the credits cheats wait, and every write happens right after a frame was seen. The toggles patch the code that charges the account instead; each site was read in the disassembly (the instruction replaced and what the replacement leaves in its place are in sigs.ini). sigs.ini also carries paint_prices, shop_items and steam_lobby, which no cheat uses, for checks and a future online-session detector.",
+  "x_note": "Made by static analysis of dirttown.exe (Steam build 27535554): every site was read in the disassembly of the file on disk, and nothing in this file has been tried in the running game yet. The credit account is a field (f64 at +0x114D0) of the session object, which only the play function knows, with no module global pointing to it. The signature 'session' is a capture signature: the engine hooks the entry of a session member function that the play function calls once in every frame with the session in rcx, and reads the pointer there; the credits cheats use it. The evidence for the site and for the field is in sigs.ini. The pointer is only good while a session is being played, so the signature has a live time: with no frame for two seconds the credits cheats wait, and every write happens right after a frame was seen. The toggles patch the code that charges the account instead; each site was read in the disassembly (the instruction replaced and what the replacement leaves in its place are in sigs.ini).",
   "x_catalog": {
     "status": "ready",
     "hidden": false,
@@ -13,19 +13,19 @@
     "module": "dirttown.exe",
     "steam_appid": 5275590,
     "builds": [
-      { "label": "Steam build 27366926", "pe_timestamp": "0x6B1F24C2", "size_of_image": "0x021FC000" }
+      { "label": "Steam build 27535554", "pe_timestamp": "0x6B26DA3E", "size_of_image": "0x02305000" }
     ]
   },
   "trainer": {
-    "version": "0.2.0",
+    "version": "0.2.1",
     "author": "thefarawaydev",
-    "updated": "2026-12-15",
+    "updated": "2026-12-31",
     "multiplayer": "blocked",
     "plugin": null
   },
   "signatures": "sigs.ini",
   "values": {
-    "credits": { "type": "f64", "address": "session + 0x10FE8",
+    "credits": { "type": "f64", "address": "session + 0x114D0",
       "x_note": "the credit account of the session; 'session' is a capture signature, so the value is there only while a session is being played" }
   },
   "categories": [
@@ -54,13 +54,13 @@
       "action": "patch", "site": "shop_charge_station", "bytes": "0F 1F 40 00", "original": "C5 FB 5C C1", "hotkey": "F2",
       "description": "Buying something that is kept at the forward station takes nothing from the balance.",
       "warning": "Single player only. In a multiplayer session your game stops matching the host's." },
-    { "id": "free_deliveries", "name": "Free Deliveries Beside The Station", "category": "items", "control": "toggle",
+    { "id": "free_deliveries", "name": "Free Station Deliveries", "category": "items", "control": "toggle",
       "action": "patch", "site": "shop_charge_beside", "bytes": "0F 1F 40 00", "original": "C5 FB 5C C1", "hotkey": "F3",
       "description": "Buying something that is set down beside the forward station takes nothing from the balance.",
       "warning": "Single player only. In a multiplayer session your game stops matching the host's." },
     { "id": "free_paint", "name": "Free Paint Jobs", "category": "units", "control": "toggle",
-      "action": "patch", "site": "paint_cost", "bytes": "C5 F9 57 C0 90", "original": "C4 C2 C1 B9 C0", "hotkey": "F4",
-      "description": "The paint shop charges nothing, however many panels and colours you pick.",
+      "action": "patch", "site": "paint_cost", "bytes": "C5 F9 57 C0 90", "original": "C4 E2 F1 99 C3", "hotkey": "F4",
+      "description": "The paint shop charges nothing, however many panels and colors you pick.",
       "warning": "Single player only. In a multiplayer session your game stops matching the host's." },
     { "id": "free_recovery", "name": "Free Recovery", "category": "units", "control": "toggle",
       "action": "patch", "site": "recovery_fee", "bytes": "C5 F1 57 C9", "original": "C5 F2 5A C9", "hotkey": "F5",

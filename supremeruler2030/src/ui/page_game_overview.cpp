@@ -349,13 +349,13 @@ void DrawSession(Snapshot& s) {
     if (w::BeginColumns("##ov_sessionstats", cols)) {
         char v[96], sub[160];
         const mem::Module& m = mem::Game();
-        const bool known = s.ver.major == 12 && s.ver.minor == 1 && s.ver.build == 1376;
+        const bool known = s.ver.major == 12 && s.ver.minor == 1 && (s.ver.build == 1376 || s.ver.build == 1378);
         w::NextColumn();
         std::snprintf(v, sizeof(v), "%d.%d.%d", s.ver.major, s.ver.minor, s.ver.build);
         std::snprintf(sub, sizeof(sub), "exe built %s", FormatBuildTime(m.timestamp).c_str());
         w::Stat("Game version", v, known ? sub : "untested build, check Offsets", known ? ImVec4(0, 0, 0, 0) : theme::Warn());
         if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("Paradox was mapped against 12.1.1376 (Steam depot v1348).\nPE timestamp 0x%08X", m.timestamp);
+            ImGui::SetTooltip("Paradox was checked against 12.1.1376 and 12.1.1378.\nPE timestamp 0x%08X", m.timestamp);
 
         w::NextColumn();
         if (s.date.year > 0) std::snprintf(v, sizeof(v), "%d %s %d", s.date.day, MonthName(s.date.month), s.date.year);

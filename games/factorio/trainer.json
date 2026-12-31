@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "x_note": "Made by static analysis of factorio.exe and its factorio.pdb (Steam build 26700955): every field offset comes from the pdb, every site was read in the disassembly of the file on disk, and nothing in this file has been tried in the running game yet. The bonuses are the live totals the game keeps for the player force, so research adds to them and a later research can change them. Left out because the game copies them into other objects when research finishes and a plain write would not reach those: inserter and belt stack sizes, mining productivity, lab speed and train braking. Factorio has multiplayer that runs in lockstep, so multiplayer is blocked.",
+  "x_note": "Made by static analysis of factorio.exe and its factorio.pdb (Steam build 27438880): every field offset comes from the pdb, every site was read in the disassembly of the file on disk, and nothing in this file has been tried in the running game yet. The bonuses are the live totals the game keeps for the player force, so research adds to them and a later research can change them. Left out because the game copies them into other objects when research finishes and a plain write would not reach those: inserter and belt stack sizes, mining productivity, lab speed and train braking. Factorio has multiplayer that runs in lockstep, so multiplayer is blocked.",
   "x_catalog": {
     "status": "ready",
     "hidden": false,
@@ -13,16 +13,16 @@
     "steam_appid": 427520,
     "builds": [
       {
-        "label": "Steam build 26700955",
-        "pe_timestamp": "0x6AFADA05",
-        "size_of_image": "0x03194000"
+        "label": "Steam build 27438880",
+        "pe_timestamp": "0x6B225571",
+        "size_of_image": "0x031E0000"
       }
     ]
   },
   "trainer": {
-    "version": "0.2.0",
+    "version": "0.2.1",
     "author": "thefarawaydev",
-    "updated": "2026-12-21",
+    "updated": "2026-12-31",
     "multiplayer": "blocked",
     "plugin": null
   },
@@ -110,7 +110,7 @@
     },
     "peaceful": {
       "type": "u8",
-      "address": "[[(character - 0xB0)+0x70]+0xD8]+0x5C",
+      "address": "[[(character - 0xB0)+0x70]+0xD8]+0x6C",
       "x_note": "MapGenSettings.peacefulMode of the surface the character is on"
     },
     "time_of_day": {
@@ -342,8 +342,8 @@
       "control": "toggle",
       "action": "patch",
       "site": "endless_fuel",
-      "bytes": "0F 1F 44 00 00",
-      "original": "E8 60 0D 8A 00",
+      "original": "E8 ?? ?? ?? ??",
+      "cave": "E9 site+5",
       "hotkey": "F5",
       "description": "Furnaces, boilers, vehicles, trains and reactors keep their fuel. Each still needs at least one fuel item inside.",
       "warning": "Single player only. In a multiplayer session your game stops matching the other players'."
@@ -355,8 +355,8 @@
       "control": "toggle",
       "action": "patch",
       "site": "full_power",
-      "original": "48 81 EC 88 00 00 00",
-      "cave": "48 81 EC 88 00 00 00 49 BB 00 00 00 00 00 00 F0 3F 66 49 0F 6E CB E9 site+7",
+      "original": "48 89 5C 24 18",
+      "cave": "48 89 5C 24 18 49 BB 00 00 00 00 00 00 F0 3F 66 49 0F 6E CB E9 site+5",
       "hotkey": "F6",
       "description": "Every machine connected to your power grid gets all the power it asks for, even when you make too little. Lamps still follow the real supply.",
       "warning": "Single player only. In a multiplayer session your game stops matching the other players'."

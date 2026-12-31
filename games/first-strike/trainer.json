@@ -3,7 +3,7 @@
   "x_note": "First Strike is a Unity game whose code is made while it runs, so there are no fixed places in memory: this trainer works through an in-game helper (plugins/first-strike), and every value below is a slot of the block it shares. The key in an address is the 64-bit FNV-1a hash of the value's name. The helper only works once a match has proven to be a single player one, and keeps every cheat off in an online match. Every game member it uses was checked against the game's own code; nothing has been tried in the running game yet.",
   "x_catalog": {"status": "ready", "hidden": false, "summary": "Win the last war there is: keep your countries safe, build, expand and research at once, never run out of rockets, shoot down whatever comes in, or freeze everyone else. Single player only."},
   "game": {"id": "first-strike", "name": "First Strike", "process": "FirstStrikeClassic.exe", "steam_appid": 587000, "builds": []},
-  "trainer": {"version": "0.1.0", "author": "thefarawaydev", "updated": "2026-12-30", "multiplayer": "blocked", "plugin": "paradox_first_strike"},
+  "trainer": {"version": "0.1.1", "author": "thefarawaydev", "updated": "2026-12-31", "multiplayer": "blocked", "plugin": "paradox_first_strike"},
   "signatures": "sigs.ini",
   "categories": [
     {"id": "player", "name": "Player"},

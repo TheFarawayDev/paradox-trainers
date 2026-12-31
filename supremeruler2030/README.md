@@ -5,7 +5,7 @@ makes trainer edits safe to use in multiplayer.
 
 Project site: https://github.com/TheFarawayDev/paradox-trainers
 
-Current version: **1.1.0**, for game build 12.1.1376. See [docs/CHANGELOG.md](docs/CHANGELOG.md) for
+Current version: **1.1.0**, for game builds 12.1.1376 and 12.1.1378. See [docs/CHANGELOG.md](docs/CHANGELOG.md) for
 what changed.
 
 It is a DLL that the launcher loads into `SupremeRuler2030.exe`. It draws its own menu over the game

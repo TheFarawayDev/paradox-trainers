@@ -105,6 +105,8 @@ namespace ParadoxFirstStrike
             return null;
         }
 
+        internal static FieldInfo Field(Type owner, string name) => owner.GetField(name, BindingFlags.Instance | BindingFlags.NonPublic);
+
         public static bool AllFound =>
             Field(typeof(PointMeshCountDamageDealer), typeof(IDamageStrategy)) != null
             && Field(typeof(FauCapitalDamageStrategy), typeof(IDamageStrategy)) != null
@@ -112,6 +114,8 @@ namespace ParadoxFirstStrike
             && Field(typeof(InstantDeathDamageStrategy), typeof(ICountryController)) != null
             && Field(typeof(IceAgeDamageStrategy), typeof(ICountryController)) != null
             && Field(typeof(DirtyBombController), typeof(ICountryController)) != null
-            && Field(typeof(CobaltBombController), typeof(ICountryController)) != null;
+            && Field(typeof(CobaltBombController), typeof(ICountryController)) != null
+            && HeldKey.Key?.FieldType == typeof(UnityEngine.KeyCode)
+            && HeldKey.Changed?.FieldType == typeof(Action<bool>);
     }
 }

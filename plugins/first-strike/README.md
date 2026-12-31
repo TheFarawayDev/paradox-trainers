@@ -9,6 +9,7 @@ name. The cheat file `games/first-strike/trainer.json` talks to it through a sha
 managed/   the helper (C#). Host.cs: the block, the slots and the frame loop. Keep.cs: values that are
            held for a while and put back. Cheats*.cs: what each cheat does. Shield.cs: what keeps
            damage away from your countries, and the few private members it needs.
+           HeldKey.cs: lets go of the multi-select key when it was released outside the game.
 native/    the DLL the engine loads; it carries the helper inside and starts it in the game's runtime
 stubs/     names and shapes of the game members the helper uses, without any code of the game
 stubgen/   writes the stubs, and checks the helper
