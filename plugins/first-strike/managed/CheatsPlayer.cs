@@ -57,6 +57,7 @@ namespace ParadoxFirstStrike
 
         private static void RegisterUnits()
         {
+            // A superweapon that is being built counts as construction too, so it is done at once as well.
             Flag(UNITS, "fast_build", each: () => FinishMine(GameActionType.Construct | GameActionType.Deconstruct));
             Flag(UNITS, "endless_rockets", run: Refill);
             Number(UNITS, "silo_size", Kind.Int, () => mine.SiloCapacity, v => mine.Effects.Set("SiloCapacity", (int)v));
@@ -71,14 +72,10 @@ namespace ParadoxFirstStrike
 
         private static void FinishMine(GameActionType kinds)
         {
-            List<IGameAction> abilities = null;
             List<IGameAction> found = null;
             foreach (IGameAction a in All<IGameAction>())
             {
                 if (a.Owner != MyId || (a.Type & kinds) == 0 || a.IsParent) continue;
-                // A superweapon that loads counts as building too, but it has a cheat of its own.
-                abilities = abilities ?? AbilityJobs();
-                if (abilities.Contains(a)) continue;
                 found = found ?? new List<IGameAction>();
                 found.Add(a);
             }
