@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "updated": "2026-12-21",
+  "updated": "2026-12-30",
   "games": [
     {
       "id": "ages-of-conflict",
@@ -491,6 +491,50 @@
         "Freeze Money",
         "Unlimited Fuel",
         "No Vehicle Wear"
+      ]
+    },
+    {
+      "id": "first-strike",
+      "name": "First Strike",
+      "process": "FirstStrikeClassic.exe",
+      "stores": {
+        "steam": 587000,
+        "epic": null,
+        "gog": null
+      },
+      "trainer": {
+        "version": "0.1.0",
+        "updated": "2026-12-30",
+        "author": "thefarawaydev",
+        "cheats": 20,
+        "categories": 4,
+        "multiplayer": "blocked"
+      },
+      "path": "games/first-strike/trainer.json",
+      "status": "ready",
+      "hidden": false,
+      "summary": "Win the last war there is: keep your countries safe, build, expand and research at once, never run out of rockets, shoot down whatever comes in, or freeze everyone else. Single player only.",
+      "cheat_names": [
+        "Countries Can't Be Hurt",
+        "Repair My Countries",
+        "Claim All Free Countries",
+        "Instant Expansion",
+        "Unlock All Research",
+        "Instant Research",
+        "Instant Rocket Building",
+        "Rockets Never Run Out",
+        "Rockets Per Country",
+        "My Rocket Speed",
+        "No Cooldown After Firing",
+        "Special Abilities Ready",
+        "Freeze Enemies",
+        "Shoot Down Incoming Rockets",
+        "One Hit Destroys",
+        "Empty Enemy Silos",
+        "Alliance With Everyone",
+        "Always Scan",
+        "Game Speed",
+        "Win The War"
       ]
     },
     {
